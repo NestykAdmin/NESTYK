@@ -9,6 +9,7 @@
     "test:smoke": "wdio run ./wdio.conf.ts --mochaOpts.grep @smoke",
     "test:known-bugs": "wdio run ./wdio.conf.ts --mochaOpts.grep @known-bug",
     "test:session": "wdio run ./wdio.session.conf.ts",
+    "test:tenants": "wdio run ./wdio.tenants.conf.ts",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
