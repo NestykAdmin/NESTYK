@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestInfo } from '@playwright/test';
-import { makeRunId, TEAM_DB_WRITES_AGREED, WRITE_SWITCH } from '../../write/write-guard';
+import { assertTeamWriteTarget, makeRunId, TEAM_DB_VARIABLE, TEAM_DB_WRITES_AGREED, WRITE_SWITCH } from '../../write/write-guard';
+import { localApiMode } from '../web-ui-env';
 import type { LeadRow, StagingApi, ViewingRow } from './staging-api';
 
 /**
@@ -35,13 +36,24 @@ export const WIZ_CONTACT_PHONE = '0000000009';
 /** ตัวแปรที่ global-setup ของชุดเขียนบนเว็บตั้งเป็นรหัสรอบ */
 export const WEB_WRITE_RUN_ID = 'E2E_WEB_WRITE_RUN_ID';
 
-/** ตรวจตอนเริ่มทั้งชุด: ผู้รันตั้ง E2E_ALLOW_WRITES=yes และทีมตกลงเรื่องข้อมูล E2E- แล้ว (src/write/write-guard.ts) คืนรหัสรอบ */
+/**
+ * ตรวจตอนเริ่มทั้งชุด: ผู้รันตั้ง E2E_ALLOW_WRITES=yes ทีมตกลงเรื่องข้อมูล E2E- แล้ว (src/write/write-guard.ts) และฐานปลายทางตรงกับที่ผู้รันบอก คืนรหัสรอบ
+ * ฐานปลายทาง (E2E_WRITE_DB): ชุดนี้เขียนผ่าน API ที่เว็บเรียก
+ *   - API บนเครื่อง (E2E_WEB_LOCAL_API=yes): ฐานคือที่ .env.api ที่รากของ repo ชี้ จึงตรวจแบบเดียวกับ tests/write (assertTeamWriteTarget)
+ *   - staging: รายการ host ที่อนุญาตมีแต่ nestyk-dev.up.railway.app (src/web-ui/web-ui-env.ts ALLOWED_API_HOSTS) จึงต้องตั้งเป็น dev
+ *     ข้อจำกัด: ตัวกันไม่รู้ว่า staging ต่อฐานไหน "เป็นฐาน dev" อนุมานจากชื่อเครื่องเท่านั้น ถ้าทีมย้าย staging ไปต่อฐานอื่น ตัวกันยังผ่าน
+ */
 export function assertWebWriteAllowed(): string {
   if (process.env[WRITE_SWITCH] !== 'yes') {
     throw new Error(`หยุด: เทสชุดนี้เขียนข้อมูลลง staging ต้องตั้ง ${WRITE_SWITCH}=yes เองก่อนรัน (ดู README หัวข้อ "เทสเขียนข้อมูลบนเว็บ")`);
   }
   if (!TEAM_DB_WRITES_AGREED) {
     throw new Error('หยุด: TEAM_DB_WRITES_AGREED เป็น false ใน src/write/write-guard.ts (ทีมยังไม่ตกลงหรือขอให้หยุดเขียนข้อมูล E2E-)');
+  }
+  if (localApiMode()) {
+    assertTeamWriteTarget();
+  } else if (process.env[TEAM_DB_VARIABLE] !== 'dev') {
+    throw new Error(`หยุด: เทสชุดนี้เขียนผ่าน staging ของ dev ต้องตั้ง ${TEAM_DB_VARIABLE}=dev เองก่อนรัน (ถ้าจะเขียนฐานอื่น ต้องใช้ API บนเครื่อง)`);
   }
   return makeRunId();
 }
