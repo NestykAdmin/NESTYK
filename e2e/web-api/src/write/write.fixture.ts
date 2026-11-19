@@ -26,6 +26,8 @@ import { assertEnvFileStorageIsLocal, assertWriteSetupDone } from './write-guard
  *   lifecycle = ผู้เรียก 3 บทบาทของเทสวงจรเช่าห้อง: qa-agent, qa-e2e-tenant และ qa-e2e-landlord (ขอบเขต worker)
  *               qa-e2e-tenant กับ qa-e2e-landlord ต้องตั้ง E2E_QA_E2E_TENANT_UUID กับ E2E_QA_E2E_LANDLORD_UUID (เทสข้ามก่อนถึง fixture ถ้าไม่ได้ตั้ง)
  *               และถ้า TEAM_DB_WRITES_AGREED เป็น false ตรวจ SUPABASE_URL ใน .env.api ก่อนสร้างผู้เรียก (assertEnvFileStorageIsLocal)
+ *   fixtureParties = qa-agent (รวมรายการผู้เช่า) กับ qa-tenant และ qa-landlord ของไฟล์ข้อมูลตั้งต้น (ขอบเขต worker)
+ *               ตรวจที่เก็บไฟล์แบบเดียวกับ lifecycle
  *   ตรวจตัวกันก่อนสร้างผู้เรียกทุกตัว ถ้าไม่ผ่าน เทสหยุดก่อนส่งคำขอ
  */
 
@@ -39,6 +41,14 @@ export interface WriterSession {
 /** ผู้เรียก 3 บทบาทของเทสวงจรเช่าห้อง (tests/write/rental-lifecycle.write.spec.ts) */
 export interface LifecycleSession {
   agent: LifecycleAgentApi;
+  tenant: LifecyclePartyApi;
+  landlord: LifecyclePartyApi;
+}
+
+/** ผู้เรียกของ tests/write/prod-fixtures.write.spec.ts: qa-agent กับคู่สัญญาของ FX-003 (qa-tenant, qa-landlord) */
+export interface FixtureSession {
+  agent: LifecycleAgentApi;
+  agentTenants: TenantsApi;
   tenant: LifecyclePartyApi;
   landlord: LifecyclePartyApi;
 }
@@ -92,6 +102,7 @@ function crossAgentApis(client: ApiClient): CrossAgentApis {
 interface WriteWorkerFixtures {
   writer: WriterSession;
   lifecycle: LifecycleSession;
+  fixtureParties: FixtureSession;
   crossAgent: CrossAgentSession;
   agent2Auth: AuthApi;
   shareWriter: ShareWriterSession;
@@ -141,6 +152,26 @@ export const test = base.extend<object, WriteWorkerFixtures>({
       const contexts = await Promise.all(tokens.map((token) => contextFor(playwright, token)));
       const [agent, tenant, landlord] = contexts.map((context) => new ApiClient(context));
       await use({ agent: new LifecycleAgentApi(agent), tenant: new LifecyclePartyApi(tenant), landlord: new LifecyclePartyApi(landlord) });
+      for (const context of contexts) await context.dispose();
+    },
+    { scope: 'worker' },
+  ],
+
+  fixtureParties: [
+    async ({ playwright, runId }, use) => {
+      void runId;
+      // ไฟล์ข้อมูลตั้งต้นอัปโหลดไฟล์เหมือนเทสวงจรเช่าห้อง จึงตรวจที่เก็บไฟล์แบบเดียวกันก่อนสร้างผู้เรียก (ตอนนี้ข้ามเพราะทีมตกลงแล้ว)
+      assertEnvFileStorageIsLocal();
+      // ไฟล์นั้นข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง uuid ของ qa-tenant หรือ qa-landlord qaDevToken จึงเป็นตาข่ายสำรอง
+      const tokens = [tokenOf(qaAccounts.agent), tokenOf(qaAccounts.tenant), tokenOf(qaAccounts.landlord)];
+      const contexts = await Promise.all(tokens.map((token) => contextFor(playwright, token)));
+      const [agent, tenant, landlord] = contexts.map((context) => new ApiClient(context));
+      await use({
+        agent: new LifecycleAgentApi(agent),
+        agentTenants: new TenantsApi(agent),
+        tenant: new LifecyclePartyApi(tenant),
+        landlord: new LifecyclePartyApi(landlord),
+      });
       for (const context of contexts) await context.dispose();
     },
     { scope: 'worker' },
