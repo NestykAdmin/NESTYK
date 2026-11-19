@@ -62,7 +62,7 @@ const LOGIN_WRITES = ['POST /auth/sync', 'POST /auth/dev/roles'];
  *   - ตัวกันไม่ได้ตัดคำขอเขียนชนิดอื่น (unexpected-write)
  *   - คำขอไป API ที่ไม่ใช่การอ่าน มีได้แค่รายการ LOGIN_WRITES กับ refresh ของหน้านี้
  *   - คำขอเขียนของบิลที่ตัวกันตัด มีแต่ refresh ของหน้านี้ และมีอย่างน้อย 1 ครั้ง (หน้าส่งเองทุกครั้งที่เปิด และถูกตัดจริง จึงไม่ถึง API)
- *     แบบเดียวกับ party-pages.spec.ts:124
+ *     แบบเดียวกับข้อ "Bills shows the bills from GET /bills/mine and still blocks the refresh" ใน party-pages.spec.ts
  */
 function expectReadOnly(guard: RequestGuard, log: ApiLog, refresh: string, what: string): void {
   expect(guard.of('unexpected-write').map((entry) => new URL(entry.target).pathname), `${what}แล้วมีคำขอเขียนที่ตัวกันตัด`).toEqual([]);

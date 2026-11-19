@@ -1,6 +1,7 @@
 import type { Page, Response } from '@playwright/test';
 import { test, expect } from '../../src/web-ui/web-ui.fixture';
 import { PartyPage } from '../../src/web-ui/pages/party.page';
+import { PartyBillsPage } from '../../src/web-ui/pages/party-bills.page';
 import { alsoEnglish, EN, FLOW, FLOW_EN, HARDCODED, PARTY_COPY } from '../../src/web-ui/labels';
 import { billReadsAllowed } from '../../src/web-ui/guard';
 import { okJson, waitForApi } from '../../src/web-ui/support/api';
@@ -106,18 +107,27 @@ test.describe('tenant', () => {
     const bills = waitForApi(page, 'GET', '/bills/mine');
     const contracts = waitForApi(page, 'GET', '/contracts/mine');
     await loginAs('tenant', { next: '/tenant/bills' });
-    const rows = await okJson<unknown[]>(await bills);
+    const rows = await okJson<{ status: string }[]>(await bills);
     await okJson<unknown[]>(await contracts);
-    test.info().annotations.push({ type: 'บิลของ qa-tenant', description: `${rows.length} รายการ` });
+    // บิลที่ยังไม่ชำระ = สถานะไม่ใช่ paid (TenantBillsContent.tsx:174-177 เลขบรรทัดของ TenantBillsContent ในข้อนี้อ้างโค้ดแอปที่ 4bb69d3)
+    const open = rows.filter((bill) => bill.status !== 'paid');
+    test.info().annotations.push({ type: 'บิลของ qa-tenant', description: `${rows.length} รายการ ยังไม่ชำระ ${open.length} รายการ` });
 
-    // ขั้นที่ 2: ไม่มีบิล ต้องขึ้น "No bills yet" (TenantBillsScreen.tsx:182-190) ; มีบิล ต้องเห็นชื่อบิล "Rent <เดือน>" ก่อน แล้วไม่มีข้อความว่าง
+    // ขั้นที่ 2: ไม่มีบิล ต้องขึ้น "No bills yet" (TenantBillsScreen.tsx:182-190) ; มีบิล ต้องเห็นปุ่มตัวกรอง "Unpaid" กับชื่อบิล "Rent <เดือน>" ก่อน แล้วไม่มีข้อความว่าง
     // ข้อความโหลดไม่ได้ต้องไม่มีทั้ง 2 กรณี (ตรวจหลังหน้าแสดงผลแล้ว เพราะ toHaveCount(0) ผ่านได้ตั้งแต่หน้ายังโหลด)
     const party = new PartyPage(page);
     if (rows.length === 0) {
       await expect(party.text(FLOW.tenantBillsEmpty)).toBeVisible();
     } else {
-      // ชื่อบิลต้องมีไม่น้อยกว่าจำนวนบิลในคำตอบ (อาจมีชื่อของบิลถัดไปที่คำนวณจากสัญญาเพิ่ม: TenantBillsScreen.tsx:65)
-      await expect.poll(() => page.getByText(BILL_TITLE).count(), { message: 'จำนวนชื่อบิล "Rent <เดือน>" บนหน้า' }).toBeGreaterThanOrEqual(rows.length);
+      // หน้าบิลของผู้เช่าแสดงผลแล้วเมื่อเห็นปุ่มตัวกรอง "Unpaid": มีบิลอย่างน้อย 1 ใบ หน้าวาด TenantBillsContent เสมอ
+      //   (TenantBillsScreen.tsx:193 ; ปุ่มตัวกรอง TenantBillsContent.tsx:455-465) รอปุ่มนี้ก่อน เพราะถ้าบิลทุกใบ paid แล้ว จะไม่มีชื่อบิลให้รอ
+      await expect(new PartyBillsPage(page).tenantFilter('unpaid')).toBeVisible();
+      // ชื่อบิล "Rent <เดือน>" ต้องมีไม่น้อยกว่าจำนวนบิลที่ยังไม่ชำระ: หน้าเปิดที่ตัวกรอง "Unpaid" ซึ่งแสดงเฉพาะบิลที่ยังไม่ paid
+      //   (TenantBillsContent.tsx:128, :468-479) ส่วนบิลที่ paid แล้วอยู่ใต้ตัวกรอง "Paid" เป็นแถวที่ไม่มีคำว่า Rent (:606-642)
+      //   เดิมเทียบกับจำนวนบิลทั้งหมดในคำตอบ ซึ่งผิดเมื่อมีบิลที่ paid แล้ว: รอบบนฐาน PROD 19 พ.ย. 2026 (ขั้นที่ 63 ที่ 1bbbdaf)
+      //   คำตอบมีบิล 2 ใบ (ตามทะเบียนข้อมูลเทส paid แล้ว 1 ใบ) หน้าแสดงชื่อบิล 1 รายการ ข้อนี้จึงแดงทั้งที่หน้าทำตามโค้ด
+      //   ข้อนี้ใช้ "ไม่น้อยกว่า" ตามเดิม เพราะจำนวนการ์ดที่ตรงตัวตรวจใน party-bills.spec.ts ข้อ BIL-011 และแถวของตัวกรอง "Paid" ตรวจในข้อ BIL-012
+      await expect.poll(() => page.getByText(BILL_TITLE).count(), { message: 'จำนวนชื่อบิล "Rent <เดือน>" บนหน้า (ตัวกรอง Unpaid)' }).toBeGreaterThanOrEqual(open.length);
       for (const text of alsoEnglish(FLOW.tenantBillsEmpty, FLOW_EN.tenantBillsEmpty)) await expect(party.text(text)).toHaveCount(0);
     }
     for (const text of alsoEnglish(FLOW.tenantBillsLoadFailed, FLOW_EN.tenantBillsLoadFailed)) await expect(party.text(text)).toHaveCount(0);
