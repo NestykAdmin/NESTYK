@@ -27,6 +27,16 @@ import { webUiEnv } from './web-ui-env';
  *   - คำขอไป E2E_WEB_API_ORIGIN ที่ method ไม่ใช่ GET, HEAD หรือ OPTIONS และไม่อยู่ใน ALLOWED_WRITES (ตอนนี้มีแค่ POST /auth/sync ที่ทุกการล็อกอินเรียก)
  *     ชั้นนี้ไม่ครอบคำขอเขียนไป Supabase โดยตรง (เช่น PUT /auth/v1/user หรือ /rest/v1/)
  *     กันไว้ก่อน เผื่อหน้าใดส่งคำขอเขียนเองตอนเปิด (ข้อเสนอของ test-reviewer รอบ 2) ถ้าเกิด ให้ดูว่าเป็นคำขออะไรก่อนเพิ่มในรายการ
+ *   - คำขอเขียนไป E2E_WEB_API_ORIGIN ที่ถือบัตรผ่านแบบนักพัฒนา (Authorization: Bearer dev|...) รวม POST /auth/sync ชนิด dev-token-write (19 พ.ย. 2026)
+ *     เว็บที่เปิดโหมดนักพัฒนา (EXPO_PUBLIC_USE_DEV_AUTH=true หรือ EXPO_PUBLIC_APP_ENV=development: apps/consumer-app/lib/auth/dev-auth.ts:5-8) ถือบัตรผ่านแบบนี้ได้ 2 ทาง
+ *       ทางที่ 1: ไม่มี session ทุกคำขอถือ dev|<uuid สุ่ม>|agent-xxxxxxxx@nestyk.local (lib/api.ts:78-80, lib/dev-identity.ts:28-51)
+ *       ทางที่ 2: ล็อกอินด้วยบัญชีนักพัฒนาที่หน้า login เติมไว้ให้ (lib/auth/AuthContext.tsx:280-301) แล้วคำขอต่อไปถือบัตรผ่าน dev ของ session นั้น (lib/api.ts:75-76)
+ *     ensureAgentSession ส่ง POST /auth/sync เมื่อไม่มีคำตอบล่าสุด (lib/agent-session.ts:44-58, :80-88) และถูกเรียกจากตัวเรียก API ฝั่งนายหน้า
+ *     (เช่น lib/agent-leads-api.ts, agent-listings-api.ts, tenant-bills-api.ts, places-api.ts) API ที่ตั้ง ALLOW_DEV_AUTH=true รับบัตรผ่านนี้
+ *     (apps/api/src/auth/guards/auth.guard.ts:67-79) แล้วสร้างผู้ใช้ใหม่กับบทบาท guest เมื่อไม่พบ uuid (auth.service.ts:145-186)
+ *     ลองกับ API ที่ 4bb69d3 ในห้องทดลอง 19 พ.ย. 2026: POST /auth/sync ได้ 201 ตาราง users เพิ่ม 1 แถว user_roles เพิ่ม 1 แถว
+ *     ส่วน GET /agent/leads ที่ถือบัตรผ่านแบบนี้ได้ 401 และไม่มีแถวเพิ่ม (GET เส้นทางอื่นยังไม่ได้ลอง) จึงไม่ตัด GET
+ *     การล็อกอินจริงของบัญชี qa-* ถือบัตรผ่านของ Supabase ไม่ใช่แบบ dev จึงไม่ถูกตัด ตัวกันไม่จดค่าของบัตรผ่าน
  *
  * ตัดโดยไม่ทำให้เทสไม่ผ่าน (หน้าเว็บเรียกเองเป็นปกติ):
  *   - POST /bills/mine/refresh และ POST /bills/received/refresh (ตั้งแต่ d2d4554, billing/bill-refresh.controller.ts)
@@ -58,6 +68,7 @@ export type BlockedKind =
   | 'sign-up'
   | 'password-recovery'
   | 'unexpected-write'
+  | 'dev-token-write'
   | 'bill-write'
   | 'owner-bills';
 
@@ -77,11 +88,28 @@ const ALLOWED_WRITES: readonly string[] = ['POST /auth/sync'];
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
+ * ค่า Authorization เป็นบัตรผ่านแบบนักพัฒนา (Bearer dev|...) หรือไม่
+ * API ตัดคำว่า "Bearer " แล้วตัดช่องว่างหัวท้ายก่อนดูว่าขึ้นต้นด้วย dev| (auth.guard.ts:40-44, :67) จึงยอมช่องว่างหลายตัว
+ * และไม่สนตัวพิมพ์ของคำว่า Bearer (กว้างกว่า API ไว้ก่อน)
+ */
+export function isDevBearer(authorization: string | null | undefined): boolean {
+  return /^\s*bearer\s+dev\|/i.test(authorization ?? '');
+}
+
+/**
  * แยกชนิดของคำขอที่ต้องตัด (null = ปล่อยผ่าน) export ไว้ให้ global-setup ใช้กติกาเดียวกัน
  * method: ถ้าไม่ระบุ (ตัวเลือก URL ของ route ไม่รู้ method) จะไม่ตรวจชนิด unexpected-write
  * เทียบ path แบบตัวพิมพ์เล็ก เผื่อ API รับ path แบบไม่สนตัวพิมพ์ (ข้อเสนอของ test-reviewer รอบ 2)
+ * authorization: ค่า header Authorization ของคำขอ ถ้าไม่ระบุ จะไม่ตรวจชนิด dev-token-write
+ *   ชนิด dev-token-write ตรวจหลังชนิดที่ถูกตัดอยู่แล้ว (dev-role-grant, bill-write ฯลฯ) ชนิดเดิมของคำขอพวกนั้นจึงไม่เปลี่ยน
+ *   และตรวจก่อน unexpected-write: คำขอเขียนที่ถือบัตรผ่านแบบ dev จึงไม่ผ่านแม้ตรงกฎของ allowWrites
  */
-export function classifyRequest(url: URL, apiOrigin: string = webUiEnv.apiOrigin, method?: string): BlockedKind | null {
+export function classifyRequest(
+  url: URL,
+  apiOrigin: string = webUiEnv.apiOrigin,
+  method?: string,
+  authorization?: string | null,
+): BlockedKind | null {
   const path = url.pathname.toLowerCase();
   if (path.includes('/auth/dev/roles')) return 'dev-role-grant';
   if (path.includes('/auth/dev/')) return 'dev-endpoint';
@@ -94,6 +122,7 @@ export function classifyRequest(url: URL, apiOrigin: string = webUiEnv.apiOrigin
   if (/\/bills\/mine(\/next)?\/?$/.test(path) || path.includes('/bills/agent/tenants/')) return 'bill-write';
   if (/\/bills\/received\/?$/.test(path)) return 'owner-bills';
   if (method && !READ_METHODS.has(method.toUpperCase()) && path.startsWith('/api/') && url.origin === apiOrigin) {
+    if (isDevBearer(authorization)) return 'dev-token-write';
     const apiPath = path.replace(/^\/api\/v\d+/, '');
     if (!ALLOWED_WRITES.includes(`${method.toUpperCase()} ${apiPath}`)) return 'unexpected-write';
   }
@@ -108,6 +137,7 @@ export const NEVER_ALLOWED: readonly BlockedKind[] = [
   'sign-up',
   'password-recovery',
   'unexpected-write',
+  'dev-token-write',
 ];
 
 /** ตัวแปรแวดล้อมที่ global-setup ตั้งหลังตรวจรุ่นของ API ('allowed' = ปล่อย GET บิลผ่าน ค่าอื่น = ตัด) */
@@ -189,7 +219,9 @@ export class RequestGuard {
       async (route: Route) => {
         const request = route.request();
         const url = new URL(request.url());
-        const kind = classifyRequest(url, webUiEnv.apiOrigin, request.method());
+        // headerValue อ่าน header ครบทุกตัวของคำขอ (headers() ไม่รวมบางตัวที่เบราว์เซอร์เติมเอง) ถ้าอ่านไม่ได้ ใช้ headers() แทน
+        const authorization = await request.headerValue('authorization').catch(() => request.headers()['authorization'] ?? null);
+        const kind = classifyRequest(url, webUiEnv.apiOrigin, request.method(), authorization);
         const billRead = (kind === 'bill-write' || kind === 'owner-bills') && billReadsAllowed() && isBillRead(url, request.method());
         if (kind === null || billRead || (kind === 'owner-bills' && this.ownerBillsAllowed && request.method() === 'GET')) {
           await route.continue();
