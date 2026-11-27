@@ -263,6 +263,7 @@ export function AppHomeScreen() {
   const [openedPartyContract, setOpenedPartyContract] = useState<PartyContract | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const guestWebRef = useRef<GuestWebViewHandle>(null);
+  const [guestWebKept, setGuestWebKept] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [notifications, messages] = useMemo(() => {
     const time = new Intl.DateTimeFormat(localeTag(locale), {
@@ -856,6 +857,11 @@ export function AppHomeScreen() {
   // Guest on the phone: the guest web is the whole screen, with its own app bar and tab bar (W1, then step 2 design W,
   // Mos 24 Nov 2026). The app keeps the side menu, the notifications and its sign-in / legal screens.
   const guestWebShell = Platform.OS !== 'web' && activeRole === 'guest';
+  // After its first visit the guest web stays loaded while another role is open (hidden), so switching back to Guest
+  // shows the page at once instead of loading the whole site again (Mos 27 Nov 2026).
+  useEffect(() => {
+    if (guestWebShell) setGuestWebKept(true);
+  }, [guestWebShell]);
   const isDesktopWeb = isAgentWeb || isLandlordWeb || isTenantWeb || isAdminWeb || isSelfOwnerWeb;
   // Widening the browser past WEB_SHELL_MIN_WIDTH swaps in the desktop shell; close the app drawer so it does not
   // pop back open when the window is narrowed again.
@@ -2019,15 +2025,17 @@ export function AppHomeScreen() {
 
   return (
     <>
-      {guestWebShell ? (
+      {guestWebShell || guestWebKept ? (
         <GuestWebView
           ref={guestWebRef}
+          active={guestWebShell}
           onOpenMenu={() => setDrawerOpen(true)}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenPage={(page) => router.push(APP_PAGE_ROUTE[page] as never)}
           backEnabled={!drawerOpen && !notificationsOpen}
         />
-      ) : (
+      ) : null}
+      {guestWebShell ? null : (
       <AgentWorkspace
         enabled={isDesktopWeb}
         activeRole={workspaceRole}

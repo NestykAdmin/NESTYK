@@ -12,9 +12,37 @@ const view = read('components/GuestWebView.tsx');
 
 test('guest on the phone: the guest web instead of the app page frame', () => {
   assert.match(index, /const guestWebShell = Platform\.OS !== 'web' && activeRole === 'guest';/);
-  assert.match(index, /\{guestWebShell \? \(\s*<GuestWebView\s+ref=\{guestWebRef\}\s+onOpenMenu=\{\(\) => setDrawerOpen\(true\)\}\s+onOpenNotifications=\{\(\) => setNotificationsOpen\(true\)\}\s+onOpenPage=\{\(page\) => router\.push\(APP_PAGE_ROUTE\[page\] as never\)\}\s+backEnabled=\{!drawerOpen && !notificationsOpen\}\s+\/>\s*\) : \(\s*<AgentWorkspace/);
+  assert.match(index, /\{guestWebShell \|\| guestWebKept \? \(\s*<GuestWebView\s+ref=\{guestWebRef\}\s+active=\{guestWebShell\}\s+onOpenMenu=\{\(\) => setDrawerOpen\(true\)\}\s+onOpenNotifications=\{\(\) => setNotificationsOpen\(true\)\}\s+onOpenPage=\{\(page\) => router\.push\(APP_PAGE_ROUTE\[page\] as never\)\}\s+backEnabled=\{!drawerOpen && !notificationsOpen\}\s+\/>\s*\) : null\}\s*\{guestWebShell \? null : \(\s*<AgentWorkspace/);
   assert.match(index, /<\/AgentWorkspace>\s*\)\}\s*<MobileProfileDrawer/, 'the side menu and notifications stay outside, for guest too');
   assert.equal(/guestWebTab/.test(index), false);
+});
+
+// Mos 27 Nov 2026: switching to Guest was slow because the view was thrown away with every role change and the whole
+// page loaded again. After its first visit the view stays loaded (hidden) while another role is open.
+test('the guest web stays loaded while another role is open, hidden and out of the way', () => {
+  assert.match(index, /const \[guestWebKept, setGuestWebKept\] = useState\(false\);/);
+  assert.match(index, /useEffect\(\(\) => \{\s*if \(guestWebShell\) setGuestWebKept\(true\);\s*\}, \[guestWebShell\]\);/);
+  assert.match(view, /style=\{\[active \? styles\.fill : styles\.hidden, \{ backgroundColor: theme\.background \}\]\}/);
+  // Kept at full size and only made invisible: a view laid out at no size (display none) came back blank for a moment.
+  assert.match(view, /hidden: \{ \.\.\.StyleSheet\.absoluteFillObject, opacity: 0 \}/);
+  assert.equal(/display: 'none'/.test(view), false);
+  assert.match(view, /pointerEvents=\{active \? 'auto' : 'none'\}/);
+  assert.match(view, /accessibilityElementsHidden=\{!active\}/);
+  assert.match(view, /importantForAccessibility=\{active \? 'auto' : 'no-hide-descendants'\}/);
+  assert.match(view, /backOn\.current = backEnabled && active;/, 'Android Back belongs to the role on screen');
+  assert.match(view, /\{active \? <StatusBar barStyle="light-content" translucent backgroundColor="transparent" \/> : null\}/);
+});
+
+test('the loading outline goes when the page shows its first content, or when loading ends', () => {
+  assert.match(view, /const \[ready, setReady\] = useState\(false\);/);
+  assert.match(view, /if \(message\.type === 'app\.ready'\) \{\s*setReady\(true\);\s*return;/);
+  assert.match(view, /onLoadEnd=\{onLoadEnd\}/, 'also on an error, so the error page is not covered');
+  assert.match(view, /\{ready \? null : <GuestWebSkeleton \/>\}/);
+  assert.equal(/^\s*startInLoadingState\b|renderLoading=/m.test(view), false, "the library's own cover stays until the whole page has loaded");
+  // A page the phone dropped while it was hidden loads again instead of staying blank.
+  assert.match(view, /onContentProcessDidTerminate=\{restart\}/);
+  assert.match(view, /onRenderProcessGone=\{restart\}/);
+  assert.match(view, /key=\{life\}/);
 });
 
 test("the side menu's guest items move the page", () => {
