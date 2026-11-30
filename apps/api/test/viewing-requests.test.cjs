@@ -480,3 +480,21 @@ test('round B fix: admin sees the self owner\'s contact to arrange the viewing; 
     assert.equal(JSON.stringify(view).includes('Owner Nok'), false);
   }
 });
+
+test('my requests: a room that is no longer public shows no card (agent rooms and so- rooms alike)', async () => {
+  const store = fakeStoreB();
+  let open = ['31', 'so-6'];
+  // Like the real PublicRoomsService: cardsFor / cardsForRefs give a card for any id they are handed.
+  const rooms = {
+    async publicIdsAmong(ids) { return ids.filter((id) => open.includes(String(id))); },
+    async cardsFor(ids) { return ids.map((id) => ({ id: String(id) })); },
+    async publicRefsAmong(refs) { return refs.filter((ref) => open.includes(ref)); },
+    async cardsForRefs(refs) { return refs.map((id) => ({ id })); },
+  };
+  const service = new ViewingRequestsService(store, rooms, () => NOW);
+  await service.create(me, body({ roomId: '31' }));
+  await service.create(me, body({ roomId: 'so-6' }));
+  assert.deepEqual((await service.listMine(50)).map((r) => [r.roomId, r.room?.id ?? null]).sort(), [['31', '31'], ['so-6', 'so-6']]);
+  open = [];
+  assert.deepEqual((await service.listMine(50)).map((r) => [r.roomId, r.room]).sort(), [['31', null], ['so-6', null]]);
+});

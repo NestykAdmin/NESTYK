@@ -144,13 +144,18 @@ export class ViewingRequestsService {
     return toGuestView(row, (await this.cardsOf([row])).get(publicRoomIdOf(row)) ?? null);
   }
 
-  /** Cards of these requests' rooms while public, by public id (agent rooms through cardsFor, as before). */
+  /** Cards of these requests' rooms while they are public, by public id (agent rooms through cardsFor, as before). */
   private async cardsOf(rows: ViewingRequestRecord[]): Promise<Map<string, PublicRoomCard>> {
     const agentIds = [...new Set(rows.filter((r) => r.self_owner_room_id == null && r.rent_room_id != null).map((r) => r.rent_room_id as number))];
     const selfOwnerRefs = [...new Set(rows.filter((r) => r.self_owner_room_id != null).map(publicRoomIdOf))];
+    // Only rooms that are public now get a card (the cards themselves do not check that), Jom 30 Nov 2026.
+    const [openAgentIds, openSelfOwnerRefs] = await Promise.all([
+      agentIds.length ? this.rooms.publicIdsAmong(agentIds) : Promise.resolve([] as number[]),
+      selfOwnerRefs.length && this.rooms.publicRefsAmong ? this.rooms.publicRefsAmong(selfOwnerRefs) : Promise.resolve([] as string[]),
+    ]);
     const [agentCards, selfOwnerCards] = await Promise.all([
-      agentIds.length ? this.rooms.cardsFor(agentIds) : Promise.resolve([] as PublicRoomCard[]),
-      selfOwnerRefs.length && this.rooms.cardsForRefs ? this.rooms.cardsForRefs(selfOwnerRefs) : Promise.resolve([] as PublicRoomCard[]),
+      openAgentIds.length ? this.rooms.cardsFor(openAgentIds) : Promise.resolve([] as PublicRoomCard[]),
+      openSelfOwnerRefs.length && this.rooms.cardsForRefs ? this.rooms.cardsForRefs(openSelfOwnerRefs) : Promise.resolve([] as PublicRoomCard[]),
     ]);
     return new Map([...agentCards, ...selfOwnerCards].map((card) => [card.id, card]));
   }
