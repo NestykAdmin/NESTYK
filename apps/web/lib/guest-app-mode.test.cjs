@@ -44,7 +44,7 @@ test('the shell has the app bar; the 4th tab reads "More" in the app; profile hi
   assert.match(bar, /onClick=\{\(\) => openAppMenu\(\)\}/);
   assert.match(bar, /onClick=\{\(\) => openAppNotifications\(\)\}/);
   assert.match(bar, /if \(!showsTabBar\(pathname\)\) return null;/, 'not on the room page');
-  assert.match(bar, /if \(!inApp\(\)\) return;\s*return onAppNavigate\(\(path\) => router\.push\(path\)\);/);
+  assert.match(bar, /if \(!inApp\(\)\) return;\s*return onAppNavigate\(\(path\) => navigate\(path\)\);/);
   const tabs = read('app/components/guest/GuestTabBar.tsx');
   assert.match(tabs, /<span className="nk-tab__part nk-web-only">\{webContent\}<\/span>\s*<span className="nk-tab__part nk-app-only">[\s\S]*?<MoreIcon size=\{22\} \/>[\s\S]*?\{copy\.more\}/);
   const profile = read('app/[locale]/(marketplace)/profile/page.tsx');

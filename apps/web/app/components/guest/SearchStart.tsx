@@ -11,6 +11,7 @@ import { keyboardOffset } from '../../../lib/guest-keyboard';
 import { addRecentSearch, FIND_FROM_SITE, parseRecentSearches, RECENT_KEY, recentSearchLabel, type RecentSearch } from '../../../lib/guest-recent';
 import { RENT_PRESET_CHOICES, presetLabel, priceRangeLabel, type PriceWords } from '../../../lib/guest-search';
 import { BedIcon, CheckIcon, ClockIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, CondoIcon, SlidersIcon } from './GuestIcons';
+import { useGuestNavigate } from './GuestPageTransition';
 import { LocationPageBox, openPlaceBox, type LocationPageHandle } from './LocationCombobox';
 import { PriceRangeField, type Price } from './PriceRangeField';
 
@@ -100,6 +101,7 @@ export function SearchStart() {
   const copy = t.guest;
   const find = copy.find;
   const router = useRouter();
+  const navigate = useGuestNavigate();
   const id = useId();
   const [keyword, setKeyword] = useState('');
   const [place, setPlace] = useState<LocationChoice | null>(null);
@@ -198,7 +200,7 @@ export function SearchStart() {
   const open = (input: HomeSearchInput) => {
     const next = addRecentSearch(readRecent(), input);
     saveRecent(next);
-    router.push(homeSearchHref(input));
+    navigate(homeSearchHref(input));
   };
   const submit = () => {
     if (!place) {

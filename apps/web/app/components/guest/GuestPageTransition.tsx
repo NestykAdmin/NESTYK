@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { navDirection, ownCsp, type NavDirection } from '../../../lib/guest-transition';
+import { useRouter as useLocaleRouter } from '../../../i18n/navigation';
+import { localePath } from '../../../lib/guest-site';
+import { navDirection, needsFullLoad, ownCsp, type NavDirection } from '../../../lib/guest-transition';
+import { useLocale } from '../GuestLocaleProvider';
 
 /** Phones and tablets (the tab bar layout), and only when the person has not asked for less motion. */
 const MOTION_QUERY = '(max-width: 960px) and (prefers-reduced-motion: no-preference)';
@@ -114,4 +117,31 @@ export function GuestPageTransition() {
   }, [router]);
 
   return null;
+}
+
+/**
+ * Page changes made by code (search buttons, the app's side menu), with an in-site path without the language prefix.
+ * Into the search or a room page from a page without maps this is a full load (A1, Mos 30 Nov 2026): an in-page change
+ * would keep this page's CSP and block the map. Everything else stays an in-page change.
+ */
+export function useGuestNavigate(): (href: string) => void {
+  const router = useLocaleRouter();
+  const { locale } = useLocale();
+  return useCallback(
+    (href: string) => {
+      const target = new URL(localePath(locale, href), window.location.href);
+      if (needsFullLoad(window.location.pathname, target.pathname)) {
+        // The full load still plays design A: the old page is marked, the head script moves the new one in.
+        if (canMove()) {
+          const direction = navDirection(window.location.pathname, target.pathname);
+          if (direction !== 'none') {
+            document.documentElement.setAttribute('data-nk-nav', direction);
+            markEnter(direction);
+          }
+        }
+        window.location.assign(localePath(locale, href));
+      } else router.push(href);
+    },
+    [router, locale],
+  );
 }

@@ -3,11 +3,12 @@
 import React, { useEffect } from 'react';
 import { useLocale } from '../GuestLocaleProvider';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
-import { Link, usePathname, useRouter } from '../../../i18n/navigation';
+import { Link, usePathname } from '../../../i18n/navigation';
 import { inApp, onAppNavigate, openAppMenu, openAppNotifications } from '../../../lib/app-bridge-client';
 import { showsTabBar } from '../../../lib/guest-site';
 import { AccountAvatar } from './AccountMenu';
 import { BellIcon, UserIcon } from './GuestIcons';
+import { useGuestNavigate } from './GuestPageTransition';
 import { roleStyle } from './GuestRole';
 import { useGuestSession } from './GuestSession';
 
@@ -60,10 +61,10 @@ export function GuestAppBar() {
 
 /** In the app: the app's side menu (Favourites, My viewing requests) moves this page (step 2). Renders nothing. */
 export function GuestAppNavigator() {
-  const router = useRouter();
+  const navigate = useGuestNavigate();
   useEffect(() => {
     if (!inApp()) return;
-    return onAppNavigate((path) => router.push(path));
-  }, [router]);
+    return onAppNavigate((path) => navigate(path));
+  }, [navigate]);
   return null;
 }

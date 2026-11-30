@@ -4,12 +4,13 @@ import React, { useId, useRef, useState } from 'react';
 import { fillTemplate } from '@nestyk/i18n/src/template';
 import { useLocale } from '../GuestLocaleProvider';
 import { GUEST_QUICK_FILTERS } from '@nestyk/feature-search';
-import { Link, useRouter } from '../../../i18n/navigation';
+import { Link } from '../../../i18n/navigation';
 import { BEDROOM_CHOICES, HOME_PROPERTY_TYPES, searchHrefIfReady, type HomeSearchInput } from '../../../lib/guest-home';
 import { locationPatch, type LocationChoice } from '../../../lib/guest-location';
 import { FIND_FROM_SITE } from '../../../lib/guest-recent';
 import { isGuestPageReady, shownQuickFilters } from '../../../lib/guest-site';
 import { SearchIcon } from './GuestIcons';
+import { useGuestNavigate } from './GuestPageTransition';
 import { LocationCombobox, openPlaceBox } from './LocationCombobox';
 import { PricePopover } from './PricePopover';
 import type { Price } from './PriceRangeField';
@@ -22,7 +23,7 @@ import type { Price } from './PriceRangeField';
 export function SearchPanel() {
   const { t } = useLocale();
   const copy = t.guest;
-  const router = useRouter();
+  const navigate = useGuestNavigate();
   const id = useId();
   const [keyword, setKeyword] = useState('');
   // The place picked in the box; typing again clears it. A search needs one (Mos 27 Nov 2026).
@@ -46,7 +47,7 @@ export function SearchPanel() {
   const ready = isGuestPageReady('search');
   const go = (location: Pick<HomeSearchInput, 'keyword' | 'area' | 'nearGps' | 'placeName'>) => {
     const href = searchHrefIfReady({ ...location, type, minPrice: price.minPrice, maxPrice: price.maxPrice, bedrooms, quick }, ready);
-    if (href) router.push(href);
+    if (href) navigate(href);
   };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
