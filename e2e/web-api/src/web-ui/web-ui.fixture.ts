@@ -9,8 +9,12 @@ import { emailOf, passwordOf, PASSWORD_VARIABLES, type WebUiRole } from './web-u
 /** คีย์ภาษาที่แอปจำไว้ (apps/consumer-app/lib/locale-storage.ts:4) */
 export const LOCALE_KEY = '@nestyk/preferred_locale';
 
-/** เวลาที่ตัวช่วยล็อกอินรอให้เว็บพาออกจากหน้า login */
-const LOGIN_WAIT_MS = 30_000;
+/**
+ * เวลาที่ตัวช่วยล็อกอินรอให้เว็บพาออกจากหน้า login
+ *   45 วินาที (เดิม 30) เผื่อ build ที่ตั้ง EXPO_PUBLIC_TURNSTILE_SITE_KEY: กดก่อนได้ token แอปรอเองได้ถึง CAPTCHA_WAIT_MS 20 วินาที
+ *   (lib/auth/auth-layout-rules.ts:40 ที่ c90340b) แล้วจึงล็อกอินต่อเอง (login.tsx:154-157) ตัวช่วยจึงต้องรอนานกว่านั้นบวกเวลาล็อกอินปกติ
+ */
+const LOGIN_WAIT_MS = 45_000;
 
 interface WebUiFixtures {
   /**
@@ -126,7 +130,9 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
         const alert = await login.alert.allInnerTexts().catch(() => []);
         throw new Error(
           `ล็อกอินเป็น qa-${role} ไม่สำเร็จภายใน ${LOGIN_WAIT_MS / 1000} วินาที ข้อความบนหน้า: ${JSON.stringify(alert)}\n` +
-            'ถ้าขึ้นว่าให้ยืนยันว่าไม่ใช่บอท แปลว่า build ตั้ง EXPO_PUBLIC_HCAPTCHA_SITE_KEY ไว้ ชุดเทสนี้ใช้ไม่ได้กับ build นั้น',
+            'ถ้าเว็บ build ตั้ง EXPO_PUBLIC_TURNSTILE_SITE_KEY ไว้ (ตั้งแต่ c90340b แทน EXPO_PUBLIC_HCAPTCHA_SITE_KEY) ปุ่มจะขึ้น "Checking…" แล้วรอ token ของ Cloudflare\n' +
+            '  ไม่เกิน 20 วินาที (CAPTCHA_WAIT_MS lib/auth/auth-layout-rules.ts:40) ได้ token แล้วล็อกอินเอง (login.tsx:88, :154-157) ถ้าขึ้น "Couldn\'t check that you\'re not a bot" แปลว่าตรวจไม่ผ่าน\n' +
+            '  ให้รันกับ build ที่ไม่ตั้ง key นี้ หรือใช้ key ทดสอบของ Cloudflare (.env.example ที่รากของ repo บรรทัด 67)',
           { cause: error },
         );
       }

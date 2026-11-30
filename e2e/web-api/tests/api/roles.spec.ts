@@ -73,7 +73,7 @@ const REQUIRED = {
   agent: 'Required role: agent',
   tenant: 'Required role: tenant',
   landlord: 'Required role: landlord',
-  party: 'Required role: tenant | landlord',
+  party: 'Required role: tenant | landlord | self_owner', // self_owner เพิ่มใน c90340b (party-contracts.controller.ts:34-35)
 };
 
 interface GatedEndpoint {
@@ -163,7 +163,7 @@ const groups: GatedGroup[] = [
     ],
   },
   {
-    // @Roles('tenant', 'landlord') ระดับ class: party-contracts.controller.ts:32-34
+    // @Roles('tenant', 'landlord', 'self_owner') ระดับ class: party-contracts.controller.ts:32-35 (c90340b)
     title: 'contract party routes',
     message: REQUIRED.party,
     denied: ['guest', 'agent', 'admin'],
@@ -179,7 +179,7 @@ const groups: GatedGroup[] = [
     ],
   },
   {
-    // @Roles('landlord') ระดับ method ใน controller ที่ระดับ class รับ tenant และ landlord: party-contracts.controller.ts:102-103, 108-109, 120-121
+    // @Roles('landlord') ระดับ method ใน controller ที่ระดับ class รับ tenant และ landlord (ตั้งแต่ c90340b รับ self_owner ด้วย): party-contracts.controller.ts:102-103, 108-109, 120-121 (c90340b :104, :110, :122)
     //   qa-tenant คือข้อสำคัญ: ถ้า guard รวมบทบาทระดับ class เข้ามา qa-tenant จะผ่านทั้งที่ไม่ควรผ่าน
     title: 'landlord contract routes (method-level @Roles)',
     message: REQUIRED.landlord,

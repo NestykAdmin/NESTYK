@@ -32,19 +32,22 @@ test('S1 on /login, social buttons marked Coming soon explain themselves and sta
   const login = new LoginPage(page);
 
   const tapped: string[] = [];
+  // Apple ไม่พร้อมเสมอ (google-oauth.ts:10 คืน null) ป้าย Coming soon บรรทัดเดียวใต้แถวปุ่มจึงต้องแสดงเสมอ (login.tsx:186, :300-305)
+  await login.goto();
+  await expect(login.socialComingSoonLine).toBeVisible();
   for (const provider of ['Google', 'Facebook', 'Apple'] as const) {
     // เปิด /login ใหม่ทุกปุ่ม: ข้อความอธิบายไม่ถูกล้างจนกว่าจะเริ่ม OAuth (setNotice: login.tsx:408, ล้างที่ :413)
     //   ถ้าไม่เปิดใหม่ ข้อความจากปุ่มก่อนหน้าจะค้าง แล้วการตรวจของปุ่มถัดไปผ่านโดยไม่ได้ตรวจอะไร
     await login.goto();
     await expect(login.submit).toBeVisible();
     await expect(login.socialButton(provider)).toBeVisible();
-    if ((await login.socialComingSoon(provider).count()) === 0) {
+    // ตั้งแต่ c90340b ป้ายไม่ได้อยู่ใต้ปุ่มแต่ละปุ่มแล้ว จึงแยกรายปุ่มด้วยความจางของปุ่ม (isSocialFaded)
+    if (!(await login.isSocialFaded(provider))) {
       expect(provider, 'Apple ต้องเป็น Coming soon เสมอ (google-oauth.ts:10 คืน null)').not.toBe('Apple');
       // ไม่ยืนยันค่า EXPO_PUBLIC_ENABLE_SOCIAL_LOGIN ของเว็บได้จากเทส จึงจดเฉพาะสิ่งที่เห็น และไม่กด (กดแล้วอาจออกไปหน้าผู้ให้บริการจริง)
-      test.info().annotations.push({ type: 'ข้าม', description: `${provider}: ไม่พบป้าย Coming soon ใต้ปุ่ม จึงไม่กด` });
+      test.info().annotations.push({ type: 'ข้าม', description: `${provider}: ปุ่มไม่จาง (พร้อมใช้) จึงไม่กด` });
       continue;
     }
-    await expect(login.socialComingSoon(provider)).toBeVisible();
     await expect(login.socialUnavailable).toHaveCount(0);
     // กดแล้วขึ้น mobile.auth.unavailable (:405-409, :448-461) และยังอยู่ที่ /login
     await login.socialButton(provider).click();

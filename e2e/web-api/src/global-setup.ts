@@ -117,11 +117,11 @@ const NOT_LINKED = 'Call POST /auth/sync first';
  * ทำไมไม่รับ 200: AuthGuard ปล่อยบัตรผ่านของคนที่ไม่มีในฐานข้อมูลผ่านไป (auth.guard.ts canActivate) ถ้าวันหนึ่งเส้นทางนี้ไม่มี RolesGuard
  *   บัญชีที่ยังไม่ผูกจะได้ 200 แล้วขั้นต่อไป (sync) จะสร้างผู้ใช้ใหม่ ส่วน 403 มาได้จาก RolesGuard ซึ่งต้องเจอผู้ใช้แล้วเท่านั้น
  *   - บัญชีที่ไม่มี agent: GET /agent/leads/visa-types (agent-leads.controller.ts @Roles('agent'))
- *   - qa-agent: GET /contracts/mine (party-contracts.controller.ts @Roles('tenant', 'landlord') ; listForUser อ่านอย่างเดียว)
+ *   - qa-agent: GET /contracts/mine (party-contracts.controller.ts:35 @Roles('tenant', 'landlord', 'self_owner') ตั้งแต่ pre/dev/review c90340b ; listForUser อ่านอย่างเดียว)
  */
 function existenceProbe(account: QaAccount): { path: string; forbidden: string } {
   return account.roles.includes('agent')
-    ? { path: 'contracts/mine', forbidden: 'Required role: tenant | landlord' }
+    ? { path: 'contracts/mine', forbidden: 'Required role: tenant | landlord | self_owner' }
     : { path: 'agent/leads/visa-types', forbidden: 'Required role: agent' };
 }
 

@@ -6,9 +6,12 @@
  *   - ไม่ใช้ API: ทุกเทสในไฟล์นี้จบที่การตรวจฝั่งแอป ไม่มีข้อไหนตั้งใจล็อกอินให้สำเร็จ ควรรันตอนที่ API ปิดอยู่ (ดูข้อควรระวังข้างล่าง)
  *   - แอปไม่ได้ต่อ Supabase จริง (ค่า EXPO_PUBLIC_SUPABASE_URL ยังเป็นค่าตัวอย่าง) แอปจึงตัดสินอีเมลกับรหัสผ่านเองโดยไม่เรียกเครือข่าย
  *     ที่มา: apps/consumer-app/lib/auth/AuthContext.tsx บรรทัด 157 ถึง 221 และ lib/auth/supabase.ts บรรทัด 8 ถึง 10 (ที่ develop bc77a8b)
- *   - build ต้องไม่มี site key ของ hCaptcha (EXPO_PUBLIC_HCAPTCHA_SITE_KEY) ตั้งแต่ pre/dev/review 0f99388 ถ้ามี หน้า login กับหน้ารีเซ็ตรหัสผ่าน
+ *   - build ต้องไม่มี site key ของ captcha: ตั้งแต่ pre/dev/review c90340b คือ EXPO_PUBLIC_TURNSTILE_SITE_KEY (Cloudflare Turnstile แทน hCaptcha ;
+ *     lib/auth/captcha-site-key.ts) ข้อความด้านล่างเขียนตอนยังเป็น hCaptcha (EXPO_PUBLIC_HCAPTCHA_SITE_KEY ที่ 0f99388) ถ้ามี หน้า login กับหน้ารีเซ็ตรหัสผ่าน
  *     จะมีช่อง hCaptcha และการส่งฟอร์มจะได้ข้อความ captchaRequired แทนผลจริง (login.tsx บรรทัด 85, 110 ถึง 112, 342, reset-password.tsx บรรทัด 34, 167 และ register.tsx บรรทัด 54, 250
  *     ชื่อตัวแปรอยู่ที่ apps/consumer-app/lib/auth/hcaptcha-site-key.ts บรรทัด 3 ที่ 0f99388)
+ *     ที่ c90340b หน้า login ไม่ขึ้น captchaRequired แล้ว: ปุ่มขึ้น "Checking…" รอ token แล้วขึ้น captchaFailed ถ้าตรวจไม่ผ่าน (login.tsx บรรทัด 122 ถึง 130, 159 ถึง 165)
+ *     ส่วนหน้ารีเซ็ตรหัสผ่านกับสมัครยังขึ้น captchaRequired (reset-password.tsx บรรทัด 90 ถึง 93, register.tsx บรรทัด 109 ถึง 112)
  *   - build ต้องไม่ตั้ง EXPO_PUBLIC_ENABLE_SOCIAL_LOGIN=true ถ้าตั้ง ปุ่ม Google กับ Facebook จะเริ่ม OAuth จริงแทนข้อความ unavailable
  *     (login.tsx บรรทัด 395 ถึง 406 ที่ 0f99388)
  * ไฟล์นี้ไม่ตั้งใจสร้างหรือแก้ข้อมูลในระบบ เทสทุกข้อล้างข้อมูลที่แอปเก็บไว้ในเครื่องจำลองก่อนเปิดแอป

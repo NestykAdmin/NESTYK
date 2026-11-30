@@ -340,19 +340,14 @@ test('rental lifecycle from a scout room to the deposit refund across agent, ten
       expect(firstSlipAt, 'ผู้เช่าส่งสลิปจองแล้ว คำตอบสัญญาต้องมี submittedAt').toEqual(expect.any(String));
       // CGP-046 (R14): submittedAt ไม่ตรงสลิปล่าสุด → 409 ก่อนเขียน (2532, 211-216)
       await expectCodedError(await agent.returnReservationSlip(id, { reason: `${label} cgp-046`, submittedAt: STALE_SLIP_AT }), 409, 'SLIP_CHANGED');
-      // CGP-047 (R14, Q4): ไม่ส่ง submittedAt ค่าที่ถูกคือ 400 ตอนนี้ได้ 409 (บั๊กที่ทีมรับแล้ว 12 พ.ย. 2026 แก้หลังพ้น freeze ของ API)
-      //   เทสนี้เป็นข้อเดียวทั้งวงจร ใส่ test.fail ไม่ได้ จึงรับทั้ง 2 รหัส (Aof ตัดสิน 12 พ.ย. 2026) และบอกรหัสที่ได้ใน annotation
-      //   ไม่เขียนทั้ง 2 กรณี: 409 มาจาก assertSameSlip ก่อนเขียน ส่วน 400 หลังทีมแก้คือการตรวจเนื้อคำขอ
+      // CGP-047 (R14, Q4): ไม่ส่ง submittedAt → 400 ก่อนเขียน (assertSameSlip ที่ pre/dev/review c90340b agent-contracts.service.ts:213-217)
+      //   เดิมได้ 409 SLIP_CHANGED จึงเคยรับทั้ง 400 และ 409 (Aof ตัดสิน 12 พ.ย. 2026) ทีมแก้ Q4 แล้ว จึงรับ 400 อย่างเดียวหลังรวม c90340b (30 พ.ย. 2026)
+      //   ใช้ expect.soft เพราะเทสนี้เป็นข้อเดียวทั้งวงจร ถ้าผิดให้บันทึกแล้วไปขั้นต่อไป การตรวจว่าสลิปไม่เปลี่ยนข้างล่างยังหยุดเทสเหมือนเดิม
       const noStamp = await agent.returnReservationSlip(id, { reason: `${label} cgp-047` });
-      expect([400, 409], 'ไม่ส่ง submittedAt ต้องถูกปฏิเสธ').toContain(noStamp.status());
-      //   409 ต้องเป็น SLIP_CHANGED ของ assertSameSlip เท่านั้น ; 400 บอกข้อความใน annotation เพื่อแยกว่าทีมแก้แล้วหรือถูกปฏิเสธด้วยเหตุอื่น
-      //   (เช่น "ยังไม่มีสลิปที่ส่งมาให้ตีกลับ" 2531 ถ้าสลิปหาย ซึ่งการตรวจ submittedAt ข้างล่างจับได้)
-      //   400 อ่าน message แบบรับได้ทั้ง { statusCode, message } และ { code, message } (ทีมอาจแก้ด้วย object แบบ SLIP_CHANGED 215)
-      //   ไม่ใช้ expectError ที่บังคับ statusCode เพราะจะล้มแบบหยุดเทสกลางขั้น 6 ทั้งที่ทีมแก้ถูก
-      const noStampDetail = noStamp.status() === 409
-        ? await expectCodedError(noStamp, 409, 'SLIP_CHANGED')
-        : String(((await noStamp.json().catch(() => null)) as { message?: unknown } | null)?.message ?? '');
-      testInfo.annotations.push({ type: 'CGP-047 known-bug Q4', description: `ตีกลับสลิปจองโดยไม่ส่ง submittedAt ได้ ${noStamp.status()} "${noStampDetail}" (ค่าที่ถูก 400 ถ้าได้ 400 ด้วยข้อความเรื่อง submittedAt แปลว่าทีมแก้แล้ว ให้เปลี่ยนเทสเป็นรับ 400 อย่างเดียว)` });
+      const noStampBody = (await noStamp.json().catch(() => null)) as { message?: unknown } | null;
+      //   ใส่เนื้อคำตอบในข้อความเฉพาะเมื่อเป็นข้อผิดพลาด (คำตอบ 200 คือมุมมองสัญญาที่อาจมี URL ของที่เก็บไฟล์ แบบเดียวกับที่ทำไว้ข้างล่าง)
+      expect.soft(noStamp.status(), `CGP-047 ไม่ส่ง submittedAt ต้องได้ 400 (ได้ ${noStamp.status()}${noStamp.status() >= 400 ? ` ${JSON.stringify(noStampBody)?.slice(0, 200)}` : ''})`).toBe(400);
+      expect.soft(noStampBody?.message, 'CGP-047 ข้อความของ assertSameSlip (agent-contracts.service.ts:217)').toBe('ไม่พบเวลาของสลิปที่เปิดดู กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง');
       expect((await contract(id)).reservationPayment?.submittedAt, 'คำขอที่ถูกปฏิเสธต้องไม่เปลี่ยนสลิป').toBe(firstSlipAt);
       // CGP-048 (R13, R15): ตีกลับด้วย submittedAt จริง (2527-2537) แล้วผู้เช่าส่งสลิปใหม่
       await expectJson(await agent.returnReservationSlip(id, { reason: `${label} cgp-048`, submittedAt: firstSlipAt }), 200);

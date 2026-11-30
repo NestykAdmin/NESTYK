@@ -1,3 +1,4 @@
+/// <reference lib="dom" />  // getComputedStyle ใน evaluate ทำงานในเบราว์เซอร์ (tsconfig ของชุดนี้ใช้ lib ES2022 อย่างเดียว)
 import type { Locator, Page } from '@playwright/test';
 import { EN } from '../labels';
 import { AGENT_WEB, fill } from '../labels.agent-web';
@@ -65,9 +66,21 @@ export class LoginPage {
     return this.page.getByRole('button', { name: fill(AGENT_WEB.socialLogin, { provider }), exact: true });
   }
 
-  /** ป้าย Coming soon ใต้ปุ่ม social อยู่ใน View ของปุ่มนั้น (:391, :438-442) จึงหาจากตัวแม่ของปุ่ม */
-  socialComingSoon(provider: 'Google' | 'Facebook' | 'Apple'): Locator {
-    return this.socialButton(provider).locator('xpath=..').getByText(AGENT_WEB.socialComingSoon, { exact: true });
+  /**
+   * ป้าย Coming soon บรรทัดเดียวใต้แถวปุ่ม social (pre/dev/review c90340b login.tsx:300-305 แสดงเมื่อมีปุ่มที่ยังไม่พร้อมอย่างน้อย 1 ปุ่ม :186)
+   *   เดิมมีป้ายใต้ปุ่มแต่ละปุ่ม ตอนนี้แถวปุ่มกับป้ายอยู่ใน View เดียวกัน จึงหาจากตัวแม่ของแถวปุ่ม (ปุ่ม > แถว > ตัวห่อ)
+   */
+  get socialComingSoonLine(): Locator {
+    return this.socialButton('Apple').locator('xpath=../..').getByText(AGENT_WEB.socialComingSoon, { exact: true });
+  }
+
+  /**
+   * ปุ่ม social ที่ยังไม่พร้อมแสดงแบบจาง (styles.socialSoon = opacity 0.45 ที่ login.tsx:260, :620 ; คอมเมนต์ :183 "not ready = faded")
+   *   ใช้แยกรายปุ่มแทนป้ายเดิม เพราะ accessibilityHint ที่บอกรายปุ่ม (:285) react-native-web 0.21 ไม่เขียนลง DOM
+   */
+  async isSocialFaded(provider: 'Google' | 'Facebook' | 'Apple'): Promise<boolean> {
+    const opacity = await this.socialButton(provider).evaluate((element) => Number(getComputedStyle(element).opacity));
+    return opacity < 1;
   }
 
   /** ข้อความอธิบายเมื่อกดปุ่ม social ที่ยังไม่เปิด (mobile.auth.unavailable: :448-461) */

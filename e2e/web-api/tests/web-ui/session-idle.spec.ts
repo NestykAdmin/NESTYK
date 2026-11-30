@@ -208,10 +208,10 @@ test.describe('two tabs', () => {
 
 test.describe('sign out of all devices', () => {
   test('the confirm dialog focuses Close when opened and Esc closes it', async ({ page, loginAs }) => {
-    // ขั้นที่ 1: ล็อกอิน แล้วเปิดกล่อง "ออกจากทุกอุปกรณ์" จากเมนูบัญชี
+    // ขั้นที่ 1: ล็อกอิน แล้วเปิดกล่อง "ออกจากทุกอุปกรณ์" จากแท็บ Security ของหน้าตั้งค่า (ย้ายออกจากเมนูบัญชีใน c90340b)
     await signInAsAgent(page, loginAs);
     const shell = new AgentShell(page);
-    await shell.openAccountMenu();
+    await shell.openSecuritySettings();
     await shell.signOutAllButton.click();
     const dialog = shell.signOutAllDialog;
     await expect(dialog).toBeVisible();

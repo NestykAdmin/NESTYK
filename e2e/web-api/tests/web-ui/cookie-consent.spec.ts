@@ -86,15 +86,15 @@ test.describe('cookie bar on first visit', () => {
     await expect(notice.close).toHaveCount(0);
     expect(await readStoredConsent(page), 'ยังไม่เลือก ต้องยังไม่มีค่า').toBeNull();
 
-    // ขั้นที่ 2: ตำแหน่งมุมซ้ายล่าง ห่างขอบ 16px กว้างไม่เกิน 440px (cookie-notice.css:2-9)
+    // ขั้นที่ 2: ตำแหน่งมุมซ้ายล่าง ห่างขอบ 24px กว้าง 400px (pre/dev/review c90340b packages/ui/src/consent/cookie-consent.css:13-20 left/bottom 24px width min(400px, ...) ; เดิม 16px)
     const box = await notice.root.boundingBox();
     const viewport = page.viewportSize();
     expect(box, 'หาตำแหน่งของแถบไม่ได้').not.toBeNull();
     expect(viewport).not.toBeNull();
     if (!box || !viewport) return;
-    expect(Math.abs(box.x - 16), `ระยะจากขอบซ้าย ${box.x}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(viewport.height - (box.y + box.height) - 16), `ระยะจากขอบล่าง ${viewport.height - (box.y + box.height)}`).toBeLessThanOrEqual(1);
-    expect(box.width).toBeLessThanOrEqual(440);
+    expect(Math.abs(box.x - 24), `ระยะจากขอบซ้าย ${box.x}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(viewport.height - (box.y + box.height) - 24), `ระยะจากขอบล่าง ${viewport.height - (box.y + box.height)}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.width - 400), `ความกว้างของแถบ ${box.width} (width: min(400px, calc(100vw - 32px)) cookie-consent.css:20 ที่ viewport 1280)`).toBeLessThanOrEqual(1);
   });
 
   test('"Accept all" stores both categories and the bar stays closed after reload', async ({ page }) => {
@@ -240,8 +240,8 @@ test.describe('the cookie part of /privacy', () => {
     await expect(storage.locator('tbody tr')).toHaveCount(COOKIE_TABLE_ROWS.storage);
     const services = page.getByTestId('legal.cookies.services');
     await expect(services.locator('tbody tr')).toHaveCount(COOKIE_TABLE_ROWS.services);
-    // ชื่อบริการเป็นชื่อแบรนด์ ไม่ผ่านการแปล (lib/cookie-notice.ts:44-45)
-    for (const name of ['hCaptcha', 'Google Maps']) await expect(services, name).toContainText(name);
+    // ชื่อบริการเป็นชื่อแบรนด์ ไม่ผ่านการแปล (lib/cookie-notice.ts:44-46 ; hCaptcha เปลี่ยนเป็น Cloudflare Turnstile ใน c90340b :45)
+    for (const name of ['Cloudflare Turnstile', 'Google Maps']) await expect(services, name).toContainText(name);
     // ขั้นที่ 3: key ที่แถบเขียนและลบจริง (cookieConsent.ts) ต้องอยู่ในตาราง ผู้ใช้จึงเห็นสิ่งที่เว็บเก็บครบ
     for (const key of [COOKIE_CONSENT_KEY, ...PREFERENCE_STORAGE_KEYS]) {
       await expect(storage, key).toContainText(key);
@@ -362,7 +362,9 @@ test.describe('agent workspace theme', () => {
     const notice = new CookieNotice(page);
     await page.getByTestId('shell.footer').getByTestId('shell.footer.cookies').click();
     await expect(notice.root).toHaveAttribute('data-view', 'settings');
-    await expect(notice.root).toHaveAttribute('data-theme', 'dark');
+    // มุมมอง settings วาง data-theme ที่ตัวห่อ ck-modal ไม่ใช่ที่ root (c90340b CookieConsentPanel.tsx:248-259)
+    await expect(notice.settingsModal).toHaveAttribute('class', /\bck-modal\b/);
+    await expect(notice.settingsModal).toHaveAttribute('data-theme', 'dark');
     await notice.close.click();
     await expect(notice.root).toBeHidden();
 

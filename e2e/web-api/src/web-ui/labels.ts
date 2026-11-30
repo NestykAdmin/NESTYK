@@ -72,7 +72,7 @@ export const EN_EN = {
   roleTenant: 'Tenant', // roles.tenant :29
   roleLandlord: 'Landlord', // roles.landlord :30
   roleAgent: 'Agent', // roles.agent :31
-  account: 'Your account', // agent.dashboard.webWorkspace.account :2060 (aria-label ของ summary เมนูบัญชี)
+  account: 'Your account', // agent.dashboard.webWorkspace.account :2441 (c90340b) aria-label ของ summary เมนูบัญชีเป็น "Your account: <ชื่อผู้ใช้>" (AgentWorkspace.web.tsx:1241)
   close: 'Close', // agent.dashboard.webWorkspace.close :2064 (ปุ่มปิดของ WebDialog.tsx:55)
   create: 'Create', // agent.dashboard.webWorkspace.create :2067 (aria-label ของปุ่มเปิดเมนู Create)
   comingSoon: 'Coming soon', // agent.dashboard.comingSoon :2215

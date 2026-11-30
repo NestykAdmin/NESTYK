@@ -42,7 +42,7 @@ export const EN_TH: Record<keyof typeof EN_EN, string> = {
   roleTenant: 'ผู้เช่า', // roles.tenant :29
   roleLandlord: 'ผู้ให้เช่า', // roles.landlord :30
   roleAgent: 'นายหน้า', // roles.agent :31
-  account: 'บัญชีผู้ใช้', // agent.dashboard.webWorkspace.account :2060
+  account: 'บัญชีผู้ใช้', // agent.dashboard.webWorkspace.account :2060 (c90340b th.ts:2441) summary เป็น "บัญชีผู้ใช้: <ชื่อ>"
   close: 'ปิด', // agent.dashboard.webWorkspace.close :2064
   create: 'สร้าง', // agent.dashboard.webWorkspace.create :2067
   comingSoon: 'เร็ว ๆ นี้', // agent.dashboard.comingSoon :2215

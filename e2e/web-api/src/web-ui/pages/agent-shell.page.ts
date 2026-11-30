@@ -15,7 +15,7 @@ export class AgentShell {
     return this.page.locator('.aw-shell');
   }
 
-  /** ตัวห่อเมนูสลับ workspace (testid shell.workspace ที่ :593) */
+  /** ตัวห่อชื่อบทบาทในแถบข้าง (testid shell.workspace ที่ :593 ; ที่ c90340b :1397 เป็นกล่องแสดงบทบาทเฉย ๆ การสลับบทบาทย้ายไปเมนูบัญชี :1265-1326) */
   get workspaceSwitch(): Locator {
     return this.page.getByTestId('shell.workspace');
   }
@@ -80,21 +80,37 @@ export class AgentShell {
     return this.page.locator(`aside.aw-sidebar button[title$="· ${EN.comingSoon}"]`);
   }
 
-  /** เปิดเมนูบัญชี (<details class="aw-account"> ที่ :673-674 summary aria-label "Your account") */
+  /**
+   * เปิดเมนูบัญชี (<details class="aw-account aw-account-top"> ที่ c90340b :1240-1241)
+   *   summary มี aria-label "Your account: <ชื่อผู้ใช้>" (`${copy.account}: ${props.userName}`) ตั้งแต่ pre/dev/review c90340b เดิมคือ "Your account" ตรงตัว
+   *   จึงหาด้วยคำขึ้นต้น EN.account ตามด้วย ":" ไม่ผูกกับชื่อผู้ใช้ (ชื่อว่างก็ยังหาเจอ)
+   */
   async openAccountMenu(): Promise<void> {
     const details = this.page.locator('details.aw-account');
     if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
-      await details.getByLabel(EN.account, { exact: true }).click();
+      await details.getByLabel(new RegExp(`^${EN.account}:`)).click();
     }
   }
 
-  /** ออกจากระบบด้วยปุ่ม Sign Out ในเมนูบัญชี (:866-873 เรียก signOut แบบ scope local: AuthContext.tsx:344) */
+  /**
+   * เปิดแท็บ Security ของหน้าตั้งค่าผ่านเมนูบัญชี (ปุ่ม "ออกจากทุกอุปกรณ์" ย้ายมาที่แท็บนี้ใน c90340b)
+   *   เมนูบัญชี > account.settings (:1334 เปิดหน้าตั้งค่าแท็บ profile) > settings.nav.security (:713)
+   *   รอให้ส่วน settings.section.security (:1107) แสดงก่อนคืนค่า
+   */
+  async openSecuritySettings(): Promise<void> {
+    await this.openAccountMenu();
+    await this.page.getByTestId('account.settings').click();
+    await this.page.getByTestId('settings.nav.security').click();
+    await this.page.getByTestId('settings.section.security').waitFor();
+  }
+
+  /** ออกจากระบบด้วยปุ่ม Sign Out ในเมนูบัญชี (c90340b :1353-1360 เรียก signOut แบบ scope local: AuthContext.tsx:344) */
   async signOut(): Promise<void> {
     await this.openAccountMenu();
     await this.page.locator('details.aw-account button.aw-signout:not(.aw-signout-all)').click();
   }
 
-  /** ปุ่มเปิดกล่อง "ออกจากทุกอุปกรณ์" (:879) ห้ามกดปุ่มยืนยันในกล่อง (account.signOutAllConfirm) */
+  /** ปุ่มเปิดกล่อง "ออกจากทุกอุปกรณ์" อยู่ในแท็บ Security ของหน้าตั้งค่า (c90340b :929-941 เปิดด้วย openSecuritySettings) ห้ามกดปุ่มยืนยันในกล่อง (account.signOutAllConfirm) */
   get signOutAllButton(): Locator {
     return this.page.getByTestId('account.signOutAll');
   }

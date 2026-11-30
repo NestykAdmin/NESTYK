@@ -47,6 +47,14 @@ export class CookieNotice {
     return this.page.getByTestId('cookieNotice');
   }
 
+  /**
+   * ตัวห่อของมุมมอง settings (<div class="ck-modal" data-site data-theme> ที่ c90340b packages/ui/src/consent/CookieConsentPanel.tsx:248)
+   *   มุมมอง settings วาง data-theme ไว้ที่ตัวห่อนี้ ไม่ใช่ที่ root (section ck-dialog :250-259) ส่วนมุมมอง choice วางที่ root เอง (:218)
+   */
+  get settingsModal(): Locator {
+    return this.root.locator('xpath=..');
+  }
+
   /** มีทั้งในมุมมอง choice และ settings จึงหาจากในแถบเสมอ (:150, :175 ที่ cfd6633) */
   get acceptAll(): Locator {
     return this.root.getByTestId('cookieNotice.acceptAll');
