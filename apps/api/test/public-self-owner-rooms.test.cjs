@@ -223,3 +223,39 @@ test('areas count both sources', async () => {
   assert.equal(area.priceFrom, 12000);
   assert.equal(area.coverImageUrl, 'https://cdn/a.jpg');
 });
+
+// ---- Final review fixes (30 Nov 2026) ----
+test('self owner rooms load each list in its own query (joining them all multiplies the rows, R1)', async () => {
+  const finds = [];
+  const owner = repoOf([soRow({ id: 6 })]);
+  const find = owner.repo.find;
+  owner.repo.find = (options) => { finds.push(options.relations); return find(options); };
+  const detail = await new PublicRoomsService(repoOf([]).repo, () => NOW, owner.repo).detail('so-6');
+  assert.equal(detail.id, 'so-6');
+  assert.deepEqual(finds.map((relations) => [...relations].sort().join(',')).sort(), [
+    'facilities,facilities.facility', 'medias', 'prices,prices.contract_type', 'property,property.property_type,room_type',
+  ]);
+});
+
+test('deposit: a price keeps its own deposit months, else the room\'s', () => {
+  const detail = so.toPublicSelfOwnerRoomDetail(soRow({
+    prices: [{ price: '18000', deposit_months: 1, contract_type: { term_months: 12 } }, { price: '20000', contract_type: { term_months: 6 } }],
+  }), NOW);
+  assert.deepEqual(detail.priceOptions, [
+    { durationMonths: 6, pricePerMonth: 20000, depositAmount: 40000 },
+    { durationMonths: 12, pricePerMonth: 18000, depositAmount: 18000 },
+  ]);
+});
+
+test('a failing self owner query leaves the agent rooms as they were', async () => {
+  const broken = { createQueryBuilder: () => new Proxy({}, { get: (_t, key) => (key === 'getRawMany' || key === 'getRawOne')
+    ? () => Promise.reject(new Error('relation does not exist')) : () => broken.qb }) };
+  broken.qb = broken.createQueryBuilder();
+  const a = agentRow();
+  const service = new PublicRoomsService(repoOf([a], { raw: [summary(a)] }).repo, () => NOW, broken);
+  assert.deepEqual((await service.search({})).items.map((card) => card.id), ['6']);
+  const featured = new PublicRoomsService(repoOf([a]).repo, () => NOW, broken);
+  assert.deepEqual((await featured.featured('new', 10)).map((card) => card.id), ['6']);
+  const areas = new PublicRoomsService(repoOf([], { raw: [{ id: 6, district: 'วัฒนา', price_from: '15000', cover: null }] }).repo, () => NOW, broken);
+  assert.equal((await areas.areas(6)).filter((row) => row.roomCount > 0)[0].roomCount, 1);
+});

@@ -23,6 +23,14 @@ export const SELF_OWNER_PUBLIC_RELATIONS = [
   'facilities.facility',
 ] as const;
 
+/** The same relations split like the agent rooms (R1): the room with its building, then each list on its own. */
+export const SELF_OWNER_ROOM_BASE_RELATIONS = ['property', 'property.property_type', 'room_type'] as const;
+export const SELF_OWNER_ROOM_LISTS = [
+  { key: 'prices', relations: ['prices', 'prices.contract_type'] },
+  { key: 'medias', relations: ['medias'] },
+  { key: 'facilities', relations: ['facilities', 'facilities.facility'] },
+] as const;
+
 const PROPERTY_TYPES: readonly PropertyType[] = ['condo', 'apartment', 'house', 'townhome'];
 const DURATIONS: readonly PublicRoomDuration[] = [1, 3, 6, 12];
 
@@ -95,11 +103,14 @@ function imageUrls(room: SelfOwnerRoomEntity): string[] {
     .map((media) => media.media_url);
 }
 
-function prices(room: SelfOwnerRoomEntity): { months: number | null; price: number }[] {
-  const rows: { months: number | null; price: number }[] = [];
+/** Each price keeps its own deposit months (the owner sets them per contract length), else the room's. */
+function prices(room: SelfOwnerRoomEntity): { months: number | null; price: number; depositMonths: number | null }[] {
+  const rows: { months: number | null; price: number; depositMonths: number | null }[] = [];
   for (const row of room.prices ?? []) {
     const price = toNumber(row.price);
-    if (price !== null && price > 0) rows.push({ months: row.contract_type?.term_months ?? null, price });
+    if (price !== null && price > 0) {
+      rows.push({ months: row.contract_type?.term_months ?? null, price, depositMonths: toNumber(row.deposit_months) ?? toNumber(room.deposit_months) });
+    }
   }
   return rows;
 }
@@ -132,14 +143,13 @@ export function toPublicSelfOwnerRoomCard(room: SelfOwnerRoomEntity, now: Date =
 }
 
 export function toPublicSelfOwnerRoomDetail(room: SelfOwnerRoomEntity, now: Date = new Date()): PublicRoomDetail {
-  const depositMonths = toNumber(room.deposit_months);
   const priceOptions: PublicRoomPriceOption[] = prices(room)
     .filter((row) => DURATIONS.includes(row.months as PublicRoomDuration))
     .sort((a, b) => (a.months ?? 0) - (b.months ?? 0))
     .map((row) => ({
       durationMonths: row.months as PublicRoomDuration,
       pricePerMonth: row.price,
-      depositAmount: depositMonths === null ? null : row.price * depositMonths,
+      depositAmount: row.depositMonths === null ? null : row.price * row.depositMonths,
     }));
   const floor = room.floor;
   const floorNumber = floor !== null && floor !== undefined && /^\d{1,3}$/.test(floor.trim()) ? Number(floor.trim()) : null;
