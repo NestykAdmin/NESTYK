@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useLocale } from '@nestyk/i18n';
+import { UserRole } from '@nestyk/types';
 import { MobileIcon } from '../icons/MobileIcon';
 import { AppIconName } from '../icons/types';
 import { MobileProfileAvatar } from '../components/MobileProfileAvatar';
@@ -28,6 +29,8 @@ export interface MobileAccountProfile {
   email: string;
   phone?: string;
   avatarUri?: string | null;
+  /** Current role: colours of the avatar (role identity, as on the web). */
+  role?: UserRole;
 }
 
 export interface MobileAccountSettingsBodyProps {
@@ -94,7 +97,9 @@ export const MobileAccountSettingsBody = forwardRef<
   onCaptchaReset,
 }, ref) {
   const { t } = useLocale();
-  const { theme } = useMobileTheme();
+  const { theme, isDark } = useMobileTheme();
+  // On/off switches: brand ink when on, yellow in dark mode (colour system v1.1).
+  const switchOn = isDark ? tokens.colors.brand[500] : tokens.colors.primary;
   const [settingsView, setSettingsView] = useState<SettingsView>('hub');
   const [paneWidth, setPaneWidth] = useState(0);
   const [pushEnabled, setPushEnabled] = useState(true);
@@ -199,7 +204,7 @@ export const MobileAccountSettingsBody = forwardRef<
 
   const renderInfoBody = (body: string) => (
     <ScrollView
-      style={{ width: paneWidth }}
+      style={{ width: paneWidth, flexShrink: 0 }}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >
@@ -213,13 +218,14 @@ export const MobileAccountSettingsBody = forwardRef<
     switch (settingsView) {
       case 'profile':
         return (
-          <View style={{ width: paneWidth, flex: 1 }}>
+          <View style={{ width: paneWidth, flexShrink: 0 }}>
             <MobileProfileEditBody
               initials={profile.initials}
               name={profile.name}
               email={profile.email}
               phone={profile.phone}
               avatarUri={profile.avatarUri}
+              role={profile.role}
               onSave={onSaveProfile}
               onUploadAvatar={onUploadAvatar}
               onRemoveAvatar={onRemoveAvatar}
@@ -228,13 +234,13 @@ export const MobileAccountSettingsBody = forwardRef<
         );
       case 'linkedAccounts':
         return (
-          <View style={{ width: paneWidth, flex: 1 }}>
+          <View style={{ width: paneWidth, flexShrink: 0 }}>
             <MobileLinkedAccountsBody email={profile.email} phone={profile.phone} />
           </View>
         );
       case 'password':
         return (
-          <View style={{ width: paneWidth, flex: 1 }}>
+          <View style={{ width: paneWidth, flexShrink: 0 }}>
             <MobileChangePasswordBody
               onChangePassword={onChangePassword}
               onFinished={closeNested}
@@ -246,7 +252,7 @@ export const MobileAccountSettingsBody = forwardRef<
         );
       case 'delete':
         return onLoadAccountDeletion && onDeleteAccount && onScheduleAccountDeletion && onCancelAccountDeletion ? (
-          <View style={{ width: paneWidth, flex: 1 }}>
+          <View style={{ width: paneWidth, flexShrink: 0 }}>
             <MobileDeleteAccountBody
               onLoad={onLoadAccountDeletion}
               onDeleteNow={onDeleteAccount}
@@ -280,13 +286,13 @@ export const MobileAccountSettingsBody = forwardRef<
         <View style={styles.slideClip}>
           <Animated.View style={[styles.slideRow, { width: paneWidth * 2 }, slideStyle]}>
             <ScrollView
-              style={{ width: paneWidth }}
+              style={{ width: paneWidth, flexShrink: 0 }}
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
               scrollEnabled={settingsView === 'hub'}
             >
               <View style={[styles.profileHero, nativeElevation(1), cardStyle]}>
-                <MobileProfileAvatar initials={profile.initials} size="lg" style={styles.avatarSpacing} />
+                <MobileProfileAvatar initials={profile.initials} size="lg" role={profile.role} style={styles.avatarSpacing} />
                 <Text style={[styles.profileName, { color: theme.textHeading }]}>{profile.name}</Text>
                 <Text style={[styles.profileEmail, { color: theme.textSecondary }]}>{profile.email}</Text>
               </View>
@@ -333,8 +339,9 @@ export const MobileAccountSettingsBody = forwardRef<
                   <Switch
                     value={pushEnabled}
                     onValueChange={setPushEnabled}
-                    trackColor={{ false: tokens.colors.divider, true: tokens.colors.roles.tenant }}
+                    trackColor={{ false: tokens.colors.divider, true: switchOn }}
                     thumbColor="#FFFFFF"
+                    {...({ activeThumbColor: '#FFFFFF' } as object)}
                   />
                 </View>
                 <View style={[styles.rowDivider, { borderTopColor: theme.border }]} />
@@ -346,8 +353,9 @@ export const MobileAccountSettingsBody = forwardRef<
                   <Switch
                     value={emailNotifEnabled}
                     onValueChange={setEmailNotifEnabled}
-                    trackColor={{ false: tokens.colors.divider, true: tokens.colors.roles.tenant }}
+                    trackColor={{ false: tokens.colors.divider, true: switchOn }}
                     thumbColor="#FFFFFF"
+                    {...({ activeThumbColor: '#FFFFFF' } as object)}
                   />
                 </View>
               </View>

@@ -38,9 +38,29 @@ import {
 } from '../components/tenant-web/navigation';
 import { AgentSectionHeader } from '../components/agent-web/AgentSectionHeader';
 import { AgentOverview } from '../components/agent-web/AgentOverview';
+import { SelfOwnerOverview } from '../components/self-owner/SelfOwnerOverview';
+import { MobileSelfOwnerDashboardBody } from '../components/self-owner/MobileSelfOwnerDashboardBody';
+import { SelfOwnerRoomsPage } from '../components/self-owner/SelfOwnerRoomsPage';
+import { MobileSelfOwnerRoomsScreen } from '../components/self-owner/MobileSelfOwnerRoomsScreen';
+import { SelfOwnerContractsPage } from '../components/self-owner/SelfOwnerContractsPage';
+import { MobileSelfOwnerContractsScreen } from '../components/self-owner/MobileSelfOwnerContractsScreen';
+import { SelfOwnerIncomePage } from '../components/self-owner/SelfOwnerIncomePage';
+import { MobileSelfOwnerIncomeScreen } from '../components/self-owner/MobileSelfOwnerIncomeScreen';
 import { AgentRoomsPage } from '../components/agent-web/AgentRoomsPage';
 import { AgentLeadsPage } from '../components/agent-web/AgentLeadsPage';
+import { AdminViewingRequestsPage } from '../components/agent-web/AdminViewingRequestsPage';
+import { GuestWebView } from '../components/GuestWebView';
+import type { GuestWebViewHandle } from '../components/GuestWebView.types';
+import { APP_PAGE_ROUTE, guestWebPathForMenu } from '../lib/guest-web-bridge';
+import { listAdminViewingRequests } from '../lib/admin-viewing-requests-api';
+import { countByTab } from '../lib/admin-viewing-requests';
 import { useAgentDashboard } from '../lib/agent-dashboard';
+import { useSelfOwnerDashboard } from '../lib/self-owner-dashboard';
+import { selfOwnerRoomStore, useSelfOwnerRooms } from '../lib/self-owner-rooms';
+import { selfOwnerContractStore, useSelfOwnerContracts, useSelfOwnerIncome } from '../lib/self-owner-contracts';
+import { selfOwnerContractsApi } from '../lib/self-owner-contracts-api';
+import { selfOwnerRoomsApi } from '../lib/self-owner-rooms-api';
+import { SelfOwnerListingEditor } from '../components/self-owner/SelfOwnerListingEditor';
 import { AgentRoomsScreen } from '../components/AgentRoomsScreen';
 import { CreateLeadForm, type LeadFormTab } from '../components/CreateLeadForm';
 import { AgentLeadDetailBody } from '../components/AgentLeadDetailBody';
@@ -76,6 +96,7 @@ import {
   useMobileTheme,
   getDefaultTabForRole,
   isAgentComingSoonTab,
+  roleTileColors,
   tokens,
 } from '@nestyk/ui/native';
 import { UserRole, CONTRACT_PARTY_ROLE, type AgentLead, type AgentTenant, type ContractParty, type PartyContract } from '@nestyk/types';
@@ -89,8 +110,8 @@ import { MobileServiceCatalogBody } from '@nestyk/feature-services';
 import { createAgentScoutRoom, fetchAgentContacts, fetchAgentPropertyTypes, fetchAgentContractTypes, fetchAgentRoomTypes, fetchAgentFacilities, generateListingPromo } from '../lib/agent-listings-api';
 import { clearProfileAvatar, updateMyProfile, uploadProfileAvatar } from '../lib/profile-api';
 import { changePassword as changeAccountPassword, confirmCurrentPassword } from '../lib/auth/change-password';
-import { hcaptchaSiteKey } from '../lib/auth/hcaptcha-site-key';
-import { HcaptchaField } from '../components/HcaptchaField';
+import { captchaSiteKey } from '../lib/auth/captcha-site-key';
+import { CaptchaField } from '../components/CaptchaField';
 import { apiDelete, apiGet, apiPost } from '../lib/api';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/auth/supabase';
 import { pickRoomPhotos, uploadRoomPhoto, enhanceRoomPhoto } from '../lib/room-photos';
@@ -105,7 +126,10 @@ import {
   setPendingRole,
 } from '../lib/auth/role-gate';
 import { ACCOUNT_DELETION_ENABLED, showAccountDeletion } from '../lib/account-deletion-flag';
-import { type AppRouteState, canOpenRole, roleHomePath, stateToRoute } from '../lib/app-routes';
+import { type AppRouteState, type SettingsSection, canOpenRole, roleHomePath, stateToRoute } from '../lib/app-routes';
+import { type RoleWebMenuCopy, adminWebNavSections, selfOwnerWebNavSections } from '../components/agent-web/role-web-menus';
+import { TabTransition } from '../components/TabTransition';
+import { tabSlideDirection } from '../lib/tab-transition';
 import {
   afterSignOutHref,
   holdShellMove,
@@ -172,6 +196,8 @@ function getScreenTitle(tab: MobileAppTab, t: ReturnType<typeof useLocale>['t'])
       return t.mobile.screens.deals;
     case 'tickets':
       return t.mobile.screens.tickets;
+    case 'viewingRequests':
+      return t.adminWeb.viewing.title;
     case 'services':
       return t.mobile.screens.services;
     default:
@@ -201,7 +227,7 @@ const WEB_SHELL_MIN_WIDTH = 768;
 
 export function AppHomeScreen() {
   const { t, locale } = useLocale();
-  const { theme } = useMobileTheme();
+  const { theme, isDark } = useMobileTheme();
   const { width: windowWidth } = useWindowDimensions();
   const router = useRouter();
   const { ready, isAuthenticated, session, displayName, initials, signOut, signOutEverywhere, refreshProfile } = useAuth();
@@ -218,11 +244,17 @@ export function AppHomeScreen() {
   );
   const [calendarReloadToken, setCalendarReloadToken] = useState(0);
   const [activeTab, setActiveTab] = useState<MobileAppTab>(() => initialRoute?.tab ?? getDefaultTabForRole(initialRole));
+  // Slide between menus (self owner, Jom 25 Nov 2026): the side comes from the menu shown before this render.
+  const lastTabRef = useRef<MobileAppTab | null>(null);
+  const tabSlide = tabSlideDirection(activeRole, lastTabRef.current, activeTab);
+  useEffect(() => {
+    lastTabRef.current = activeTab;
+  }, [activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [passwordCaptchaToken, setPasswordCaptchaToken] = useState<string | null>(null);
   const [passwordCaptchaKey, setPasswordCaptchaKey] = useState(0);
-  const passwordCaptchaRequired = hcaptchaSiteKey().length > 0;
+  const passwordCaptchaRequired = captchaSiteKey().length > 0;
   const [partyInbox, setPartyInbox] = useState(() => !!initialRoute?.partyInbox);
   const [selectedPartyRoom, setSelectedPartyRoom] = useState<PartyContractRoom | null>(null);
   const [contractHistory, setContractHistory] = useState(() => initialRoute?.partyInbox === 'tenants');
@@ -230,6 +262,7 @@ export function AppHomeScreen() {
   const [selectedBillRoom, setSelectedBillRoom] = useState<{ property: string; room: string | null } | null>(null);
   const [openedPartyContract, setOpenedPartyContract] = useState<PartyContract | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const guestWebRef = useRef<GuestWebViewHandle>(null);
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [notifications, messages] = useMemo(() => {
     const time = new Intl.DateTimeFormat(localeTag(locale), {
@@ -265,6 +298,8 @@ export function AppHomeScreen() {
   const [leadsReloadToken, setLeadsReloadToken] = useState(0);
   const [roomsReloadToken, setRoomsReloadToken] = useState(0);
   const [creatingTenant, setCreatingTenant] = useState(() => !!initialRoute?.creatingTenant);
+  /** Web settings page ("/<role>/settings[/section]", Mos 18 Nov 2026); null = closed. Any menu choice closes it. */
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(() => initialRoute?.settings ?? null);
   const [createTenantBusy, setCreateTenantBusy] = useState(false);
   const [createdTenant, setCreatedTenant] = useState<AgentTenant | null>(null);
   const createTenantBackRef = useRef<(() => boolean) | null>(null);
@@ -359,6 +394,7 @@ export function AppHomeScreen() {
     setLeadEdit(null);
     setMatchRoomId(null);
     setMatchRoomPreview(null);
+    setSettingsSection(null);
     setActiveTab(tab);
   };
 
@@ -491,6 +527,19 @@ export function AppHomeScreen() {
     if (createListingBackRef.current?.()) return;
     goBackFromSecondary();
   }, [goBackFromSecondary]);
+
+  /** Self owner add form: the wizard steps back first, then back to where it was opened. Edit lives in the room modal. */
+  const handleSelfOwnerFormBack = useCallback(() => {
+    if (createListingBackRef.current?.()) return;
+    goBackFromSecondary();
+  }, [goBackFromSecondary]);
+
+  /** Saved: say so (the demo says it was not kept), then back to the rooms list. */
+  const finishSelfOwnerForm = useCallback(() => {
+    Alert.alert(t.selfOwnerRooms.createTitle, selfOwnerRoomStore.backend() ? t.selfOwnerRooms.saved : t.selfOwnerRooms.savedDemo);
+    setSecondaryReturnTab(null);
+    setActiveTab('listingRoom');
+  }, [t]);
 
   const handleCreateLeadBack = useCallback(() => {
     if (createLeadBusy) return;
@@ -645,8 +694,12 @@ export function AppHomeScreen() {
     setPartyInbox(false);
     setSelectedPartyRoom(null);
     setOpenedPartyContract(null);
+    // Review R1 (18 Nov 2026): a new role opens on its home, not on the settings page of the old role.
+    setSettingsSection(null);
     setActiveRole(role);
     setActiveTab(getDefaultTabForRole(role));
+    // Mos 24 Nov 2026: once the role has changed, the side menu closes so the new role's home shows at once.
+    setDrawerOpen(false);
   };
 
   // Seeker (guest) is public; every other role requires login.
@@ -723,6 +776,7 @@ export function AppHomeScreen() {
     setMatchRoomId(null);
     setMatchRoomPreview(null);
     setCreatingTenant(!!route.creatingTenant);
+    setSettingsSection(route.settings ?? null);
     if (route.tab === 'calendar') {
       const date = route.calendarDate ?? calendarDateKey(new Date());
       setCalendarSelectedDate(date);
@@ -740,6 +794,8 @@ export function AppHomeScreen() {
     !!selectedPartyRoom ||
     !!openedPartyContract ||
     (activeRole === 'tenant' && partyInbox && contractHistory);
+  // Review R2: the settings page lives only in the wide web shell; a narrow window shows the role home and its URL.
+  const shownSettings = Platform.OS === 'web' && windowWidth >= WEB_SHELL_MIN_WIDTH ? settingsSection : null;
   const routeHref =
     Platform.OS === 'web'
       ? stateToRoute({
@@ -749,7 +805,8 @@ export function AppHomeScreen() {
           partyInbox: partyInbox ? (activeRole === 'landlord' && contractHistory ? 'tenants' : 'contracts') : null,
           calendarDate: calendarSelectedDate,
           billHistory,
-          detailOpen: routeDetailOpen,
+          settings: shownSettings,
+          detailOpen: routeDetailOpen && !shownSettings,
         })
       : null;
   useAppRouteSync(routeHref, activeRole, applyRoute);
@@ -773,7 +830,33 @@ export function AppHomeScreen() {
   const isAgentWeb = isWideWeb && activeRole === 'agent';
   const isLandlordWeb = isWideWeb && activeRole === 'landlord';
   const isTenantWeb = isWideWeb && activeRole === 'tenant';
-  const isDesktopWeb = isAgentWeb || isLandlordWeb || isTenantWeb;
+  // Admin and self owner web shells (Mos 18 Nov 2026): the same workspace shell with their own sidebars.
+  const isAdminWeb = isWideWeb && activeRole === 'admin';
+  // Admin menu count: new viewing requests waiting (Mos 24 Nov 2026). On the queue page the page itself reports it
+  // (onNewCount), so this load runs on the other admin pages only, again on each page change, and only once signed in
+  // (review R3). Leaving the admin shell clears it.
+  const [adminNewRequests, setAdminNewRequests] = useState(0);
+  const loadAdminCount = isAdminWeb && ready && isAuthenticated && activeTab !== 'viewingRequests';
+  useEffect(() => {
+    if (!isAdminWeb || !isAuthenticated) setAdminNewRequests(0);
+  }, [isAdminWeb, isAuthenticated]);
+  useEffect(() => {
+    if (!loadAdminCount) return;
+    let cancelled = false;
+    listAdminViewingRequests()
+      .then((items) => {
+        if (!cancelled) setAdminNewRequests(countByTab(items).new);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAdminCount, activeTab]);
+  const isSelfOwnerWeb = isWideWeb && activeRole === 'self_owner';
+  // Guest on the phone: the guest web is the whole screen, with its own app bar and tab bar (W1, then step 2 design W,
+  // Mos 24 Nov 2026). The app keeps the side menu, the notifications and its sign-in / legal screens.
+  const guestWebShell = Platform.OS !== 'web' && activeRole === 'guest';
+  const isDesktopWeb = isAgentWeb || isLandlordWeb || isTenantWeb || isAdminWeb || isSelfOwnerWeb;
   // Widening the browser past WEB_SHELL_MIN_WIDTH swaps in the desktop shell; close the app drawer so it does not
   // pop back open when the window is narrowed again.
   useEffect(() => {
@@ -787,7 +870,13 @@ export function AppHomeScreen() {
   const screenTitle =
     activeRole === 'agent' || partyInbox || isTenantWorkspace
       ? undefined
-      : getScreenTitle(activeTab, t);
+      : activeRole === 'self_owner' && activeTab === 'listingRoom'
+        ? t.selfOwnerWeb.listingsView // "ห้องของฉัน" like the web sidebar (23 Nov 2026)
+        : activeRole === 'self_owner' && activeTab === 'contracts'
+          ? t.selfOwnerWeb.contracts // the agent's "contracts" tab title is "tenants"; the owner's page is contracts (24 Nov 2026)
+          : activeRole === 'self_owner' && activeTab === 'income'
+            ? t.selfOwnerWeb.billsIncome
+            : getScreenTitle(activeTab, t);
   /** Contract side shown in the party inbox ('owner' = landlord side of a contract, not a role). */
   const partyRole: ContractParty = activeRole === 'tenant' ? 'tenant' : 'owner';
   const partyAccent = tokens.colors.roles[CONTRACT_PARTY_ROLE[partyRole]];
@@ -1037,6 +1126,28 @@ export function AppHomeScreen() {
     locale,
     onSettled: finishPageRefresh,
   });
+  // Self owner Dashboard (UI round, 19 Nov 2026): rooms from the room store; rent, to-dos and viewings still demo.
+  const selfOwnerDashboardSnapshot = useSelfOwnerDashboard({
+    greetingName: dashboardGreetingName,
+    locale,
+  });
+  // A signed-in self owner works on their own rooms through the self owner API (20 Nov 2026, D4); signed out, the demo.
+  const selfOwnerAccount = isAuthenticated && activeRole === 'self_owner' ? session?.userId ?? null : null;
+  useEffect(() => {
+    if (selfOwnerAccount != null) selfOwnerRoomStore.connect(selfOwnerRoomsApi, String(selfOwnerAccount));
+    else if (!isAuthenticated) selfOwnerRoomStore.disconnect();
+    if (selfOwnerAccount != null) selfOwnerContractStore.connect(selfOwnerContractsApi, String(selfOwnerAccount));
+    else if (!isAuthenticated) selfOwnerContractStore.disconnect();
+  }, [selfOwnerAccount, isAuthenticated]);
+  const selfOwnerRooms = useSelfOwnerRooms();
+  // Contracts and income are read only and demo until NESTYK admin creates contracts (Jom 24 Nov 2026).
+  const selfOwnerContracts = useSelfOwnerContracts();
+  const selfOwnerIncome = useSelfOwnerIncome();
+  // The owner's profile is the room contact in the self owner room form (Jom 20 Nov 2026).
+  const selfOwnerContact = useMemo(
+    () => ({ name: isAuthenticated ? displayName : '', phone: session?.phone ?? '' }),
+    [isAuthenticated, displayName, session?.phone],
+  );
 
   const calendarViewings = useAgentCalendarViewings({
     enabled: activeRole === 'agent' && activeTab === 'calendar' && isAuthenticated,
@@ -1059,6 +1170,9 @@ export function AppHomeScreen() {
     setPageRefreshing(true);
     if (partyInbox && activeRole !== 'agent') {
       setPartyContractsReloadToken(token);
+    } else if (activeRole === 'self_owner' && (activeTab === 'dashboard' || activeTab === 'listingRoom')) {
+      // The owner's rooms from the self owner API (the rest of the Dashboard is still demo).
+      void selfOwnerRoomStore.refresh().finally(() => finishPageRefresh(token));
     } else if (activeRole === 'agent' && activeTab === 'dashboard') {
       setDashboardRefreshKey(token);
     } else if (activeRole === 'agent' && activeTab === 'calendar') {
@@ -1150,6 +1264,38 @@ export function AppHomeScreen() {
         </View>
       );
     }
+    if (activeRole === 'self_owner') {
+      // First load: the brand loader, like the agent dashboard (sections then load on their own).
+      if (selfOwnerDashboardSnapshot.rooms.status === 'loading') {
+        return (
+          <View style={styles.bodyContainer}>
+            <MobileBrandLoader fill size="md" />
+          </View>
+        );
+      }
+      return isSelfOwnerWeb ? (
+        <SelfOwnerOverview
+          snapshot={selfOwnerDashboardSnapshot}
+          deletionScheduledFor={deletionScheduledFor}
+          onOpenRooms={() => handleTabPress('listingRoom')}
+          onAddListing={openCreateListing}
+          onOpenIncome={() => handleTabPress('income')}
+          onOpenContracts={() => handleTabPress('contracts')}
+        />
+      ) : (
+        <View style={styles.bodyContainer}>
+          <MobileSelfOwnerDashboardBody
+            snapshot={selfOwnerDashboardSnapshot}
+            initials={profileInitials}
+            deletionScheduledFor={deletionScheduledFor}
+            onOpenRooms={() => handleTabPress('listingRoom')}
+            onAddListing={openCreateListing}
+            onOpenIncome={() => handleTabPress('income')}
+            onOpenContracts={() => handleTabPress('contracts')}
+          />
+        </View>
+      );
+    }
     // QA (4 Nov 2026): the old card showed made-up numbers ("Pending tickets: 3", "24 co-broke listings") in English.
     const home = t.mobile.roleHome;
     const summaries: Record<UserRole, { title: string; desc: string; badge: string }> = {
@@ -1158,6 +1304,7 @@ export function AppHomeScreen() {
       landlord: { title: home.landlordTitle, desc: '', badge: t.roles.landlord },
       agent: { title: home.agentTitle, desc: '', badge: t.roles.agent },
       admin: { title: home.adminTitle, desc: home.comingSoon, badge: t.roles.admin },
+      self_owner: { title: t.selfOwnerWeb.homeTitle, desc: t.selfOwnerWeb.homeBody, badge: t.roles.self_owner },
     };
     const summary = summaries[activeRole];
     return (
@@ -1188,6 +1335,29 @@ export function AppHomeScreen() {
   };
 
   const renderTabBody = () => {
+    // Self owner pages first: the landlord's "income" tab and the agent's "contracts" card below match any role.
+    if (activeRole === 'self_owner' && activeTab === 'contracts') {
+      // Read-only contracts (24 Nov 2026, ClickUp z8rcteng6e): NESTYK admin will create them; demo until then.
+      return isSelfOwnerWeb ? (
+        <SelfOwnerContractsPage contracts={selfOwnerContracts.contracts} isDemoPreview={selfOwnerContracts.isDemoPreview} status={selfOwnerContracts.status === 'available' || selfOwnerContracts.status === 'not_configured' ? 'ready' : selfOwnerContracts.status} onRetry={() => void selfOwnerContractStore.refresh()} />
+      ) : (
+        <View style={styles.bodyContainer}>
+          <MobileSelfOwnerContractsScreen contracts={selfOwnerContracts.contracts} isDemoPreview={selfOwnerContracts.isDemoPreview} status={selfOwnerContracts.status === 'available' || selfOwnerContracts.status === 'not_configured' ? 'ready' : selfOwnerContracts.status} onRetry={() => void selfOwnerContractStore.refresh()} />
+        </View>
+      );
+    }
+
+    if (activeRole === 'self_owner' && activeTab === 'income') {
+      // Read-only rent income (24 Nov 2026, ClickUp z8rcteng6f): which rooms paid this month; same rows as the Dashboard.
+      return isSelfOwnerWeb ? (
+        <SelfOwnerIncomePage contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status} />
+      ) : (
+        <View style={styles.bodyContainer}>
+          <MobileSelfOwnerIncomeScreen contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status} />
+        </View>
+      );
+    }
+
     if (activeTab === 'home') {
       return (
         <View style={styles.bodyContainer}>
@@ -1225,7 +1395,8 @@ export function AppHomeScreen() {
 
     // Living (/tenant/home): showed one sample lease to every tenant (QA web flow bugs 6 Nov 2026 item 1). The menu
     // and the tab are "coming soon" until the page reads the tenant's own lease; a direct link lands here.
-    if (activeTab === 'living') {
+    // Guest services are closed for now (Mos 24 Nov 2026): the tab is "coming soon"; a direct link lands here (review R4).
+    if (activeTab === 'living' || (activeRole === 'guest' && activeTab === 'services')) {
       return (
         <View style={styles.bodyContainer}>
           <View style={[styles.card, cardStyle]}>
@@ -1480,6 +1651,44 @@ export function AppHomeScreen() {
       );
     }
 
+    if (activeRole === 'self_owner' && activeTab === 'listingRoom') {
+      // Self owner rooms and listings (UI round, 19 Nov 2026): demo rooms until the self owner API exists.
+      // Add from here; a row / card opens the room detail modal for edit and publish (Jom 20 Nov 2026). Demo only.
+      return isSelfOwnerWeb ? (
+        <SelfOwnerRoomsPage
+          rooms={selfOwnerRooms.rooms}
+          status={selfOwnerRooms.status}
+          isDemoPreview={selfOwnerRooms.isDemoPreview}
+          onAddListing={openCreateListing}
+          ownerContact={selfOwnerContact}
+        />
+      ) : (
+        <View style={styles.bodyContainer}>
+          <MobileSelfOwnerRoomsScreen
+            rooms={selfOwnerRooms.rooms}
+            status={selfOwnerRooms.status}
+            isDemoPreview={selfOwnerRooms.isDemoPreview}
+            onAddListing={openCreateListing}
+            ownerContact={selfOwnerContact}
+          />
+        </View>
+      );
+    }
+
+    if (activeRole === 'self_owner' && activeTab === 'createListing') {
+      // The agent listing wizard with the owner preset and demo choices; never calls /agent/* (20 Nov 2026).
+      return (
+        <View style={[styles.bodyContainer, styles.wizardBody]}>
+          <SelfOwnerListingEditor
+            backHandlerRef={createListingBackRef}
+            onHeaderTitleChange={setCreateListingHeaderTitle}
+            onDone={finishSelfOwnerForm}
+            ownerContact={selfOwnerContact}
+          />
+        </View>
+      );
+    }
+
     if (activeTab === 'listingRoom') {
       // Desktop web (plan step 4): table / card grid page; phone and phone-width web keep the app screen.
       if (isAgentWeb) {
@@ -1575,6 +1784,11 @@ export function AppHomeScreen() {
           />
         </View>
       );
+    }
+
+    if (activeTab === 'viewingRequests') {
+      // Admin web only (plan step 3, Mos 24 Nov 2026); the admin app gets it later.
+      return isAdminWeb ? <AdminViewingRequestsPage onNewCount={setAdminNewRequests} /> : null;
     }
 
     return null;
@@ -1724,7 +1938,8 @@ export function AppHomeScreen() {
     (isLandlordWeb && (activeTab === 'dashboard' || activeTab === 'income')) ||
     (isTenantWeb && (activeTab === 'dashboard' || activeTab === 'bills')) ||
     (!partyInbox && !isWizardTab && activeRole === 'agent' &&
-      ['dashboard', 'listingLead', 'listingRoom', 'calendar'].includes(activeTab))
+      ['dashboard', 'listingLead', 'listingRoom', 'calendar'].includes(activeTab)) ||
+    (!partyInbox && !isWizardTab && activeRole === 'self_owner' && ['dashboard', 'listingRoom'].includes(activeTab))
       ? handlePageRefresh : undefined;
 
   const tenantActiveId = tenantWebActiveId({ partyInbox, activeTab });
@@ -1765,15 +1980,60 @@ export function AppHomeScreen() {
       };
     }),
   }));
+  const roleMenuCopy: RoleWebMenuCopy = {
+    comingSoon: t.agent.dashboard.comingSoon,
+    dashboard: t.mobile.tabs.dashboard,
+    services: t.mobile.tabs.services,
+    drawer: t.mobile.drawerMenu,
+    admin: t.adminWeb,
+    selfOwner: t.selfOwnerWeb,
+  };
+  const workspaceNav = isLandlordWeb
+    ? landlordNavSections
+    : isTenantWeb
+      ? tenantNavSections
+      : isAdminWeb
+        ? adminWebNavSections(
+            roleMenuCopy,
+            activeTab === 'dashboard' || activeTab === 'viewingRequests' ? activeTab : null,
+            (page) => handleTabPress(page),
+            adminNewRequests,
+          )
+        : isSelfOwnerWeb
+          ? selfOwnerWebNavSections(roleMenuCopy, activeTab, (tab) => (tab === 'createListing' ? openCreateListing() : handleTabPress(tab)))
+          : undefined;
+  const workspaceRole: UserRole = isDesktopWeb && !isAgentWeb ? activeRole : 'agent';
+  const workspaceCopy = isLandlordWeb
+    ? t.owner.webWorkspace
+    : isTenantWeb
+      ? t.tenant.webWorkspace
+      : isAdminWeb
+        ? t.adminWeb
+        : isSelfOwnerWeb
+          ? t.selfOwnerWeb
+          : undefined;
+  // Review R1 (Mos 18 Nov 2026): an account that has the admin role is closed by another admin, never by itself,
+  // whichever role is open (web workspace and phone drawer alike).
+  const isAdminAccount = (session?.roles ?? []).includes('admin');
+  const selfDeletion = accountDeletionMenu && !isAdminAccount;
 
   return (
     <>
+      {guestWebShell ? (
+        <GuestWebView
+          ref={guestWebRef}
+          onOpenMenu={() => setDrawerOpen(true)}
+          onOpenNotifications={() => setNotificationsOpen(true)}
+          onOpenPage={(page) => router.push(APP_PAGE_ROUTE[page] as never)}
+          backEnabled={!drawerOpen && !notificationsOpen}
+        />
+      ) : (
       <AgentWorkspace
         enabled={isDesktopWeb}
-        activeRole={isLandlordWeb ? 'landlord' : isTenantWeb ? 'tenant' : 'agent'}
-        brandTag={isLandlordWeb ? t.owner.webWorkspace.brandTag : isTenantWeb ? t.tenant.webWorkspace.brandTag : undefined}
-        workspaceLabel={isLandlordWeb ? t.owner.webWorkspace.workspaceLabel : isTenantWeb ? t.tenant.webWorkspace.workspaceLabel : undefined}
-        navSections={isLandlordWeb ? landlordNavSections : isTenantWeb ? tenantNavSections : undefined}
+        activeRole={workspaceRole}
+        brandTag={workspaceCopy?.brandTag}
+        workspaceLabel={workspaceCopy?.workspaceLabel}
+        navSections={workspaceNav}
         navigationDisabled={createLeadBusy || createTenantBusy || tenantDetail.saving}
         activeTab={activeTab}
         onRefresh={onPageRefresh}
@@ -1781,12 +2041,16 @@ export function AppHomeScreen() {
         onNavigate={handleTabPress}
         onCreate={isAgentWeb ? openWebCreate : undefined}
         creating={creatingTenant ? 'tenant' : null}
+        editingLead={activeTab === 'createLead' && !!leadEdit}
         onRoleChange={handleRoleChange}
         allowedRoles={isAuthenticated ? portalSwitcherRoles(session?.roles) : undefined}
         otherSiteRoles={isAuthenticated ? otherSiteRoles(session?.roles) : undefined}
         notificationsEmptyLabel={t.agent.dashboard.comingSoon}
         onSignOut={handleAuthAction}
         onSignOutEverywhere={isAuthenticated ? handleSignOutEverywhere : undefined}
+        settingsSection={shownSettings}
+        onOpenSettings={(section) => setSettingsSection(section)}
+        onCloseSettings={() => setSettingsSection(null)}
         userName={profileName}
         userEmail={profileEmail}
         userPhone={profilePhone}
@@ -1795,10 +2059,11 @@ export function AppHomeScreen() {
         onUploadAvatar={uploadAvatar}
         onRemoveAvatar={removeAvatar}
         onChangePassword={isAuthenticated ? changePassword : undefined}
-        onLoadAccountDeletion={accountDeletionMenu ? loadAccountDeletion : undefined}
-        onDeleteAccount={accountDeletionMenu ? deleteAccount : undefined}
-        onScheduleAccountDeletion={accountDeletionMenu ? scheduleAccountDeletion : undefined}
-        onCancelAccountDeletion={accountDeletionMenu ? cancelAccountDeletion : undefined}
+        onLoadAccountDeletion={selfDeletion ? loadAccountDeletion : undefined}
+        onDeleteAccount={selfDeletion ? deleteAccount : undefined}
+        onScheduleAccountDeletion={selfDeletion ? scheduleAccountDeletion : undefined}
+        onCancelAccountDeletion={selfDeletion ? cancelAccountDeletion : undefined}
+        adminAccount={isAdminAccount}
         initials={profileInitials}
         notificationCount={unreadCount}
         notificationsOpen={notificationsOpen}
@@ -1821,6 +2086,17 @@ export function AppHomeScreen() {
           ) : isLandlordWeb && !selectedPartyRoom ? (
             null
           ) : isTenantWeb && !partyInbox && activeTab !== 'bills' ? (
+            null
+          ) : activeRole === 'self_owner' && activeTab === 'createListing' ? (
+            // Add room form: a back header like the agent's, on the web shell and the phone.
+            <SectionHeader
+              title={createListingHeaderTitle || t.selfOwnerRooms.createTitle}
+              accentColor={accentColor}
+              leading="back"
+              onBackPress={handleSelfOwnerFormBack}
+            />
+          ) : isAdminWeb || isSelfOwnerWeb ? (
+            // The web shell already has the profile picture, the bell and the breadcrumb (Mos 18 Nov 2026).
             null
           ) : partyInbox ? (
             <SectionHeader
@@ -1926,6 +2202,7 @@ export function AppHomeScreen() {
           ) : (
             <MobileHeaderActions
               initials={profileInitials}
+              role={activeRole}
               isAuthenticated={isAuthenticated}
               notificationCount={unreadCount}
               onAvatarPress={() => setDrawerOpen(true)}
@@ -1969,17 +2246,16 @@ export function AppHomeScreen() {
               activeTab={activeRole === 'tenant' && partyInbox ? 'menu' : activeTab}
               onTabPress={handleTabPress}
               accentColor={accentColor}
-              {...(activeRole === 'agent' || isTenantWorkspace
-                ? {
-                    activeTintColor: theme.screenTitle,
-                    indicatorColor: tokens.colors.brand[500],
-                  }
-                : {})}
+              labels={activeRole === 'self_owner' ? { listingRoom: t.selfOwnerWeb.listingsView } : undefined}
+              // Every role: the agent style (ink label, underline under the picked tab) in the role's own colour
+              // (Mos 24 Nov 2026; was the agent and the tenant workspace only, in brand yellow).
+              activeTintColor={theme.screenTitle}
+              indicatorColor={roleTileColors(activeRole, isDark).ring}
             />
           )
         }
       >
-        <React.Fragment key={`${activeRole}-${activeTab}-${partyInbox ? 'inbox' : 'tab'}`}>
+        <TabTransition key={`${activeRole}-${activeTab}-${partyInbox ? 'inbox' : 'tab'}`} direction={tabSlide}>
           {partyInbox ? (
             <PartyContractsScreen
               mode={partyRole}
@@ -1999,9 +2275,10 @@ export function AppHomeScreen() {
           {activeRole === 'guest' && (activeTab === 'home' || activeTab === 'search' || activeTab === 'services') ? (
             <GuestPublicFooter />
           ) : null}
-        </React.Fragment>
+        </TabTransition>
       </Page>
       </AgentWorkspace>
+      )}
 
       <MobileProfileDrawer
         visible={!isDesktopWeb && drawerOpen}
@@ -2014,11 +2291,11 @@ export function AppHomeScreen() {
         onUploadAvatar={uploadAvatar}
         onRemoveAvatar={removeAvatar}
         onChangePassword={isAuthenticated ? changePassword : undefined}
-        onLoadAccountDeletion={accountDeletionMenu ? loadAccountDeletion : undefined}
-        onDeleteAccount={accountDeletionMenu ? deleteAccount : undefined}
-        onScheduleAccountDeletion={accountDeletionMenu ? scheduleAccountDeletion : undefined}
-        onCancelAccountDeletion={accountDeletionMenu ? cancelAccountDeletion : undefined}
-        captcha={passwordCaptchaRequired ? <HcaptchaField resetKey={passwordCaptchaKey} onToken={setPasswordCaptchaToken} /> : undefined}
+        onLoadAccountDeletion={selfDeletion ? loadAccountDeletion : undefined}
+        onDeleteAccount={selfDeletion ? deleteAccount : undefined}
+        onScheduleAccountDeletion={selfDeletion ? scheduleAccountDeletion : undefined}
+        onCancelAccountDeletion={selfDeletion ? cancelAccountDeletion : undefined}
+        captcha={passwordCaptchaRequired ? <CaptchaField resetKey={passwordCaptchaKey} onToken={setPasswordCaptchaToken} /> : undefined}
         captchaRequired={passwordCaptchaRequired}
         captchaToken={passwordCaptchaToken}
         onCaptchaReset={() => { setPasswordCaptchaToken(null); setPasswordCaptchaKey((key) => key + 1); }}
@@ -2038,6 +2315,18 @@ export function AppHomeScreen() {
             return;
           }
           if (action.type === 'route') {
+            // Guest in the app: Favourites and My viewing requests are pages of the guest web (step 2).
+            const webPath = guestWebShell ? guestWebPathForMenu(action.path) : null;
+            if (webPath) {
+              guestWebRef.current?.navigate(webPath);
+              setDrawerOpen(false);
+              return;
+            }
+            // Self owner "ลงประกาศใหม่": the add-room form, same as the "+ ลงประกาศ" buttons (Jom 25 Nov 2026).
+            if (action.path === '/self-owner/rooms/new') {
+              openCreateListing();
+              return;
+            }
             if (action.path === '/landlord/tenants') {
               openPartyInbox(true);
               return;

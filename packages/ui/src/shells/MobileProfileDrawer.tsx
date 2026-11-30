@@ -11,7 +11,7 @@ import {
   BackHandler,
 } from 'react-native';
 import { MobileButton } from '../components/MobileButton';
-import { MobileStatusPill } from '../components/MobileStatusPill';
+import { MobileComingSoonTag } from '../components/MobileComingSoonTag';
 import { MobileNestykLogo } from '../components/MobileNestykLogo';
 import { MobileProfileAvatar } from '../components/MobileProfileAvatar';
 import { MobileProfileEditBody, ProfilePhotoFile, ProfileSaveInput } from '../components/MobileProfileEditBody';
@@ -30,7 +30,7 @@ import { UserRole } from '@nestyk/types';
 import { MobileIcon } from '../icons/MobileIcon';
 import { SelectionCheck } from '../components/SelectionCheck';
 import { AppIconName } from '../icons/types';
-import { tokens } from '../theme/tokens';
+import { roleOnDark, roleTileColors, tokens } from '../theme/tokens';
 import { getCardElevation } from '../theme/elevation';
 import { useMobileTheme } from '../theme/ThemeContext';
 import { MobileBottomSheet } from '../components/MobileBottomSheet';
@@ -84,10 +84,11 @@ const ROLE_OPTIONS: { key: UserRole; icon: AppIconName }[] = [
   { key: 'tenant', icon: 'home' },
   { key: 'landlord', icon: 'key' },
   { key: 'agent', icon: 'handshake' },
+  { key: 'self_owner', icon: 'house-plus' },
   { key: 'admin', icon: 'shield' },
 ];
 
-const DEFAULT_ALLOWED_ROLES: UserRole[] = ['guest', 'tenant', 'landlord', 'agent', 'admin'];
+const DEFAULT_ALLOWED_ROLES: UserRole[] = ['guest', 'tenant', 'landlord', 'agent', 'self_owner', 'admin'];
 
 const BRAND_YELLOW = tokens.colors.brand[500];
 
@@ -96,12 +97,6 @@ function hexToRgba(hex: string, alpha: number): string {
   const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
   const n = parseInt(full, 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-
-/** Soft role-colored chip background — same hue, opacity tuned per mode. */
-function roleIconTint(role: UserRole, dark: boolean): string {
-  const hue = tokens.colors.roles[role] || BRAND_YELLOW;
-  return hexToRgba(hue, dark ? 0.2 : 0.12);
 }
 
 /** Brand yellow soft fill for selected rows. */
@@ -151,10 +146,30 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
   const slideDistance = panelWidth + PANEL_MARGIN;
 
   const roleColor = tokens.colors.roles[activeRole] || tokens.colors.brand[500];
+  // Icons in the role colour: light step in dark mode (colour system v1.1).
+  const roleIcon = roleOnDark(roleColor, isDark);
+  // Role identity (Mos 20 Nov 2026, same as the web): the current-role box, the role list, the own avatar and its
+  // rings use the role's tile colours (deep tile, light icon; the ring is deep in light mode and light in dark mode).
+  const roleTile = roleTileColors(activeRole, isDark);
+  // The hero is the role's deep tone. Guest is ink like the guest web's app bar (step 2, design W, Mos 24 Nov 2026;
+  // was brand yellow); admin's deep tone is that same ink. Ink vanishes on the ink page in dark mode, so admin and
+  // guest lift to grey there and carry their ring (guest: yellow) (D1, v1.2 B+C).
+  const inkHero = activeRole === 'admin' || activeRole === 'guest';
+  const heroFill = inkHero
+    ? isDark
+      ? tokens.colors.lift
+      : tokens.colors.primary
+    : tokens.colors.roleIdentity[activeRole].deep;
+  // Dark mode: the deep tones sit close to the ink page (landlord 1.13:1), so the hero gets the role's light ring,
+  // like a role tile in dark mode (review R1, option ก, Mos 20 Nov 2026). The edge is always there, in the hero's
+  // own colour when it is not needed, so the hero keeps one height when the theme changes.
+  const heroEdge = { borderWidth: 1.5, borderColor: isDark ? roleTile.ring : heroFill };
   const mutedIcon = theme.textSecondary;
   const brandSoft = brandSoftFill(isDark);
+  // On/off switches: brand ink when on, yellow in dark mode (colour system v1.1).
+  const switchOn = isDark ? tokens.colors.brand[500] : tokens.colors.primary;
   const decorOpacity = isDark ? 0.2 : 0.35;
-  const decorRingColor = BRAND_YELLOW;
+  const decorRingColor = roleTile.ring;
   const [mounted, setMounted] = useState(false);
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<'main' | DrawerSubView>('main');
@@ -171,8 +186,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
   const visibleRoleOptions = ROLE_OPTIONS.filter(
     (role) => allowedRoles.includes(role.key) || role.key === activeRole,
   );
-  const isGuestHeader = activeRole === 'guest';
-  const headerBtnBg = isGuestHeader ? 'rgba(33,30,30,0.08)' : 'rgba(255,255,255,0.92)';
+  const headerBtnBg = 'rgba(255,255,255,0.92)';
 
   const openSubView = (view: DrawerSubView) => {
     if ((view === 'profile' || view === 'account') && !isAuthenticated) {
@@ -356,13 +370,13 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
           <MobileIcon
             name={item.icon}
             size={opts?.nested ? 18 : 20}
-            color={opts?.nested || soon ? theme.textSecondary : roleColor}
+            color={opts?.nested || soon ? theme.textSecondary : roleIcon}
           />
           <Text style={[styles.navLabel, { color: soon ? theme.textSecondary : theme.textHeading }]}>
             {t.mobile.drawerMenu[item.labelKey]}
           </Text>
           {soon ? (
-            <MobileStatusPill label={t.agent.dashboard.comingSoon} tone="slate" />
+            <MobileComingSoonTag label={t.agent.dashboard.comingSoon} />
           ) : hasChildren ? (
             <MobileIcon
               name={isExpanded ? 'chevron-down' : 'chevron-right'}
@@ -423,7 +437,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                   showsVerticalScrollIndicator={false}
                   scrollEnabled={settingsView === 'main'}
                 >
-            <View style={[styles.heroCard, { backgroundColor: roleColor }]}>
+            <View style={[styles.heroCard, { backgroundColor: heroFill }, heroEdge]}>
               <TouchableOpacity
                 style={[styles.headerActionBtn, { backgroundColor: headerBtnBg }]}
                 onPress={onClose}
@@ -435,7 +449,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
               </TouchableOpacity>
               <View style={styles.heroLogoWrap} pointerEvents="none">
                 <MobileNestykLogo
-                  variant={isGuestHeader ? 'wordmarkOnYellow' : 'wordmarkOnDark'}
+                  variant="wordmarkOnDark"
                   height={30}
                 />
               </View>
@@ -456,7 +470,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                   <View style={[styles.profileDecorRing, styles.profileDecorRingMd, { borderColor: decorRingColor }]} />
                   <View style={[styles.profileDecorRing, styles.profileDecorRingSm, { borderColor: decorRingColor }]} />
                 </View>
-                <MobileProfileAvatar initials={initials} imageUri={avatarUri} size="md" />
+                <MobileProfileAvatar initials={initials} imageUri={avatarUri} size="md" role={activeRole} />
                 <View style={styles.profileText}>
                   <Text style={[styles.profileName, { color: theme.textHeading }]}>{userName}</Text>
                   <Text style={[styles.profileSub, { color: theme.textSecondary }]}>
@@ -483,11 +497,11 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                 accessibilityLabel={`${t.mobile.profile.role}: ${t.roles[activeRole]}`}
                 accessibilityState={{ expanded: rolePickerOpen, disabled: visibleRoleOptions.length < 2 }}
               >
-                <View style={[styles.roleIconBox, { backgroundColor: roleIconTint(activeRole, isDark) }]}>
+                <View style={[styles.roleIconBox, { backgroundColor: roleTile.bg, borderColor: roleTile.ring }]}>
                   <MobileIcon
                     name={ROLE_OPTIONS.find((role) => role.key === activeRole)!.icon}
                     size={20}
-                    color={activeRole === 'admin' ? theme.textHeading : roleColor}
+                    color={roleTile.fg}
                   />
                 </View>
                 <View style={styles.profileText}>
@@ -526,8 +540,9 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                 <Switch
                   value={themeMode === 'dark'}
                   onValueChange={(value) => setThemeMode(value ? 'dark' : 'light')}
-                  trackColor={{ false: theme.border, true: tokens.colors.roles.tenant }}
+                  trackColor={{ false: theme.border, true: switchOn }}
                   thumbColor="#FFFFFF"
+                  {...({ activeThumbColor: '#FFFFFF' } as object)}
                 />
               </View>
               <TouchableOpacity
@@ -583,6 +598,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                     email={userEmail}
                     phone={userPhone}
                     avatarUri={avatarUri}
+                    role={activeRole}
                     onSave={onSaveProfile}
                     onUploadAvatar={onUploadAvatar}
                     onRemoveAvatar={onRemoveAvatar}
@@ -598,6 +614,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                       email: userEmail,
                       phone: userPhone,
                       avatarUri,
+                      role: activeRole,
                     }}
                     onSaveProfile={onSaveProfile}
                     onUploadAvatar={onUploadAvatar}
@@ -634,12 +651,12 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                           accessibilityLabel={child.comingSoon ? `${t.mobile.drawerMenu[child.labelKey]}, ${t.agent.dashboard.comingSoon}` : t.mobile.drawerMenu[child.labelKey]}
                           accessibilityState={{ disabled: Boolean(child.comingSoon) }}
                         >
-                          <MobileIcon name={child.icon} size={20} color={child.comingSoon ? theme.textSecondary : roleColor} />
+                          <MobileIcon name={child.icon} size={20} color={child.comingSoon ? theme.textSecondary : roleIcon} />
                           <Text style={[styles.navLabel, { color: child.comingSoon ? theme.textSecondary : theme.textHeading }]}>
                             {t.mobile.drawerMenu[child.labelKey]}
                           </Text>
                           {child.comingSoon ? (
-                            <MobileStatusPill label={t.agent.dashboard.comingSoon} tone="slate" />
+                            <MobileComingSoonTag label={t.agent.dashboard.comingSoon} />
                           ) : (
                             <MobileIcon name="chevron-right" size={18} color={mutedIcon} />
                           )}
@@ -679,7 +696,7 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
           <ScrollView contentContainerStyle={styles.roleList}>
             {visibleRoleOptions.map((role) => {
               const isActive = role.key === activeRole;
-              const optionColor = tokens.colors.roles[role.key] || tokens.colors.brand[500];
+              const tile = roleTileColors(role.key, isDark);
               return (
                 <View key={role.key} style={role.key === 'admin' ? [styles.adminRole, { borderTopColor: theme.border }] : undefined}>
                   <TouchableOpacity
@@ -700,11 +717,11 @@ export const MobileProfileDrawer: React.FC<MobileProfileDrawerProps> = ({
                     aria-checked={isActive}
                     accessibilityLabel={`${t.roles[role.key]}. ${t.mobile.profile.roleDescriptions[role.key]}`}
                   >
-                    <View style={[styles.roleIconBoxLg, { backgroundColor: roleIconTint(role.key, isDark) }]}>
+                    <View style={[styles.roleIconBoxLg, { backgroundColor: tile.bg, borderColor: tile.ring }]}>
                       <MobileIcon
                         name={role.icon}
                         size={22}
-                        color={role.key === 'admin' ? theme.textHeading : optionColor}
+                        color={tile.fg}
                       />
                     </View>
                     <View style={styles.profileText}>
@@ -874,6 +891,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -881,6 +899,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },

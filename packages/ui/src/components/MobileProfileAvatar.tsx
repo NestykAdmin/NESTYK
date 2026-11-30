@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, ViewStyle } from 'react-native';
-import { tokens } from '../theme/tokens';
+import { UserRole } from '@nestyk/types';
+import { roleTileColors, tokens } from '../theme/tokens';
 import { useMobileTheme } from '../theme/ThemeContext';
 
 export type MobileProfileAvatarSize = 'sm' | 'md' | 'lg';
@@ -18,21 +19,27 @@ export interface MobileProfileAvatarProps {
   initials: string;
   imageUri?: string | null;
   size?: MobileProfileAvatarSize;
+  /** The role the signed-in user is in: the avatar takes that role's identity colours, as on the web. */
+  role?: UserRole;
   style?: ViewStyle;
 }
 
-/** Brand-soft initials avatar — shared across header, drawer, profile detail, settings. */
+/** The signed-in user's own avatar — shared across header, drawer, profile detail, settings. */
 export const MobileProfileAvatar: React.FC<MobileProfileAvatarProps> = ({
   initials,
   imageUri,
   size = 'md',
+  role,
   style,
 }) => {
-  const { theme, isDark } = useMobileTheme();
+  const { isDark } = useMobileTheme();
   const dims = SIZE_MAP[size];
-  const fill = isDark ? 'rgba(248,182,21,0.22)' : tokens.colors.brand[100];
-  const ring = isDark ? 'rgba(248,182,21,0.65)' : '#FCD34D';
-  const text = isDark ? theme.textHeading : tokens.colors.primary;
+  // Role identity colours (Mos 20 Nov 2026, same as the web): tile fill, initials and ring of the current role;
+  // ink and gold now mean admin only. Without a role it keeps the v1.2 look (ink, yellow initials, lifted grey in dark).
+  const tile = role ? roleTileColors(role, isDark) : null;
+  const fill = tile ? tile.bg : isDark ? tokens.colors.lift : tokens.colors.primary;
+  const ring = tile ? tile.ring : isDark ? 'rgba(248,182,21,0.65)' : '#F8B615';
+  const text = tile ? tile.fg : tokens.colors.brand[500];
 
   return (
     <View

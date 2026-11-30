@@ -2,7 +2,7 @@ import type { ContractParty } from "@nestyk/types";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
-import { MobileSectionHeader, tokens, useMobileTheme } from "@nestyk/ui/native";
+import { MobileSectionHeader, roleOnDark, tokens, useMobileTheme } from "@nestyk/ui/native";
 import type { PartyContract } from "@nestyk/types";
 import { localizedError, useLocale } from "@nestyk/i18n";
 import { listMyContracts, listMyOwnedRooms, type OwnedRoom } from "../lib/party-contracts-api";
@@ -43,7 +43,7 @@ export function PartyContractsScreen({
   accentColor?: string;
   mode?: ContractParty;
 }) {
-  const { theme } = useMobileTheme();
+  const { theme, isDark } = useMobileTheme();
   const { t, locale } = useLocale();
   const pc = t.contracts.party;
   const [rows, setRows] = useState<PartyContract[]>([]);
@@ -72,8 +72,10 @@ export function PartyContractsScreen({
       listMyContracts(),
       mode === "owner" ? listMyOwnedRooms().catch(() => [] as OwnedRoom[]) : Promise.resolve([] as OwnedRoom[]),
     ])
-      .then(([next, rooms]) => {
+      .then(([all, rooms]) => {
         if (!cancelled) {
+          // Only this workspace's side (myParties); the landlord inbox leaves self owner rooms to the self owner pages.
+          const next = all.filter((row) => (row.myParties ?? []).includes(mode) && !(mode === "owner" && row.selfOwnerRoomId != null));
           setRows(next);
           setOwnedRooms(rooms);
           const current = openedRef.current;
@@ -104,7 +106,7 @@ export function PartyContractsScreen({
           {error}
         </Text>
       )}
-      {loading ? <ActivityIndicator color={tokens.colors.brand[500]} /> : null}
+      {loading ? <ActivityIndicator color={theme.spinner} /> : null}
       {/* D2: offers on the landlord's rooms, to confirm before the agent books the room. */}
       {mode === "owner" && !history ? <LandlordDealOffers reloadToken={reloadToken} /> : null}
       {/* D4 (AC-7.5): rent 15 days late on the landlord's rooms. */}
@@ -144,8 +146,8 @@ export function PartyContractsScreen({
                   <RefreshControl
                     refreshing={listSettled !== reloadToken || detailSettled !== reloadToken}
                     onRefresh={onRefresh}
-                    tintColor={accentColor}
-                    colors={[accentColor]}
+                    tintColor={roleOnDark(accentColor, isDark)}
+                    colors={[roleOnDark(accentColor, isDark)]}
                     progressBackgroundColor={theme.surface}
                   />
                 ) : undefined}
@@ -187,6 +189,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.typography.native.body,
     fontSize: 14,
     lineHeight: 22,
-    color: "#C74747",
+    color: "#991B1B",
   },
 });

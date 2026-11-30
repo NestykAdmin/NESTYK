@@ -35,10 +35,14 @@ export type MobileAppTab =
   | 'deals'
   | 'tickets'
   | 'services'
+  /** Admin web: viewing request queue (no bottom tab; reached from the admin sidebar). */
+  | 'viewingRequests'
   | 'menu';
 
 export interface MobileBottomTabBarProps {
   activeRole: ExtendedTabRole;
+  /** A role's own word for a tab (e.g. self owner "ห้องของฉัน" for listingRoom); others use `t.mobile.tabs`. */
+  labels?: Partial<Record<MobileAppTab, string>>;
   activeTab: MobileAppTab;
   onTabPress: (tab: MobileAppTab) => void;
   /** Active icon/label tint when `indicatorColor` is unset (legacy role-accent mode). */
@@ -126,13 +130,14 @@ export const MobileBottomTabBar: React.FC<MobileBottomTabBarProps> = ({
   activeRole,
   activeTab,
   onTabPress,
+  labels,
   accentColor = tokens.colors.accent,
   activeTintColor,
   indicatorColor,
   variant = 'floating',
 }) => {
   const { t } = useLocale();
-  const { theme } = useMobileTheme();
+  const { theme, isDark } = useMobileTheme();
   const tabs = getTabsForRole(activeRole);
   const useUnderline = Boolean(indicatorColor);
   const resolvedActive = useUnderline
@@ -151,7 +156,7 @@ export const MobileBottomTabBar: React.FC<MobileBottomTabBarProps> = ({
     >
       {tabs.map((tab) => {
         const isActive = activeTab === tab.key;
-        const label = t.mobile.tabs[tab.key];
+        const label = labels?.[tab.key] ?? t.mobile.tabs[tab.key];
         const isServices = tab.key === 'services';
         const soon = Boolean(tab.comingSoon);
         return (
@@ -183,7 +188,7 @@ export const MobileBottomTabBar: React.FC<MobileBottomTabBarProps> = ({
                   name={tab.icon}
                   isActive={isActive}
                   activeColor={resolvedActive}
-                  mutedColor={theme.textSecondary}
+                  mutedColor={isDark ? '#E2E8F0' : '#334155'}
                 />
               )}
               <Text

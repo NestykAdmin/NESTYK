@@ -4,7 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { localizedError, useLocale } from "@nestyk/i18n";
-import { MobileBottomSheet, MobileButton, MobileIcon, tokens, useMobileTheme } from "@nestyk/ui/native";
+import { MobileBottomSheet, MobileButton, MobileIcon, roleOnDark, tokens, useMobileTheme } from "@nestyk/ui/native";
 import type { TenantBill, TenantBillStatus, TenantNextBill } from "@nestyk/types";
 import { listMyBills, listReceivedBills, openMyBillSlip, openMyLateFee, openReceivedBillSlip, openReceivedLateFee, submitMyBillSlip, uploadMyBillSlip, uploadMyLateFeeSlip } from "../lib/tenant-bills-api";
 import { listMyContracts } from "../lib/party-contracts-api";
@@ -39,7 +39,7 @@ export function TenantBillsScreen({
   selectedRoom?: { property: string; room: string | null } | null;
   onSelectRoom?: (room: { property: string; room: string | null }) => void;
 }) {
-  const { theme } = useMobileTheme();
+  const { theme, isDark } = useMobileTheme();
   const { t, locale } = useLocale();
   const tenantCopy = t.tenant.bills;
   const copy = mode === "owner" ? t.owner.bills : tenantCopy;
@@ -108,9 +108,11 @@ export function TenantBillsScreen({
       const updated = await (lateFee ? uploadMyLateFeeSlip(bill.id, file) : uploadMyBillSlip(bill.id, file));
       setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
       setSlipPreviews((current) => ({ ...current, [updated.id]: { uri: file.uri, mimeType: file.mimeType } }));
-      setNotice(tenantCopy.slipReady);
+      // QA 16 Nov 2026 (Q3): a late fee slip is sent on upload; only the rent slip waits for a confirmation.
+      setNotice(lateFee ? tenantCopy.lateFeeSlipSent : tenantCopy.slipReady);
     } catch (e) {
-      setError(localizedError(e, copy.loadFailed, locale));
+      // QA 16 Nov 2026 (Q5): the fallback says what failed, not "Could not load bills".
+      setError(localizedError(e, tenantCopy.slipUploadFailed, locale));
     } finally {
       setUploadingId(null);
     }
@@ -122,7 +124,7 @@ export function TenantBillsScreen({
       const { url } = await (mode === "owner" ? openReceivedLateFee(bill.id, kind) : openMyLateFee(bill.id, kind));
       setPreview({ url, title: bill.lateFee?.documentNo ?? bill.documentNo });
     } catch (e) {
-      setError(localizedError(e, copy.loadFailed, locale));
+      setError(localizedError(e, t.agent.contracts.notice.openDocumentFailed, locale));
     }
   }
 
@@ -136,7 +138,7 @@ export function TenantBillsScreen({
       setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
       setNotice(tenantCopy.slipUploaded);
     } catch (e) {
-      setError(localizedError(e, copy.loadFailed, locale));
+      setError(localizedError(e, tenantCopy.slipSendFailed, locale));
     } finally {
       setSubmittingId(null);
     }
@@ -148,7 +150,7 @@ export function TenantBillsScreen({
       const { url } = await (mode === "owner" ? openReceivedBillSlip : openMyBillSlip)(bill.id);
       setPreview({ url, title: `${copy.viewSlip} · ${bill.documentNo}` });
     } catch (e) {
-      setError(localizedError(e, copy.loadFailed, locale));
+      setError(localizedError(e, t.agent.contracts.notice.openDocumentFailed, locale));
     }
   }
 
@@ -178,12 +180,12 @@ export function TenantBillsScreen({
         </View>
       )}
       {!!notice && <Text style={[styles.copy, styles.notice]}>{notice}</Text>}
-      {loading && !rows.length ? <ActivityIndicator color={accentColor} /> : null}
+      {loading && !rows.length ? <ActivityIndicator color={roleOnDark(accentColor, isDark)} /> : null}
 
       {!loading && !rows.length && !error ? (
         <View style={[styles.card, card]}>
           <View style={[styles.icon, { backgroundColor: `${accentColor}18` }]}>
-            <MobileIcon name="credit-card" size={20} color={accentColor} />
+            <MobileIcon name="credit-card" size={20} color={roleOnDark(accentColor, isDark)} />
           </View>
           <Text style={[styles.title, heading]}>{copy.empty}</Text>
           <Text style={[styles.copy, body]}>{copy.emptyHint}</Text>

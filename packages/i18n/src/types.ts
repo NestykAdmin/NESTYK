@@ -1,6 +1,7 @@
 import type { ContractCopy } from './locales/contracts/th';
 import type { LegalCopy } from './locales/legal/th';
 import type { WebSessionCopy } from './locales/web-session/th';
+import type { GuestCopy } from './locales/guest/types';
 
 export type SupportedLocale = 'th' | 'en' | 'zh' | 'ja';
 export type { ContractCopy, LegalCopy, WebSessionCopy };
@@ -24,6 +25,7 @@ export interface TranslationSchema {
     errorGeneric: string;
     fileTooLarge: string;
     photoPermission: string;
+    nameTooLong: string;
   };
   roles: {
     guest: string;
@@ -31,12 +33,14 @@ export interface TranslationSchema {
     landlord: string;
     agent: string;
     admin: string;
+    self_owner: string;
     services: string;
     guestSubtitle: string;
     tenantSubtitle: string;
     landlordSubtitle: string;
     agentSubtitle: string;
     adminSubtitle: string;
+    self_ownerSubtitle: string;
     servicesSubtitle: string;
   };
   mobile: {
@@ -72,6 +76,7 @@ export interface TranslationSchema {
       deals: string;
       tickets: string;
       services: string;
+      viewingRequests: string;
       menu: string;
     };
     screens: {
@@ -150,7 +155,7 @@ export interface TranslationSchema {
       rolePickerSubtitle: string;
       currentRole: string;
       viewProfile: string;
-      roleDescriptions: Record<'guest' | 'tenant' | 'landlord' | 'agent' | 'admin', string>;
+      roleDescriptions: Record<'guest' | 'tenant' | 'landlord' | 'agent' | 'admin' | 'self_owner', string>;
       navigation: string;
       settings: string;
       myRental: string;
@@ -434,6 +439,9 @@ export interface TranslationSchema {
       fromFiles: string;
       slipUploaded: string;
       slipReady: string;
+      lateFeeSlipSent: string;
+      slipUploadFailed: string;
+      slipSendFailed: string;
       slipConfirmTitle: string;
       slipConfirmBody: string;
       slipReturned: string;
@@ -487,6 +495,322 @@ export interface TranslationSchema {
       confirmedTitle: string;
       confirmedEmpty: string;
     };
+  };
+  adminWeb: {
+    brandTag: string;
+    workspaceLabel: string;
+    main: string;
+    /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
+    viewing: {
+      menu: string;
+      newCount: string;
+      title: string;
+      subtitle: string;
+      search: string;
+      tabs: {
+        new: string;
+        waiting: string;
+        handling: string;
+        scheduled: string;
+        ended: string;
+      };
+      status: {
+        new: string;
+        awaiting_agent: string;
+        agent_handling: string;
+        admin_handling: string;
+        scheduled: string;
+        viewed: string;
+        cancelled: string;
+        closed: string;
+      };
+      empty: string;
+      emptySearch: string;
+      pick: string;
+      loadError: string;
+      refresh: string;
+      sent: string;
+      agentRoom: string;
+      nestykRoom: string;
+      guest: string;
+      phone: string;
+      email: string;
+      preferred: string;
+      scheduledAt: string;
+      notScheduled: string;
+      owner: string;
+      ownerAgent: string;
+      ownerAgentUnknown: string;
+      ownerNestyk: string;
+      message: string;
+      noMessage: string;
+      copy: string;
+      copied: string;
+      call: string;
+      actions: {
+        forward: string;
+        take: string;
+        schedule: string;
+        reschedule: string;
+        viewed: string;
+        cancel: string;
+        close: string;
+      };
+      infoNewAgent: string;
+      infoNewNestyk: string;
+      infoWaiting: string;
+      infoAgentHandling: string;
+      infoAdminHandling: string;
+      infoScheduledAgent: string;
+      infoClosed: string;
+      infoCancelledGuest: string;
+      infoCancelledAdmin: string;
+      infoViewed: string;
+      timeline: string;
+      eventCreated: string;
+      eventNote: string;
+      eventSystem: string;
+      notePlaceholder: string;
+      noteSave: string;
+      dismiss: string;
+      forwardTitle: string;
+      forwardBody: string;
+      forwardHint: string;
+      forwardConfirm: string;
+      scheduleTitle: string;
+      scheduleAsked: string;
+      scheduleDate: string;
+      scheduleTime: string;
+      noteOptional: string;
+      scheduleConfirm: string;
+      closeTitle: string;
+      closeHint: string;
+      reasons: {
+        rented: string;
+        noContact: string;
+        notInterested: string;
+        wrongInfo: string;
+        other: string;
+      };
+      closeDetail: string;
+      closeDetailHint: string;
+      closeConfirm: string;
+      cancelTitle: string;
+      cancelBody: string;
+      cancelConfirm: string;
+      saved: string;
+      errorWrongStatus: string;
+      errorNoAgent: string;
+      errorFailed: string;
+      errorReason: string;
+      errorTimeNeed: string;
+      errorTimePast: string;
+      errorNote: string;
+    };
+  };
+  /** Self owner copy (round 2). Also used by the phone home card, not only by the web shell. */
+  selfOwnerWeb: {
+    brandTag: string;
+    workspaceLabel: string;
+    main: string;
+    money: string;
+    listings: string;
+    listingsView: string;
+    listingsCreate: string;
+    interested: string;
+    viewings: string;
+    tenants: string;
+    contracts: string;
+    billsIncome: string;
+    repairs: string;
+    homeTitle: string;
+    homeBody: string;
+  };
+  /** Self owner Dashboard (UI round, 19 Nov 2026, ClickUp z8rcteng6b). */
+  selfOwnerDashboard: {
+    greeting: string;
+    addListing: string;
+    comingSoon: string;
+    demoNote: string;
+    myRooms: string;
+    roomCount: string;
+    occupiedCount: string;
+    vacantCount: string;
+    roomState: { occupied: string, listed: string, unlisted: string };
+    perMonth: string;
+    tenantLine: string;
+    leaseEnds: string;
+    interests: string;
+    noRooms: string;
+    rentTitle: string;
+    received: string;
+    outstanding: string;
+    rentState: { paid: string, due: string, overdue: string };
+    noRent: string;
+    todoTitle: string;
+    todo: { overdue_rent: string, new_interest: string, awaiting_signature: string, renewal: string };
+    noTodo: string;
+    viewingsTitle: string;
+    noViewings: string;
+    sectionError: string;
+    viewAllRooms: string;
+    viewAllRent: string;
+    viewCalendar: string;
+    moreItems: string;
+  };
+  /** Self owner rooms page (UI round, 19 Nov 2026, ClickUp z8rcteng6c). */
+  selfOwnerContracts: {
+    searchPlaceholder: string;
+    filterLabel: string;
+    filterAll: string;
+    count: string;
+    colRoom: string;
+    colTenant: string;
+    colPeriod: string;
+    colRent: string;
+    colStatus: string;
+    status: { active: string; ending_soon: string; awaiting_signature: string; processing: string; ended: string };
+    signFailed: string;
+    /** The confirm button while the signature goes to the API. */
+    signSending: string;
+    daysLeft: string;
+    period: string;
+    detailTitle: string;
+    room: string;
+    tenant: string;
+    phone: string;
+    startDate: string;
+    endDate: string;
+    monthlyRent: string;
+    advanceRent: string;
+    deposit: string;
+    monthsAmount: string;
+    viewDocument: string;
+    noDocument: string;
+    readOnlyNote: string;
+    empty: string;
+    viewDetail: string;
+    /** Contract kinds (Jom 24 Nov 2026): the `form_kind` values of master_agreement_types. */
+    kind: { reservation: string; lease: string; renewal: string; broker_appointment: string };
+    colCurrent: string;
+    colContracts: string;
+    contractCount: string;
+    roomContractsTitle: string;
+    back: string;
+    renewsFrom: string;
+    brokerCompany: string;
+    brokerContact: string;
+    signedDate: string;
+    appointmentPeriod: string;
+    askingRent: string;
+    commission: string;
+    commissionMonths: string;
+    booker: string;
+    moveInDate: string;
+    bookingFee: string;
+    /** A used booking letter (status terminated, end reason reservation_fulfilled); the tenant side's word. */
+    fulfilled: string;
+    /** Layout A (Jom 24 Nov 2026): "month 8 of 12" under the progress bar, and a months note on a money tile. */
+    progressMonth: string;
+    monthsCount: string;
+    /** Contract signing in the detail (Jom 25 Nov 2026, demo). */
+    signing: string;
+    signerOwner: string;
+    signerBroker: string;
+    signedOn: string;
+    notSigned: string;
+    signAction: string;
+    signHint: string;
+    clearSignature: string;
+    confirmSignature: string;
+    cancelSigning: string;
+    signEmpty: string;
+    waitingOthers: string;
+    demoSignNote: string;
+    /** The separate sign page, option B (Jom 25 Nov 2026). */
+    signStepReview: string;
+    signStepSign: string;
+    signStep: string;
+    noFileSummary: string;
+    acceptTerms: string;
+    nextStep: string;
+    previousStep: string;
+    signedTitle: string;
+    signedAll: string;
+    backToContract: string;
+    /** The contract file on the sign page and from the detail (Jom 25 Nov 2026). */
+    readToEnd: string;
+    readDone: string;
+    documentLoading: string;
+    documentFailed: string;
+    sampleDocument: string;
+  };
+  selfOwnerIncome: {
+    summaryTotal: string;
+    summaryReceived: string;
+    summaryOutstanding: string;
+    colRoom: string;
+    colTenant: string;
+    colAmount: string;
+    colDue: string;
+    colPaidAt: string;
+    colStatus: string;
+    paid: string;
+    due: string;
+    overdue: string;
+    /** Status filter word, no day count (Jom 25 Nov 2026). */
+    filterOverdue: string;
+    paidOn: string;
+    dueOn: string;
+    /** Month dropdown label; the arrows either side step one month (Jom 24 Nov 2026). */
+    month: string;
+    prevMonth: string;
+    nextMonth: string;
+    empty: string;
+  };
+  selfOwnerRooms: {
+    title: string;
+    searchPlaceholder: string;
+    filterLabel: string;
+    filterAll: string;
+    colDetail: string;
+    sizeValue: string;
+    studioSize: string;
+    noMatch: string;
+    clearFilters: string;
+    pageOf: string;
+    prev: string;
+    next: string;
+    resultCount: string;
+    createTitle: string;
+    editTitle: string;
+    edit: string;
+    viewDetail: string;
+    savedDemo: string;
+    publish: string;
+    unpublish: string;
+    publishConfirm: string;
+    unpublishConfirm: string;
+    occupiedNoToggle: string;
+    /** Create form (20 Nov 2026): the agent's "listing name" for an owner. */
+    titleField: string;
+    titleFieldHint: string;
+    titlePlaceholder: string;
+    /** Create form: the agent's "listing source" section for an owner. */
+    contactSection: string;
+    /** Room name when left blank: "{room}" = the room number. */
+    autoTitle: string;
+    /** Under the save button of a new room (the agent's says "not on Guest search"). */
+    privateHint: string;
+    /** Saved through the self owner API. */
+    saved: string;
+    publishNeedsPhotos: string;
+    listedNeedsPhotos: string;
+    /** Room detail internal card for the owner (no team, no share page). */
+    internalHint: string;
+    internalVisibility: string;
+    toggleFailed: string;
+    detailLoadError: string;
   };
   agent: {
     calendar: {
@@ -616,6 +940,22 @@ export interface TranslationSchema {
       makeReservation: string;
       addEmail: string;
       addIdentity: string;
+      webCreate: {
+        stepsLabel: string;
+        stepOf: string;
+        change: string;
+        leadSub: string;
+        roomSub: string;
+        confirmSub: string;
+        pickLeadHint: string;
+        pickRoomHint: string;
+        docTitle: string;
+        docHint: string;
+        customerTitle: string;
+        customerHint: string;
+        editCustomer: string;
+        hideCustomer: string;
+      };
       detail: {
         title: string;
         subtitle: string;
@@ -718,6 +1058,7 @@ export interface TranslationSchema {
         lateFeeIssued: string;
         lateFeeInvalidAmount: string;
         lateFeeInvalidDate: string;
+        lateFeeCreateFailed: string;
         notRenewing: string;
         notRenewingUndo: string;
         earlyEnd: string;
@@ -2133,6 +2474,33 @@ export interface TranslationSchema {
         addWorkspace: string;
         manageWorkspace: string;
         brandTag: string;
+        /** Breadcrumb first item (goes to the dashboard). */
+        home: string;
+        /** Account menu: role row action and the role picker inside the menu (design จ2, 18 Nov 2026). */
+        changeRole: string;
+        chooseRole: string;
+        roleHint: string;
+        /** Sidebar group caption: contracts archive and commission. */
+        docsFinance: string;
+        settings: string;
+        settingsProfile: string;
+        settingsProfileHint: string;
+        settingsSecurity: string;
+        settingsSecurityHint: string;
+        settingsDisplay: string;
+        settingsDisplayHint: string;
+        settingsHelp: string;
+        settingsHelpHint: string;
+        profileReadOnly: string;
+        accountRoles: string;
+        devices: string;
+        devicesBody: string;
+        emailPassword: string;
+        dangerZone: string;
+        twoFactor: string;
+        twoFactorBody: string;
+        adminDeleteNote: string;
+        adminSettingsNote: string;
       };
       webOverview: {
         property: string;
@@ -2277,6 +2645,8 @@ export interface TranslationSchema {
   legal: LegalCopy;
   /** Web: sign out of all devices, idle sign out. */
   webSession: WebSessionCopy;
+  /** Guest listing pages: home, search, map (web and app). */
+  guest: GuestCopy;
   masters: {
     facilities: Record<string, string>;
     facilityGroups: Record<string, string>;

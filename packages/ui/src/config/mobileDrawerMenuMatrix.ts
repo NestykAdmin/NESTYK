@@ -217,6 +217,19 @@ const DRAWER_MENU_MATRIX: Record<UserRole, DrawerMenuSection[]> = {
       ],
     },
   ],
+  // Round 2 menus (docs/ROLE-CHANGE-PLAN.md 5.1). Income and documents open the read-only pages (24 Nov 2026); add room is still "coming soon" here.
+  self_owner: [
+    {
+      titleKey: 'sectionTitle',
+      items: [
+        // Opens the add-room form like the "+ ลงประกาศ" buttons (Jom 25 Nov 2026; was coming soon).
+        { id: 'createListing', labelKey: 'createListing', icon: 'house-plus', action: { type: 'route', path: '/self-owner/rooms/new' } },
+        // Read-only contracts and income pages (24 Nov 2026, ClickUp z8rcteng6e / z8rcteng6f).
+        { id: 'incomeReport', labelKey: 'incomeReport', icon: 'credit-card', action: { type: 'tab', tab: 'income' } },
+        { id: 'documents', labelKey: 'documents', icon: 'clipboard', action: { type: 'tab', tab: 'contracts' } },
+      ],
+    },
+  ],
   admin: [
     {
       titleKey: 'sectionTitle',

@@ -47,8 +47,19 @@ import {
 
 export type RoomDetailMode = 'shared' | 'agent' | 'preview';
 
+/** Self owner (Jom 23 Nov 2026): the owner's words for the internal card; its source, provider and notes rows go. */
+export type RoomOwnerInternalCopy = {
+  hint: string;
+  titleLabel: string;
+  visibilityLabel: string;
+  publishedLabel: string;
+  privateLabel: string;
+};
+
 export type MobileRoomDetailBodyProps = {
   room: AgentRoomDetail;
+  /** Self owner: the internal card speaks to the owner (no team, no share page). Agent: leave out. */
+  ownerInternalCopy?: RoomOwnerInternalCopy;
   mode?: RoomDetailMode;
   mapsApiKey?: string;
   /** Optional share-readiness banner (agent). */
@@ -84,7 +95,7 @@ function formatDisplayDate(iso: string | null | undefined, locale: string) {
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   if (Number.isNaN(date.getTime())) return iso;
   try {
-    return date.toLocaleDateString(locale === 'th' ? 'th-TH' : `${locale}-u-ca-gregory`, {
+    return date.toLocaleDateString(locale === 'th' ? 'th-TH-u-ca-gregory' : `${locale}-u-ca-gregory`, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -189,6 +200,7 @@ export function MobileRoomDetailBody({
   onClosePreview,
   onOpenShareCheck,
   hidePreviewBanner = false,
+  ownerInternalCopy,
 }: MobileRoomDetailBodyProps) {
   void _mapsApiKey;
   void _onInquire;
@@ -915,7 +927,7 @@ export function MobileRoomDetailBody({
               <View style={styles.internalHeaderCopy}>
                 <Text style={styles.internalTitle}>{rd.internalInfo}</Text>
                 <Text style={styles.internalHint} numberOfLines={2}>
-                  {rd.internalOnlyHint}
+                  {ownerInternalCopy?.hint ?? rd.internalOnlyHint}
                 </Text>
               </View>
               <MobileIcon
@@ -930,13 +942,13 @@ export function MobileRoomDetailBody({
                 {(
                   [
                     {
-                      label: cr.listingTitle,
+                      label: ownerInternalCopy?.titleLabel ?? cr.listingTitle,
                       value: room.listingTitle?.trim() || copy.notSpecified,
                     },
                     room.roomId?.trim()
                       ? { label: cr.roomId, value: room.roomId.trim() }
                       : null,
-                    {
+                    ownerInternalCopy ? null : {
                       label: cr.sourceSection,
                       value:
                         room.listingSourceCode === 'owner'
@@ -945,14 +957,14 @@ export function MobileRoomDetailBody({
                             ? cr.sourceCoAgent
                             : copy.notSpecified,
                     },
-                    {
+                    ownerInternalCopy ? null : {
                       label: rd.internalProvider,
                       value:
                         room.contacts.find((c) => c.isPrimary)?.name ||
                         room.contacts[0]?.name ||
                         copy.notSpecified,
                     },
-                    {
+                    ownerInternalCopy ? null : {
                       label: rd.internalNotes,
                       value: room.contacts.some((c) => c.note?.trim())
                         ? room.contacts
@@ -962,12 +974,12 @@ export function MobileRoomDetailBody({
                         : copy.notSpecified,
                     },
                     {
-                      label: rd.internalVisibility,
+                      label: ownerInternalCopy?.visibilityLabel ?? rd.internalVisibility,
                       value:
                         room.visibility === 'published'
-                          ? cr.visibilityPublished
+                          ? ownerInternalCopy?.publishedLabel ?? cr.visibilityPublished
                           : room.visibility === 'private'
-                            ? cr.visibilityPrivate
+                            ? ownerInternalCopy?.privateLabel ?? cr.visibilityPrivate
                             : copy.notSpecified,
                     },
                   ] as Array<{ label: string; value: string } | null>
@@ -1000,10 +1012,11 @@ export function MobileRoomDetailBody({
           </View>
         ) : null}
 
-        <View style={{ height: isAgent ? 100 : 24 }} />
+        <View style={{ height: isAgent && onShare ? 100 : 24 }} />
       </ScrollView>
 
-      {isAgent ? (
+      {/* Self owner (20 Nov 2026) shows the agent detail without sharing: no onShare, no bar. */}
+      {isAgent && onShare ? (
         <View style={[styles.sticky, { backgroundColor: theme.surface, borderTopColor: theme.border }]}>
           <View style={styles.agentStickyRow}>
             <MobileButton onPress={onShare} style={styles.agentStickyBtn}>
@@ -1037,7 +1050,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 0,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#211E1E',
   },
   previewBannerText: {
     flex: 1,
@@ -1067,7 +1080,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: 'rgba(15,23,42,0.35)',
+    backgroundColor: 'rgba(33,30,30,0.35)',
     padding: 16,
   },
   photoFallbackText: {
@@ -1444,7 +1457,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -17,7 +17,8 @@ const MENU_TAB: MobileTabConfig = { key: 'menu', icon: 'menu' };
 const TAB_MATRIX: Record<ExtendedTabRole, MobileTabConfig[]> = {
   guest: [
     { key: 'home', icon: 'home' },
-    SERVICES_TAB,
+    // Services closed for guests for now (Mos 24 Nov 2026): coming soon until it is decided (S8.5).
+    { ...SERVICES_TAB, comingSoon: true },
     { key: 'search', icon: 'search' },
     MENU_TAB,
   ],
@@ -50,6 +51,14 @@ const TAB_MATRIX: Record<ExtendedTabRole, MobileTabConfig[]> = {
     { key: 'tickets', icon: 'ticket' },
     MENU_TAB,
   ],
+  // Owner who lists rooms without an agent (round 2, docs/ROLE-CHANGE-PLAN.md 5.1): sample menus only for now.
+  self_owner: [
+    { key: 'dashboard', icon: 'grid' },
+    // Rooms and listings (UI round, 19 Nov 2026, ClickUp z8rcteng6c)
+    { key: 'listingRoom', icon: 'buildings' },
+    SERVICES_TAB,
+    MENU_TAB,
+  ],
 };
 
 const DEFAULT_TAB: Record<ExtendedTabRole, MobileAppTab> = {
@@ -58,6 +67,7 @@ const DEFAULT_TAB: Record<ExtendedTabRole, MobileAppTab> = {
   landlord: 'dashboard',
   agent: 'dashboard',
   admin: 'dashboard',
+  self_owner: 'dashboard',
 };
 
 export function getTabsForRole(role: ExtendedTabRole): MobileTabConfig[] {

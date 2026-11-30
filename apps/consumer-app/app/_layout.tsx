@@ -15,6 +15,7 @@ import { IdleSignOutGate } from '../components/web-session/IdleSignOutGate';
 import { WebNotifier } from '../components/web-notify/WebNotifier';
 import { CookieNotice } from '../components/legal/CookieNotice';
 import { loadPreferredLocale, savePreferredLocale } from '../lib/locale-storage';
+import { authPageLocale } from '../lib/app-routes';
 import { Mitr_400Regular, Mitr_500Medium } from '@expo-google-fonts/mitr';
 import {
   Baloo2_400Regular,
@@ -31,7 +32,8 @@ import {
 
 SplashScreen.preventAutoHideAsync();
 
-const PRELOAD_MIN_MS = 1100;
+/** Shortest preload, so the smile is seen filling; the app mounts behind it meanwhile (600 ms: Mos 27 Nov 2026, was 1.1 s). */
+const PRELOAD_MIN_MS = 600;
 
 const deviceLocale = resolveSupportedLocale(
   Localization.getLocales()[0]?.languageTag ?? Localization.getLocales()[0]?.languageCode,
@@ -48,7 +50,8 @@ function BootstrapGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   const bootstrapReady = ready && minElapsed;
-  // Web has no "Tap to enter": the preload closes as soon as bootstrap is ready (Mos 3 Nov 2026). Mobile unchanged.
+  // Web closes the preload as soon as bootstrap is ready (Mos 3 Nov 2026); phones fade it out once its smile is full
+  // (loading design A, Mos 25 Nov 2026: no "tap to enter" anywhere).
   useEffect(() => {
     if (Platform.OS === 'web' && bootstrapReady) setEntered(true);
   }, [bootstrapReady]);
@@ -81,8 +84,13 @@ export default function Layout() {
 
   useEffect(() => {
     let cancelled = false;
+    // D6 (Mos 13 Nov 2026): a sign-in page opened from a guest web page shows that page's language.
+    const fromUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? authPageLocale(window.location.pathname, window.location.search)
+        : null;
     loadPreferredLocale().then((saved) => {
-      if (!cancelled) setInitialLocale(saved ?? deviceLocale);
+      if (!cancelled) setInitialLocale(fromUrl ?? saved ?? deviceLocale);
     });
     return () => {
       cancelled = true;

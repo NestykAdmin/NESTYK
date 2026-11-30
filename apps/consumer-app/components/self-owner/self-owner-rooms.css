@@ -1,0 +1,280 @@
+/* Self owner rooms page. The page itself uses the agent rooms classes (agent-rooms.css awr-*, rebuilt 20 Nov 2026);
+   this file keeps only what the self owner screens add on top. Tokens only (--aw-*, set by the workspace shell). */
+
+.sor-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--aw-s3); }
+.sor-demo {
+  display: flex;
+  align-items: center;
+  gap: var(--aw-s2);
+  padding: var(--aw-s2) var(--aw-s3);
+  border: 1px solid var(--aw-brand-line);
+  border-radius: var(--aw-r-sm);
+  background: var(--aw-brand-soft);
+  margin: 0; /* a <p>: no browser paragraph margin */
+  color: var(--aw-brand-text);
+  font-size: var(--aw-t-small);
+}
+.sor-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--aw-s2);
+  min-height: 40px;
+  padding: var(--aw-s2) var(--aw-s4);
+  border: 1px solid transparent;
+  border-radius: var(--aw-r-sm);
+  background: var(--aw-brand);
+  color: var(--aw-on-brand);
+  font: inherit;
+  font-size: var(--aw-t-small);
+}
+.sor-action:disabled { cursor: not-allowed; opacity: 0.6; }
+.sor-soon {
+  padding: 0 var(--aw-s2);
+  border-radius: var(--aw-r-pill);
+  background: color-mix(in srgb, var(--aw-on-brand) 12%, transparent);
+  font-size: var(--aw-t-caption);
+}
+
+/* Room table cells the self owner adds (detail column, status pill). */
+.sor-detail { display: flex; flex-direction: column; }
+.sor-detail small { color: var(--aw-muted); font-size: var(--aw-t-small); }
+/* A table cell is not a flex parent, so the pill's alignSelf is ignored and it fills the cell; inline-flex makes it hug its text. */
+.sor-status-cell { display: inline-flex; }
+
+/* Publish / unpublish confirm text (room detail modal, 20 Nov 2026). */
+.sor-confirm { margin: 0; color: var(--aw-ink); line-height: 1.6; }
+.sor-confirm-error { margin: 12px 0 0; color: var(--aw-danger, #b42318); line-height: 1.5; }
+
+/* Room detail header under the web shell width (browser check 23 Nov 2026): icon-only buttons (each keeps its
+   aria-label) and a one-line title, so the title no longer breaks into three lines beside the buttons. */
+@media (max-width: 767px) {
+  .sord-header .sord-btn-label {
+    display: none;
+  }
+  .sord-header .aw-button {
+    padding-inline: 10px;
+  }
+  .sord-header .ard-header-title {
+    flex: 1;
+  }
+  .sord-header .ard-header-title h1 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Contracts and income pages (24 Nov 2026): read-only contract details, month switcher and summary tiles. */
+.soc-detail-status { display: flex; align-items: center; gap: var(--aw-s2); margin-bottom: var(--aw-s3); }
+.soc-detail-status small { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-detail-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--aw-s3) var(--aw-s4); margin: 0; }
+.soc-detail-list div { min-width: 0; }
+.soc-detail-list dt { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-detail-list dd { margin: 2px 0 0; color: var(--aw-ink); overflow-wrap: anywhere; }
+.soc-note { margin: var(--aw-s4) 0 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+@media (max-width: 599px) {
+  .soc-detail-list { grid-template-columns: minmax(0, 1fr); }
+}
+/* Documents: the status dropdown at the right of the toolbar, like the income page (Jom 25 Nov 2026). */
+.so-filter-end { margin-left: auto; }
+/* Month control on the left, status filter on the right; they stack on a narrow window (Jom 25 Nov 2026). */
+.soi-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--aw-s3); }
+.soi-month { display: flex; align-items: center; gap: var(--aw-s2); }
+.soi-month-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--aw-border);
+  border-radius: var(--aw-r-sm);
+  background: var(--aw-surface);
+  color: var(--aw-ink);
+  cursor: pointer;
+}
+.soi-month-btn:hover:not(:disabled) { border-color: var(--aw-brand-line); }
+.soi-month-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+.soi-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--aw-s3); }
+.soi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--aw-s3) var(--aw-s4);
+  border: 1px solid var(--aw-border);
+  border-radius: var(--aw-r-md);
+  background: var(--aw-surface);
+}
+.soi-tile span { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soi-tile strong { font-family: "NotoSansThai_600SemiBold", sans-serif; font-size: 20px; color: var(--aw-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.soi-tile.is-received strong { color: var(--aw-success, var(--aw-ink)); }
+.soi-tile.is-overdue strong { color: var(--aw-danger, var(--aw-ink)); }
+@media (max-width: 599px) {
+  .soi-summary { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Contract kinds (24 Nov 2026): the room's current contract cell and the room's contract list in the dialog. */
+.soc-current { display: flex; flex-direction: column; min-width: 160px; }
+.soc-current small { color: var(--aw-muted); font-size: var(--aw-t-small); white-space: nowrap; }
+.soc-contract-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--aw-s2); }
+.soc-contract {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aw-s3);
+  width: 100%;
+  padding: var(--aw-s3);
+  border: 1px solid var(--aw-border);
+  border-radius: var(--aw-r-sm);
+  background: var(--aw-surface);
+  color: var(--aw-ink);
+  text-align: start;
+  cursor: pointer;
+}
+.soc-contract:hover { border-color: var(--aw-brand-line); }
+.soc-contract-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.soc-contract-main strong { font-family: "NotoSansThai_600SemiBold", sans-serif; font-weight: 600; }
+.soc-contract-main small { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: var(--aw-s3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aw-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.soc-back:hover { color: var(--aw-ink); }
+
+/* Contract detail, layout A (Jom 24 Nov 2026): period and progress, the other party, money tiles. */
+.soc-hero { margin-bottom: var(--aw-s4); }
+.soc-hero-tags { display: flex; align-items: center; gap: var(--aw-s2); margin-bottom: var(--aw-s2); }
+.soc-kind { padding: 2px 10px; border-radius: var(--aw-r-sm); background: var(--aw-bg); color: var(--aw-ink); font-size: var(--aw-t-small); }
+.soc-period { margin: 0; color: var(--aw-ink); font-family: "NotoSansThai_600SemiBold", sans-serif; font-size: var(--aw-t-section, 18px); }
+.soc-room { margin: 2px 0 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-progress { height: 6px; margin-top: var(--aw-s3); border-radius: var(--aw-r-pill); background: var(--aw-bg); overflow: hidden; }
+.soc-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--aw-brand); }
+.soc-progress-meta { display: flex; justify-content: space-between; margin-top: 4px; color: var(--aw-muted); font-size: var(--aw-t-caption); }
+.soc-party { display: flex; align-items: center; gap: var(--aw-s3); padding: var(--aw-s3) 0; border-top: 1px solid var(--aw-border); border-bottom: 1px solid var(--aw-border); }
+.soc-avatar { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--aw-brand-soft); color: var(--aw-brand-ink, var(--aw-ink)); font-family: "NotoSansThai_600SemiBold", sans-serif; }
+.soc-party-name { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.soc-party-name strong { color: var(--aw-ink); font-family: "NotoSansThai_600SemiBold", sans-serif; font-weight: 600; overflow-wrap: anywhere; }
+.soc-party-name small { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--aw-muted); font-size: var(--aw-t-small); text-decoration: none; white-space: nowrap; }
+.soc-phone:hover { color: var(--aw-ink); }
+.soc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--aw-s2); margin: var(--aw-s4) 0; }
+.soc-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--aw-s3); border-radius: var(--aw-r-sm); background: var(--aw-bg); }
+.soc-tile span, .soc-tile small { color: var(--aw-muted); font-size: var(--aw-t-caption); }
+.soc-tile strong { color: var(--aw-ink); font-family: "NotoSansThai_600SemiBold", sans-serif; font-size: var(--aw-t-body); font-variant-numeric: tabular-nums; }
+.soc-extra { display: grid; gap: var(--aw-s2); margin: 0 0 var(--aw-s4); }
+.soc-extra div { display: flex; justify-content: space-between; gap: var(--aw-s3); }
+.soc-extra dt { color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-extra dd { margin: 0; color: var(--aw-ink); }
+.soc-link { display: flex; align-items: center; gap: var(--aw-s2); width: 100%; padding: var(--aw-s2) var(--aw-s3); border: 1px solid var(--aw-border); border-radius: var(--aw-r-sm); background: var(--aw-surface); color: var(--aw-ink); font: inherit; text-align: start; cursor: pointer; }
+.soc-link > span { flex: 1; }
+.soc-link:hover { border-color: var(--aw-brand-line); }
+.soc-readonly { display: flex; align-items: center; gap: 6px; }
+
+/* Contract signing (Jom 25 Nov 2026, demo): who signs in the detail, then the separate sign page (option B). */
+.soc-signing { display: grid; gap: var(--aw-s3); margin: var(--aw-s4) 0 0; padding: var(--aw-s4); border: 1px solid var(--aw-border); border-radius: var(--aw-r-md, 12px); background: var(--aw-surface); }
+.soc-signing-title { margin: 0; color: var(--aw-ink); font-size: var(--aw-t-body, 15px); font-weight: 600; }
+.soc-signers { display: grid; gap: var(--aw-s2); margin: 0; padding: 0; list-style: none; }
+.soc-signers li { display: flex; align-items: center; justify-content: space-between; gap: var(--aw-s3); }
+.soc-signer-who { display: grid; min-width: 0; }
+.soc-signer-who strong { color: var(--aw-ink); font-weight: 500; }
+.soc-signer-who small { overflow: hidden; color: var(--aw-muted); text-overflow: ellipsis; white-space: nowrap; }
+.soc-signer-status { display: inline-flex; align-items: center; gap: 4px; color: var(--aw-muted); font-size: var(--aw-t-small); white-space: nowrap; }
+.soc-signers li.is-signed .soc-signer-status { color: var(--aw-success); }
+.soc-signing .soc-note { margin: 0; }
+.soc-sign { justify-self: start; }
+.soc-pad { display: grid; gap: var(--aw-s2); }
+.soc-pad-hint { margin: 0; color: var(--aw-ink); font-size: var(--aw-t-small); }
+.soc-pad-demo { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-pad-error { margin: 0; color: var(--aw-danger, #991b1b); font-size: var(--aw-t-small); }
+.soc-pad-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--aw-s2); }
+.soc-sign-flow { display: grid; gap: var(--aw-s3); }
+.soc-step { margin: 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-doc { display: grid; gap: var(--aw-s3); padding: var(--aw-s4); border: 1px solid var(--aw-border); border-radius: var(--aw-r-md); background: var(--aw-surface); }
+.soc-doc .soc-extra { margin: 0; }
+.soc-doc-nofile { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-doc-head { display: grid; gap: 2px; padding-bottom: var(--aw-s3); border-bottom: 1px solid var(--aw-border); }
+.soc-doc-head .soc-kind { justify-self: start; }
+.soc-doc-head strong { color: var(--aw-ink); font-size: 18px; }
+.soc-doc-head small { color: var(--aw-muted); }
+.soc-accept { display: flex; align-items: flex-start; gap: var(--aw-s2); color: var(--aw-ink); cursor: pointer; }
+.soc-accept input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--aw-brand-text); }
+.soc-sign-done { display: grid; justify-items: center; gap: var(--aw-s2); padding: var(--aw-s4) 0; text-align: center; }
+.soc-sign-done p { margin: 0; color: var(--aw-muted); }
+.soc-sign-done .soc-signers { justify-self: stretch; margin: var(--aw-s2) 0; text-align: start; }
+.soc-sign-done-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--aw-success-soft); color: var(--aw-success); animation: soc-pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1.3) both; }
+/* The "signed" mark answers the confirm once (Jom 25 Nov 2026). */
+@keyframes soc-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .soc-sign-done-mark { animation: none; }
+  .soc-pdf-skeleton { animation: none; }
+  .soc-pdf iframe { transition: none; }
+}
+/* Inside the contracts dialog and between the sign page's steps the new content fades in (Jom 25 Nov 2026: a slide
+   inside a still dialog looked odd); the dialog eases to its new width (list and detail medium, file and sign large). */
+.so-fade { animation: so-fade-in 120ms ease-out both; }
+.so-fade-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+@keyframes so-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.awu-dialog[data-testid="self-owner-room-contracts"],
+.awu-dialog[data-testid^="self-owner-contract-"] { transition: width 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .so-fade { animation: none; }
+  .awu-dialog[data-testid="self-owner-room-contracts"],
+  .awu-dialog[data-testid^="self-owner-contract-"] { transition: none; }
+}
+/* The contract file in the shared PDF viewer, on the sign page and from the detail (Jom 25 Nov 2026). */
+.soc-pdf { position: relative; height: min(62vh, 640px); min-height: 320px; overflow: hidden; border: 1px solid var(--aw-border); border-radius: var(--aw-r-md); background: #f1f5f9; }
+.soc-pdf iframe { display: block; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 160ms ease-out; }
+.soc-pdf iframe.is-ready { opacity: 1; }
+/* One page-shaped skeleton for both loads (the file, then the viewer), after 300 ms like the other self owner
+   skeletons (Jom 25 Nov 2026). */
+.soc-pdf-skeleton { position: absolute; inset: 0; display: flex; justify-content: center; padding: 64px 16px 16px; animation: so-skeleton-in 160ms ease-out 300ms both; }
+.soc-pdf-sheet { display: flex; flex-direction: column; gap: 10px; width: min(100%, 560px); aspect-ratio: 1 / 1.414; max-height: 100%; padding: 28px 24px; background: white; box-shadow: 0 2px 12px #23374218; }
+.soc-pdf-sheet .awu-skeleton-bar { flex: none; height: 9px; border-radius: 5px; }
+.soc-pdf-sheet .awu-skeleton-bar:first-child { height: 14px; margin: 0 auto 10px; }
+.soc-pdf.is-fill { flex: 1 1 0; height: auto; min-height: 240px; }
+.soc-pdf-state { display: flex; align-items: center; justify-content: center; gap: var(--aw-s2); height: 100%; margin: 0; color: var(--aw-muted); }
+.soc-read { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--aw-muted); font-size: var(--aw-t-small); }
+.soc-read.is-done { color: var(--aw-success); }
+.soc-accept.is-off { color: var(--aw-muted); cursor: not-allowed; }
+
+/* Skeletons wait 300 ms before showing, so a quick load does not flash them (Jom 25 Nov 2026). Self owner pages only. */
+.so-skeleton-delay .awu-skeleton { animation: so-skeleton-in 160ms ease-out 300ms both; }
+@keyframes so-skeleton-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .so-skeleton-delay .awu-skeleton { animation: none; }
+}
+/* Income tiles while loading: a bar in place of the amount, fading in like the table skeleton. */
+.soi-tile .awu-skeleton-bar { display: block; width: 60%; height: 18px; margin-top: 4px; }
+.so-skeleton-delay.soi-summary[aria-busy] .awu-skeleton-bar {
+  animation: so-skeleton-in 160ms ease-out 300ms both, awu-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .so-skeleton-delay.soi-summary[aria-busy] .awu-skeleton-bar { animation: none; }
+}
+
+/* Room detail (Jom 25 Nov 2026): the modal fades and rises in once on the web (the phone keeps its slide-up), and
+   while the API answers a skeleton shaped like the detail shows: a photo block, then rows. */
+.aw-shell.ard-dialog.sord-enter { animation: sord-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes sord-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.sord-skeleton { padding: var(--aw-s5); }
+.sord-skeleton .awu-skeleton { padding: var(--aw-s5) 0 0; }
+.sord-skeleton-photo {
+  aspect-ratio: 16 / 7;
+  border-radius: var(--aw-r-md);
+  background: linear-gradient(90deg, var(--aw-border) 0%, var(--aw-bg) 50%, var(--aw-border) 100%);
+  background-size: 200% 100%;
+  animation: so-skeleton-in 160ms ease-out 300ms both, awu-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-shell.ard-dialog.sord-enter, .sord-skeleton-photo { animation: none; }
+}
