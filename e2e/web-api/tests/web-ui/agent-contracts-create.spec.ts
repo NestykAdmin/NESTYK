@@ -15,7 +15,7 @@ import {
   type ReservationFieldKey,
   type ReservationStep,
 } from '../../src/web-ui/pages/agent-contracts.page';
-import { CONTRACT_SAVE_CONFIRM, FLOW, UI_LOCALE } from '../../src/web-ui/labels';
+import { contractSaveConfirmTitle, FLOW, UI_LOCALE } from '../../src/web-ui/labels';
 import { ApiLog, apiPathOf, okJson, waitForApi } from '../../src/web-ui/support/api';
 import { watchForRequest } from '../../src/web-ui/support/wait';
 
@@ -479,8 +479,8 @@ test.describe('contracts: confirmation before saving a draft', () => {
     const posted = watchForRequest(page, (request) => isSaveDraftRequest(request.method(), request.url()), QUIET_MS);
     await docs.saveDraft.click();
 
-    // ค่าที่คาด: กล่องยืนยันขึ้น หัวข้อ "บันทึก<ชื่อไทยของประเภท>นี้?" เนื้อความ และปุ่ม 2 ปุ่ม เป็นภาษาไทยทุกภาษา (K6: CS:1697-1699, 2488-2523)
-    const title = `${CONTRACT_SAVE_CONFIRM.titlePrefix}${type.nameTh || CONTRACT_SAVE_CONFIRM.titleFallbackType}${CONTRACT_SAVE_CONFIRM.titleSuffix}`;
+    // ค่าที่คาด: กล่องยืนยันขึ้น หัวข้อ เนื้อความ และปุ่ม 2 ปุ่ม ตามภาษาของหน้า (c90340b ContractsScreen.tsx:2494-2531 ; เดิมเป็นภาษาไทยทุกภาษา WEB-024 แก้แล้ว)
+    const title = contractSaveConfirmTitle('broker_appointment', type.nameTh);
     await expect(docs.confirmTitle(title)).toBeVisible();
     await expect(docs.confirmBody).toBeVisible();
     await expect(docs.confirmCancel).toBeVisible();
@@ -957,8 +957,8 @@ test.describe('contracts: reservation letter form', () => {
     const posted = watchForRequest(page, (request) => isSaveDraftRequest(request.method(), request.url()), QUIET_MS);
     await docs.saveDraft.click();
 
-    // ค่าที่คาด: กล่องยืนยันขึ้น หัวข้อ "บันทึก<ชื่อไทยของประเภท>นี้?" เนื้อความของหนังสือจอง และปุ่ม 2 ปุ่ม (K26: CS:1595-1610, 1697-1699, 2495-2523)
-    const title = `${CONTRACT_SAVE_CONFIRM.titlePrefix}${type.nameTh || CONTRACT_SAVE_CONFIRM.titleFallbackType}${CONTRACT_SAVE_CONFIRM.titleSuffix}`;
+    // ค่าที่คาด: กล่องยืนยันขึ้น หัวข้อ เนื้อความของหนังสือจอง และปุ่ม 2 ปุ่ม ตามภาษาของหน้า (K26 ; c90340b ContractsScreen.tsx:2494-2531)
+    const title = contractSaveConfirmTitle('reservation', type.nameTh);
     await expect(docs.confirmTitle(title)).toBeVisible();
     await expect(docs.confirmBodyReservation).toBeVisible();
     await expect(docs.confirmCancel).toBeVisible();
@@ -977,9 +977,9 @@ test.describe('contracts: reservation letter form', () => {
 });
 
 test.describe('contracts: language of the confirmation', () => {
-  test('the confirmation before saving is in the language of the page', { tag: ['@CCR-012', '@known-bug'] }, async ({ page, loginAs, guard }) => {
-    // ตรวจเฉพาะภาษาอังกฤษ: ข้อความในกล่องเขียนเป็นภาษาไทยตายตัว (CS:2494-2525) ในหน้าภาษาไทยจึงถูกอยู่แล้ว
-    test.skip(UI_LOCALE !== 'en', 'ตรวจเฉพาะหน้าภาษาอังกฤษ (กล่องยืนยันเป็นภาษาไทยตายตัว จึงถูกอยู่แล้วในหน้าภาษาไทย)');
+  test('the confirmation before saving is in the language of the page', { tag: ['@CCR-012'] }, async ({ page, loginAs, guard }) => {
+    // ตรวจเฉพาะภาษาอังกฤษ: ข้อนี้กันบั๊ก WEB-024 (กล่องเคยเป็นภาษาไทยตายตัว) กลับมา หน้าภาษาไทยตรวจผ่านหัวข้อใน CCR-009 อยู่แล้ว
+    test.skip(UI_LOCALE !== 'en', 'ตรวจเฉพาะหน้าภาษาอังกฤษ (หน้าภาษาไทยตรวจข้อความในกล่องผ่าน CCR-009)');
 
     // เงื่อนไขตั้งต้น: กล่องยืนยันของฟอร์มสัญญาแต่งตั้งเปิดอยู่ (ขั้นเดียวกับ CCR-009) หากล่องจากปุ่มพื้นหลังซึ่งไม่ขึ้นกับภาษา
     const opened = await openBrokerFormOfTestTenant(page, loginAs);
@@ -993,8 +993,7 @@ test.describe('contracts: language of the confirmation', () => {
     expectReadOnly(guard, opened, 'เปิดกล่องยืนยัน');
 
     // ขั้นที่ 1: อ่านข้อความในกล่อง ; ค่าที่คาด: ไม่มีตัวอักษรไทยในกล่องยืนยันของหน้าภาษาอังกฤษ (S2 ; Aof ตัดสินว่าเป็นบั๊ก 13 พ.ย. 2026)
-    // test.fail อยู่ตรงนี้เพื่อให้ความล้มของขั้นเตรียมข้างบนยังทำให้ข้อนี้แดง (test.fail กลับผลเฉพาะความล้มที่เกิดหลังบรรทัดนี้)
-    test.fail(true, 'WEB-024: กล่องยืนยันก่อนบันทึกสัญญาเป็นภาษาไทยในหน้าภาษาอังกฤษ (ข้อความเขียนตายตัวใน ContractsScreen.tsx:2494-2525)');
+    // WEB-024 ทีมแก้แล้ว: ผ่านครั้งแรกที่ pre/dev/review c90340b (รัน 30 พ.ย. 2026 กับ API ในเครื่อง) จึงถอด test.fail ออก
     expect(text, 'ข้อความในกล่องยืนยันของหน้าภาษาอังกฤษต้องไม่มีตัวอักษรไทย').not.toMatch(/[\u0E00-\u0E7F]/);
   });
 });

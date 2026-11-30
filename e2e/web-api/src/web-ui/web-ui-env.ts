@@ -8,6 +8,8 @@
  * รหัสผ่านอ่านจากตัวแปรแวดล้อมเท่านั้น ห้ามเขียนลงไฟล์ ให้ตั้งในหน้าต่าง Terminal ด้วย read -s (ดู README)
  * ชุดเทสไม่อ่านไฟล์ .env ใด ๆ
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { qaAccounts, type QaRole } from '../config/qa-accounts';
 
 function fromEnv(name: string, fallback: string): string {
@@ -44,6 +46,26 @@ export function passwordOf(role: WebUiRole): string | null {
  */
 export const LOCAL_API_SWITCH = 'E2E_WEB_LOCAL_API';
 export const LOCAL_API_ORIGIN = 'http://localhost:4000';
+
+/**
+ * true = เว็บใช้ Supabase ในเครื่อง: EXPO_PUBLIC_SUPABASE_URL ใน .env ที่รากของ repo ชี้ localhost หรือ 127.0.0.1
+ *   (เว็บ consumer-app อ่าน .env นี้ตอน build: app.config.js ; ตั้งแบบนี้ตั้งแต่ 30 พ.ย. 2026 handoff ขั้น 84)
+ *   อ่านเฉพาะชื่อเครื่องของ URL ไม่อ่านค่าอื่นในไฟล์ ไฟล์ไม่มีหรืออ่านไม่ได้ = false
+ *   ใช้แยกบั๊กที่เกิดเฉพาะกับ Supabase ของทีม เช่น WEB-003 (KNOWN-BUGS.md)
+ *   ข้อจำกัด: บอกค่าใน .env ตอนรันเทส ถ้าเปลี่ยน .env หลังเปิดเว็บโดยไม่เปิดใหม่ ค่าที่เว็บใช้จริงอาจต่างไป
+ */
+export function webSupabaseIsLocal(): boolean {
+  const file = resolve(__dirname, '../../../../.env');
+  if (!existsSync(file)) return false;
+  try {
+    const line = readFileSync(file, 'utf8').split(/\r?\n/).find((row) => row.startsWith('EXPO_PUBLIC_SUPABASE_URL='));
+    if (!line) return false;
+    const host = new URL(line.slice('EXPO_PUBLIC_SUPABASE_URL='.length).trim().replace(/^["']|["']$/g, '')).hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
 
 /** true = Aof ตั้ง E2E_WEB_LOCAL_API=yes */
 export function localApiMode(): boolean {

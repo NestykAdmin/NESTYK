@@ -416,7 +416,7 @@ test.describe('contract signing: viewing a signature', () => {
 });
 
 test.describe('contract signing: date of a signature', () => {
-  test('the date of a signature on the English page is in the Gregorian year', { tag: ['@CSG-007', '@known-bug'] }, async ({ page, loginAs, guard }) => {
+  test('the date of a signature on the English page is in the Gregorian year', { tag: ['@CSG-007'] }, async ({ page, loginAs, guard }) => {
     // ตรวจเฉพาะภาษาอังกฤษ: ปี พ.ศ. ถูกต้องอยู่แล้วในหน้าภาษาไทย
     test.skip(UI_LOCALE !== 'en', 'ตรวจเฉพาะหน้าภาษาอังกฤษ (หน้าภาษาไทยแสดงปี พ.ศ. ได้)');
 
@@ -440,8 +440,7 @@ test.describe('contract signing: date of a signature', () => {
     //   เหมือนวันที่บนการ์ดเอกสารของหน้าเดียวกัน (SG33: LIB:33-34 ใช้ localeTag(locale))
     //   ผลรัน 16 พ.ย. 2026 ที่ 49df02b: หน้าภาษาอังกฤษแสดง "✓ 12/11/2569 14:11:43" เพราะ CS:3061 ใช้ toLocaleString("th-TH") ตายตัว (SG17)
     //   Aof ตัดสินว่าเป็นบั๊กเมื่อ 16 พ.ย. 2026 (WEB-025)
-    // test.fail อยู่ตรงนี้เพื่อให้ความล้มของขั้นเตรียมข้างบนยังทำให้ข้อนี้แดง (แบบเดียวกับ CCR-012 ใน agent-contracts-create.spec.ts)
-    test.fail(true, 'WEB-025: วันเวลาของลายเซ็นในการ์ดลงนามแสดงแบบไทยและปี พ.ศ. ในหน้าภาษาอังกฤษ (ContractsScreen.tsx:3061 ใช้ th-TH ตายตัว)');
+    //   WEB-025 ทีมแก้แล้ว: c90340b ContractsScreen.tsx:3067 ใช้ localeTag(locale) ผ่านครั้งแรก 30 พ.ย. 2026 กับ API ในเครื่อง จึงถอด test.fail ออก
     expect(status, 'วันเวลาของลายเซ็นในหน้าภาษาอังกฤษต้องเป็นปี ค.ศ.').toContain(String(year));
     expect(status, 'วันเวลาของลายเซ็นในหน้าภาษาอังกฤษต้องไม่เป็นปี พ.ศ.').not.toContain(String(year + 543));
   });

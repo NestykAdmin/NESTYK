@@ -470,23 +470,43 @@ export const RETIRED_ADMIN = {
 } as const;
 
 /**
- * ข้อความในกล่องยืนยันก่อนบันทึกฉบับร่างของหน้าสัญญา โค้ดเขียนเป็นภาษาไทยตายตัว ไม่ผ่านไฟล์ภาษา จึงเป็นข้อความเดียวกันทุกภาษา
- * (apps/consumer-app/components/ContractsScreen.tsx:2494-2525 ที่ qa/e2e 40e0496) เรื่องที่หน้าภาษาอังกฤษขึ้นข้อความไทยยังรอ Aof ตัดสิน (CCR-012)
- * หัวข้อ = titlePrefix + ชื่อไทยของประเภทจากคำตอบ GET /agent/contracts/types (ถ้าไม่มีใช้ titleFallbackType) + titleSuffix (:2495-2497)
+ * กล่องยืนยันก่อนบันทึกฉบับร่าง (ContractsScreen.tsx:2494-2531 ที่ pre/dev/review c90340b)
+ *   ตั้งแต่ c90340b ข้อความมาจาก i18n ตามภาษาของหน้า (WEB-024 แก้แล้ว) เดิมเป็นภาษาไทยตายตัวทุกภาษา
+ *   หัวข้อ = fillTemplate(sc.saveConfirmTitle, { type: typeName() }) (:2502) ; typeName (:388-399): หน้าที่ไม่ใช่ภาษาไทยใช้ชื่อชนิดจาก
+ *   tc.common.kinds ตามชนิดเอกสาร ส่วนหน้าภาษาไทยใช้ agreementType.nameTh แล้วจึง tc.common.kinds.lease
+ *   ที่มาของข้อความ: packages/i18n/src/locales/contracts/en.ts:58-63, :828-832 และ th.ts:56-61, :829-833 ; ปุ่มยกเลิก t.common.cancel (en.ts:14, th.ts:14)
  */
-export const CONTRACT_SAVE_CONFIRM = {
-  titlePrefix: 'บันทึก',
-  titleFallbackType: 'สัญญา',
-  titleSuffix: 'นี้?',
-  /** เนื้อความเมื่อเป็นร่างใหม่ที่ไม่ใช่หนังสือจอง (:2503) */
-  bodyNewDraft: 'บันทึกเป็นฉบับร่าง คู่สัญญาที่มีบัญชีจะเห็นสัญญานี้ทันที',
-  /** เนื้อความเมื่อเป็นร่างใหม่ของหนังสือจอง (:2502) */
-  bodyReservation: 'บันทึกเป็นฉบับร่างและสร้างใบแจ้งหนี้ค่าจอง คู่สัญญาที่มีบัญชีจะเห็นสัญญานี้ทันที',
-  cancel: 'ยกเลิก', // :2512
-  save: 'บันทึกฉบับร่าง', // :2522
+const CONTRACT_SAVE_CONFIRM_EN = {
+  title: 'Save this {type}?',
+  kinds: { reservation: 'Reservation letter', lease: 'Lease agreement', broker_appointment: 'Broker appointment', renewal: 'Renewal' },
+  /** sc.saveDraftHint ใช้เมื่อเป็นร่างใหม่ที่ไม่ใช่หนังสือจอง (:2505-2509) */
+  bodyNewDraft: 'Saved as a draft. Parties with an account will see this contract right away.',
+  /** sc.saveConfirmReservationHint ใช้เมื่อเป็นร่างใหม่ของหนังสือจอง */
+  bodyReservation: 'Saved as a draft with a reservation invoice. Parties with an account will see this contract right away.',
+  cancel: 'Cancel',
+  save: 'Save draft',
   /** ปุ่มพื้นหลังของกล่อง (packages/ui/src/components/MobileBottomSheet.tsx:139-144 accessibilityLabel เขียนตายตัว) */
   backdrop: 'Close',
 } as const;
+
+const CONTRACT_SAVE_CONFIRM_TH = {
+  title: 'บันทึก{type}นี้?',
+  kinds: { reservation: 'หนังสือจอง', lease: 'สัญญาเช่า', broker_appointment: 'แต่งตั้งนายหน้า', renewal: 'ต่อสัญญา' },
+  bodyNewDraft: 'บันทึกเป็นฉบับร่าง คู่สัญญาที่มีบัญชีจะเห็นสัญญานี้ทันที',
+  bodyReservation: 'บันทึกเป็นฉบับร่างและสร้างใบแจ้งหนี้ค่าจอง คู่สัญญาที่มีบัญชีจะเห็นสัญญานี้ทันที',
+  cancel: 'ยกเลิก',
+  save: 'บันทึกฉบับร่าง',
+  backdrop: 'Close',
+} as const;
+
+export const CONTRACT_SAVE_CONFIRM = UI_LOCALE === 'th' ? CONTRACT_SAVE_CONFIRM_TH : CONTRACT_SAVE_CONFIRM_EN;
+
+/** หัวข้อของกล่องยืนยันตาม typeName() ของแอป (ContractsScreen.tsx:388-399) kind คือชนิดเอกสาร nameTh คือชื่อไทยของชนิดจาก API */
+export function contractSaveConfirmTitle(kind: keyof typeof CONTRACT_SAVE_CONFIRM_EN.kinds, nameTh: string | null | undefined): string {
+  const copy = CONTRACT_SAVE_CONFIRM;
+  const type = (UI_LOCALE !== 'th' ? copy.kinds[kind] : null) || nameTh || copy.kinds.lease;
+  return copy.title.replace('{type}', type);
+}
 
 /** ข้อความดิบจาก API และ Supabase ที่ไม่ควรถึงผู้ใช้ (บั๊กข้อ 7) ข้อความมาจาก API/ไลบรารี ไม่อยู่ใน locales */
 export const RAW_ERRORS = {

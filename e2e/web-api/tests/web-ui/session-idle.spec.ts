@@ -4,7 +4,7 @@ import { AgentShell } from '../../src/web-ui/pages/agent-shell.page';
 import { LoginPage } from '../../src/web-ui/pages/login.page';
 import { IdleWarning } from '../../src/web-ui/pages/session.page';
 import { EN } from '../../src/web-ui/labels';
-import { webUiEnv } from '../../src/web-ui/web-ui-env';
+import { webSupabaseIsLocal, webUiEnv } from '../../src/web-ui/web-ui-env';
 import { ACTIVITY_WRITE_MS, hasStoredSession, IN_WARNING_WINDOW, PAST_LIMIT, readAuthEvent, setLastActivityAgo } from '../../src/web-ui/support/idle';
 
 /**
@@ -183,7 +183,10 @@ test.describe('two tabs', () => {
     // ค่านี้เป็นของแท็บที่เขียนล่าสุด จึงใช้ชี้ทางได้เท่านั้น (เช่น AuthContext.tsx:134 เมื่อได้ 401 หรือ :350 ผ่าน endSession 'expired')
     test.info().annotations.push({ type: 'nestyk.web.authEvent', description: await readAuthEvent(second) });
     // ขั้นที่ 3: ผู้ใช้กด Sign Out เอง แท็บที่ 2 ต้องไม่บอกว่า session หมดเวลา
-    test.fail(true, 'WEB-003: แท็บอื่นขึ้น "Your session has expired" หลังผู้ใช้กด Sign Out เอง (แท็บที่ 2 ถูกนับเป็นหมดเวลา)');
+    // WEB-003 ไม่เกิดเมื่อเว็บใช้ Supabase ในเครื่อง: รัน 30 พ.ย. 2026 ที่ c90340b ได้ authEvent 'signedOut' ทั้ง 2 รอบ และไม่ขึ้นข้อความหมดเวลา
+    //   ทั้งที่ AuthContext.tsx กับ cross-tab.web.ts ไม่เปลี่ยนตั้งแต่ e26843e จึงยังถือว่าบั๊กอยู่กับ Supabase ของทีม (Aof ตัดสิน 30 พ.ย. 2026)
+    //   เมื่อใช้ Supabase ในเครื่องข้อนี้จึงตรวจแบบปกติ (ต้องไม่ขึ้นข้อความหมดเวลา) ส่วนกับ Supabase ของทีมยังคาดว่าล้มตามบั๊ก
+    test.fail(!webSupabaseIsLocal(), 'WEB-003: แท็บอื่นขึ้น "Your session has expired" หลังผู้ใช้กด Sign Out เอง (แท็บที่ 2 ถูกนับเป็นหมดเวลา)');
     await expect(login.expiredNotice).toHaveCount(0);
   });
 
