@@ -34,7 +34,7 @@ import "./admin-viewing-requests.css";
 /** Load state of one group of the queue; a reload keeps "ready" so the list stays on screen while it refreshes. */
 type LoadState = "idle" | "loading" | "error" | "ready";
 type DetailState = { status: "idle" | "loading" | "error" } | { status: "ready"; data: AdminViewingRequestDetail };
-type Dialog = null | "forward" | "schedule" | "close" | "cancel";
+type Dialog = null | "forward" | "schedule" | "close" | "cancel" | "take";
 
 const REASONS = ["rented", "noContact", "notInterested", "wrongInfo", "other"] as const;
 type Reason = (typeof REASONS)[number];
@@ -246,7 +246,8 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
     else if (action === "schedule" || action === "reschedule") openDialog("schedule");
     else if (action === "close") openDialog("close");
     else if (action === "cancel") openDialog("cancel");
-    else if (action === "take") void run({ action: "take" });
+    // Jom 30 Nov 2026: taking a request records this admin for good, so it asks first.
+    else if (action === "take") openDialog("take");
     else if (action === "viewed") void run({ action: "viewed" });
   };
 
@@ -277,7 +278,9 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
   };
 
   const owner = (request: AdminViewingRequest) =>
-    request.isAgentRoom
+    request.ownerContact
+      ? fillTemplate(copy.ownerSelf, { name: request.ownerContact.name })
+      : request.isAgentRoom
       ? request.agent
         ? fillTemplate(copy.ownerAgent, { name: request.agent.name })
         : copy.ownerAgentUnknown
@@ -415,7 +418,11 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
                 <p className="avr-head-sub">
                   <span>#{requestCode(current.id)}</span>
                   <span>{fillTemplate(copy.sent, { date: when(current.createdAt, locale) })}</span>
-                  <span>{current.isAgentRoom ? copy.agentRoom : copy.nestykRoom}</span>
+                  {current.room.publicId ? <span>{fillTemplate(copy.roomCode, { id: current.room.publicId })}</span> : null}
+                  <span>{current.isAgentRoom ? copy.agentRoom : current.room.publicId?.startsWith("so-") ? copy.selfOwnerRoom : copy.nestykRoom}</span>
+                  {current.handledByAdmin ? (
+                    <span data-testid="adminViewing.handler">{fillTemplate(copy.handledByAdmin, { name: current.handledByAdmin.name })}</span>
+                  ) : null}
                 </p>
               </header>
 
@@ -500,6 +507,17 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
                   <dt>{copy.owner}</dt>
                   <dd>{owner(current)}</dd>
                 </div>
+                {current.ownerContact ? (
+                  <div>
+                    <dt>{copy.ownerPhone}</dt>
+                    <dd>
+                      {current.ownerContact.phone}
+                      <a className="avr-mini" href={`tel:${current.ownerContact.phone.replace(/[^\d+]/g, "")}`}>
+                        {copy.call}
+                      </a>
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="avr-full">
                   <dt>{copy.message}</dt>
                   <dd>
@@ -659,6 +677,27 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
             </button>
             <button type="button" className="avr-btn is-ink" disabled={busy} onClick={() => void run({ action: "cancel" })}>
               {copy.cancelConfirm}
+            </button>
+          </>
+        }
+      >
+        {dialogError ? <p className="avr-notice is-error" role="alert">{dialogError}</p> : null}
+      </WebDialog>
+
+      <WebDialog
+        open={dialog === "take"}
+        title={copy.takeTitle}
+        description={copy.takeBody}
+        onClose={() => setDialog(null)}
+        size="sm"
+        testID="adminViewing.takeDialog"
+        footer={
+          <>
+            <button type="button" className="avr-btn" onClick={() => setDialog(null)}>
+              {copy.dismiss}
+            </button>
+            <button type="button" className="avr-btn is-primary" disabled={busy} onClick={() => void run({ action: "take" })}>
+              {copy.takeConfirm}
             </button>
           </>
         }

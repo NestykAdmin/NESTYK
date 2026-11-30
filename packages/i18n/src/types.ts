@@ -532,6 +532,17 @@ export interface TranslationSchema {
       sent: string;
       agentRoom: string;
       nestykRoom: string;
+      /** Round B (Jom 30 Nov 2026): the admin who took the request, {name}. */
+      handledByAdmin: string;
+      /** Round B fixes: a self owner room's label, its public id {id}, the owner {name} and the owner's phone. */
+      selfOwnerRoom: string;
+      roomCode: string;
+      ownerSelf: string;
+      ownerPhone: string;
+      /** Jom 30 Nov 2026: the confirm before taking a request. */
+      takeTitle: string;
+      takeBody: string;
+      takeConfirm: string;
       guest: string;
       phone: string;
       email: string;
