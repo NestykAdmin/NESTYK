@@ -370,6 +370,8 @@ export const WRITE = {
   saveLead: 'Save Lead', // agent.leads.save :887 (ปุ่มบันทึกตอนสร้าง)
   saveChanges: 'Save changes', // agent.listings.saveChanges :1979 (ปุ่มบันทึกตอนแก้ลีด) และ agent.leads.viewing.saveChange :1113
   required: 'This field is required', // agent.leads.required :891
+  /** ชื่อและนามสกุลรวมกันเกิน 255 ตัว: หน้าเว็บตรวจก่อนส่งตั้งแต่ pre/dev/review c90340b (common.nameTooLong en.ts:27 ; CreateLeadForm.tsx:482-483) */
+  nameTooLong: 'First and last name together must be up to 255 characters',
   invalidEmail: 'Enter a valid email address', // agent.leads.invalidEmail :975
   budgetError: 'Minimum budget must not exceed maximum', // agent.leads.budgetError :893
   saveLeadError: 'Could not save lead', // agent.leads.saveError :890 (ท้ายฟอร์ม "<ข้อความนี้>: <สาเหตุ>" CreateLeadForm.tsx:786-793 และหัว Alert ตอนเปลี่ยนสถานะลีดล้ม: AgentLeadDetailBody.tsx changeStatus ที่ fc1a351)

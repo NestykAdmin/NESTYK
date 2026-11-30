@@ -106,8 +106,12 @@ test('the create form checks required fields, email and budget without sending a
   expect(log.count('POST', '/agent/leads'), 'คำขอ POST /agent/leads').toBe(0);
 });
 
-test('a first and last name longer than 255 together is refused by the API and no lead is created', async ({ page, loginAs, guard }) => {
-  // หน้าเว็บตรวจความยาวแยกช่อง (maxLength 255) แต่ไม่ตรวจรวม (CreateLeadForm.tsx:570, :578) API ตอบ 400 ก่อนเขียน (agent-leads.service.ts:147-148)
+test('a first and last name longer than 255 together is refused by the form and no lead is created', async ({ page, loginAs }) => {
+  // ตั้งแต่ pre/dev/review c90340b หน้าเว็บตรวจความยาวรวมก่อนส่ง (CreateLeadForm.tsx:482-483 fullNameTooLong จาก lib/tenant-profile.ts
+  //   คอมเมนต์ "same rule as the API") ข้อความอยู่ใต้ช่องชื่อ (common.nameTooLong en.ts:27) จึงไม่มีคำขอ POST /agent/leads
+  //   เดิม (e26843e) หน้าเว็บตรวจแยกช่องอย่างเดียว เทสนี้จึงปล่อยคำขอให้ API ตอบ 400 รอบ 30 พ.ย. 2026 รอคำตอบ 30 วินาทีแล้วไม่มีคำขอออกไป
+  //   การตรวจฝั่ง API (agent-leads.service.ts ตอบ 400 ก่อนเขียน) ไม่ได้ตรวจในข้อนี้แล้ว
+  const log = new ApiLog(page);
   await loginAs('agent');
   const api = await StagingApi.of(page);
   const before = (await api.leads(E2E_PREFIX)).total;
@@ -121,23 +125,14 @@ test('a first and last name longer than 255 together is refused by the API and n
   await form.lastName.fill('y'.repeat(60));
   await form.phone.fill(FORM_PHONE);
 
-  // ขั้นที่ 2: บันทึก ปล่อยคำขอสร้างผ่านตัวกัน API ต้องตอบ 400 ด้วยเหตุผลเรื่องความยาวชื่อ (ไม่ใช่เหตุผลอื่น)
-  guard.allowWrites({ method: 'POST', path: /^\/agent\/leads$/ });
-  const created = waitForApi(page, 'POST', '/agent/leads');
+  // ขั้นที่ 2: บันทึก ; ค่าที่คาด: ข้อความใต้ช่องชื่อเรื่องความยาวรวม 1 จุด และไม่มีข้อผิดพลาดอื่น (ช่องบังคับครบแล้ว)
   await form.save('create').click();
-  const response = await created;
-  if (response.ok()) {
-    const leaked = (await response.json().catch(() => null)) as { id?: number } | null;
-    test.info().annotations.push({ type: 'ลีดค้างถาวร', description: `API รับคำขอ ลีด id ${leaked?.id ?? '?'} ถูกสร้าง ให้แจ้งทีม` });
-  }
-  expect(response.status(), 'API ต้องปฏิเสธชื่อรวมเกิน 255 ตัว (ถ้าได้ 201 แปลว่ามีลีดค้างถาวร ให้แจ้งทีม)').toBe(400);
-  const message = ((await response.json().catch(() => null)) as { message?: unknown } | null)?.message;
-  expect(String(message), 'เหตุผลที่ API ปฏิเสธ').toContain('First and last name together must be up to 255 characters');
-  expect(guard.allowedWrites, 'คำขอเขียนที่ปล่อยผ่าน').toEqual(['POST /agent/leads']);
+  await expect(form.fieldError(WRITE.nameTooLong)).toHaveCount(1);
+  await expect(form.fieldError(WRITE.required)).toHaveCount(0);
 
-  // ขั้นที่ 3: หน้าแสดงข้อความบันทึกไม่สำเร็จ และไม่มีลีด E2E- เพิ่ม
-  await expect(form.saveError).toBeVisible();
-  expect((await api.leads(E2E_PREFIX)).total, 'จำนวนลีดที่มี E2E- หลังส่ง').toBe(before);
+  // ขั้นที่ 3: ไม่มีคำขอสร้างลีด (การตรวจเกิดก่อนสร้างคำขอใน submit :476-487) และไม่มีลีด E2E- เพิ่ม
+  expect(log.count('POST', '/agent/leads'), 'คำขอ POST /agent/leads').toBe(0);
+  expect((await api.leads(E2E_PREFIX)).total, 'จำนวนลีดที่มี E2E- หลังกดบันทึก').toBe(before);
 });
 
 test('the permanent lead that has no budget and pin shows the "needs info" card, not the match button', async ({ page, loginAs }) => {
