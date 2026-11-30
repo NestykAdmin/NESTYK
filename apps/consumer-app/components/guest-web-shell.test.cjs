@@ -12,7 +12,7 @@ const view = read('components/GuestWebView.tsx');
 
 test('guest on the phone: the guest web instead of the app page frame', () => {
   assert.match(index, /const guestWebShell = Platform\.OS !== 'web' && activeRole === 'guest';/);
-  assert.match(index, /\{guestWebShell \|\| guestWebKept \? \(\s*<GuestWebView\s+ref=\{guestWebRef\}\s+active=\{guestWebShell\}\s+onOpenMenu=\{\(\) => setDrawerOpen\(true\)\}\s+onOpenNotifications=\{\(\) => setNotificationsOpen\(true\)\}\s+onOpenPage=\{\(page\) => router\.push\(APP_PAGE_ROUTE\[page\] as never\)\}\s+backEnabled=\{!drawerOpen && !notificationsOpen\}\s+\/>\s*\) : null\}\s*\{guestWebShell \? null : \(\s*<AgentWorkspace/);
+  assert.match(index, /\{guestWebShell \|\| guestWebKept \? \(\s*<GuestWebView\s+ref=\{guestWebRef\}\s+active=\{guestWebShell\}\s+onShown=\{\(\) => setGuestWebKept\(true\)\}\s+onOpenMenu=\{\(\) => setDrawerOpen\(true\)\}\s+onOpenNotifications=\{\(\) => setNotificationsOpen\(true\)\}\s+onOpenPage=\{\(page\) => router\.push\(APP_PAGE_ROUTE\[page\] as never\)\}\s+backEnabled=\{!drawerOpen && !notificationsOpen\}\s+\/>\s*\) : null\}\s*\{guestWebShell \? null : \(\s*<AgentWorkspace/);
   assert.match(index, /<\/AgentWorkspace>\s*\)\}\s*<MobileProfileDrawer/, 'the side menu and notifications stay outside, for guest too');
   assert.equal(/guestWebTab/.test(index), false);
 });
@@ -21,7 +21,11 @@ test('guest on the phone: the guest web instead of the app page frame', () => {
 // page loaded again. After its first visit the view stays loaded (hidden) while another role is open.
 test('the guest web stays loaded while another role is open, hidden and out of the way', () => {
   assert.match(index, /const \[guestWebKept, setGuestWebKept\] = useState\(false\);/);
-  assert.match(index, /useEffect\(\(\) => \{\s*if \(guestWebShell\) setGuestWebKept\(true\);\s*\}, \[guestWebShell\]\);/);
+  // Kept only once its page was shown on screen: the app's first render is Guest (the default role) before a signed-in
+  // account moves to its workspace, and that moment must not leave the guest web loading behind it.
+  assert.match(index, /onShown=\{\(\) => setGuestWebKept\(true\)\}/);
+  assert.equal(/if \(guestWebShell\) setGuestWebKept\(true\)/.test(index), false);
+  assert.match(view, /useEffect\(\(\) => \{\s*if \(active && ready\) onShown\?\.\(\);\s*\}, \[active, ready, onShown\]\);/);
   assert.match(view, /style=\{\[active \? styles\.fill : styles\.hidden, \{ backgroundColor: theme\.background \}\]\}/);
   // Kept at full size and only made invisible: a view laid out at no size (display none) came back blank for a moment.
   assert.match(view, /hidden: \{ \.\.\.StyleSheet\.absoluteFillObject, opacity: 0 \}/);

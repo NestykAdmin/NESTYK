@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
@@ -9,6 +9,7 @@ import { useMobileTheme } from '@nestyk/ui/native';
 import { useAuth } from '../lib/auth/AuthContext';
 import { loadAuthSession } from '../lib/auth/session-storage';
 import { signedInAccessToken } from '../lib/api';
+import { setGuestWebWaiting } from '../lib/guest-web-ready';
 import { APP_CONFIG } from '../lib/config';
 import {
   APP_UA_MARK,
@@ -33,7 +34,7 @@ import type { GuestWebViewHandle, GuestWebViewProps } from './GuestWebView.types
  * page's address or storage. Other sites open in the phone's browser.
  */
 export const GuestWebView = forwardRef<GuestWebViewHandle, GuestWebViewProps>(function GuestWebView(
-  { active, onOpenMenu, onOpenNotifications, onOpenPage, backEnabled },
+  { active, onShown, onOpenMenu, onOpenNotifications, onOpenPage, backEnabled },
   handle,
 ) {
   const { locale } = useLocale();
@@ -58,6 +59,15 @@ export const GuestWebView = forwardRef<GuestWebViewHandle, GuestWebViewProps>(fu
   // and picture has loaded, which hid a page that was already readable (Mos 27 Nov 2026).
   const [ready, setReady] = useState(false);
   const onLoadEnd = useCallback(() => setReady(true), []);
+  // The app's preload waits while Guest is on screen and its page has no content yet (lib/guest-web-ready.ts).
+  // A layout effect, so the preload hears it in the same frame the view mounts.
+  useLayoutEffect(() => {
+    setGuestWebWaiting(active && !ready);
+  }, [active, ready]);
+  useEffect(() => () => setGuestWebWaiting(false), []);
+  useEffect(() => {
+    if (active && ready) onShown?.();
+  }, [active, ready, onShown]);
 
   // Android Back walks back through the web's own pages first (review R1), only while this screen is in front and
   // the side menu / notifications are closed (they handle Back themselves). At the web's first page Back goes on.

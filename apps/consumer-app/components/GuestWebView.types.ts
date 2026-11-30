@@ -11,6 +11,8 @@ export type GuestWebViewProps = {
    * status bar, no Android Back), so coming back to Guest shows the page at once (Mos 27 Nov 2026).
    */
   active: boolean;
+  /** Its page has shown content while on screen (the app then keeps the view loaded between roles). */
+  onShown?: () => void;
   onOpenMenu: () => void;
   onOpenNotifications: () => void;
   onOpenPage: (page: AppPage) => void;
