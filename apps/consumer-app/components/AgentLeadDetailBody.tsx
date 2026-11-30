@@ -51,6 +51,7 @@ import {
 } from '../lib/agent-leads-api';
 import { leadMatchReady, type LeadMatchRunResult, type LeadRoomMatch } from '../lib/lead-match-preview';
 import { leadIsFresh } from '../lib/lead-fresh';
+import { isNestykDeals } from '../lib/deal-api-base';
 import { criterionTone, summarizeComparison, type CompareKey } from '../lib/lead-room-compare';
 import { useMatchCopy } from './lead-match-copy';
 import { LeadViewingsSection, viewedRoomIds } from './LeadViewingsSection';
@@ -242,7 +243,8 @@ export function AgentLeadDetailBody({
 
   /** Last stored run only — matching itself runs when the agent asks for it. */
   useEffect(() => {
-    if (booked) return;
+    // C2.4: NESTYK's leads (admin web) are opened for one self owner room; room matching is the agent's tool.
+    if (booked || isNestykDeals()) return;
     let active = true;
     setMatchError(false);
     Promise.all([fetchLatestLeadMatch(lead.id), getLeadMatchSettings(lead.id)])
@@ -416,6 +418,7 @@ export function AgentLeadDetailBody({
   };
 
   const renderMatches = () => {
+    if (isNestykDeals() && !booked) return null;
     if (booked) {
       const tenantId = lead.tenantId;
       return (

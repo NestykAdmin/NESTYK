@@ -504,6 +504,7 @@ export const th: TranslationSchema = {
     brandTag: 'ADMIN WORKSPACE',
     workspaceLabel: 'พื้นที่ดูแลแพลตฟอร์ม',
     main: 'ดูแลแพลตฟอร์ม',
+    deals: { leads: 'ดีลห้องเจ้าของ', tenants: 'ผู้เช่า', createDeal: 'สร้างดีล', createDealFailed: 'สร้างดีลไม่สำเร็จ กรุณาลองอีกครั้ง' },
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: 'คำร้องนัดดูห้อง',

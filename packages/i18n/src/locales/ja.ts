@@ -504,6 +504,7 @@ export const ja: TranslationSchema = {
     brandTag: 'ADMIN WORKSPACE',
     workspaceLabel: 'プラットフォーム管理',
     main: 'プラットフォーム',
+    deals: { leads: 'オーナー物件の案件', tenants: '入居者', createDeal: '案件を作成', createDealFailed: '案件を作成できませんでした。もう一度お試しください。' },
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: '内見リクエスト',

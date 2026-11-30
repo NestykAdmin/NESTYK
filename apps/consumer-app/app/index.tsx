@@ -54,6 +54,7 @@ import type { GuestWebViewHandle } from '../components/GuestWebView.types';
 import { APP_PAGE_ROUTE, guestWebPathForMenu } from '../lib/guest-web-bridge';
 import { listAdminViewingRequests } from '../lib/admin-viewing-requests-api';
 import { countByTab } from '../lib/admin-viewing-requests';
+import { isNestykDeals, setNestykDeals } from '../lib/deal-api-base';
 import { useAgentDashboard } from '../lib/agent-dashboard';
 import { useSelfOwnerDashboard } from '../lib/self-owner-dashboard';
 import { selfOwnerRoomStore, useSelfOwnerRooms } from '../lib/self-owner-rooms';
@@ -833,6 +834,9 @@ export function AppHomeScreen() {
   const isTenantWeb = isWideWeb && activeRole === 'tenant';
   // Admin and self owner web shells (Mos 18 Nov 2026): the same workspace shell with their own sidebars.
   const isAdminWeb = isWideWeb && activeRole === 'admin';
+  // C2.4: while the admin web is open, the agent deal screens call NESTYK's routes (/admin/self-owner) as the admin.
+  // Set during render, before any screen below loads: a module switch, no state.
+  if (isNestykDeals() !== isAdminWeb) setNestykDeals(isAdminWeb);
   // Admin menu count: new viewing requests waiting (Mos 24 Nov 2026). On the queue page the page itself reports it
   // (onNewCount), so this load runs on the other admin pages only, again on each page change, and only once signed in
   // (review R3). Leaving the admin shell clears it.
@@ -1439,14 +1443,15 @@ export function AppHomeScreen() {
 
     if (activeTab === 'listingLead') {
       // Desktop web (W2, Mos 5 Nov 2026): leads table; phone and phone-width web keep the app screen.
-      if (isAgentWeb) {
+      // C2.4: the admin web lists NESTYK's leads here; they are made from a viewing request ("สร้างดีล"), not this button.
+      if (isAgentWeb || isAdminWeb) {
         return (
           <AgentLeadsPage
             workFilter={leadsWorkFilter}
             reloadToken={leadsReloadToken}
             onReloadSettled={finishPageRefresh}
             onOpenLead={openLeadDetail}
-            onAddLead={openCreateLead}
+            onAddLead={isAdminWeb ? undefined : openCreateLead}
           />
         );
       }
@@ -1791,7 +1796,7 @@ export function AppHomeScreen() {
 
     if (activeTab === 'viewingRequests') {
       // Admin web only (plan step 3, Mos 24 Nov 2026); the admin app gets it later.
-      return isAdminWeb ? <AdminViewingRequestsPage onNewCount={setAdminNewRequests} /> : null;
+      return isAdminWeb ? <AdminViewingRequestsPage onNewCount={setAdminNewRequests} onOpenDeal={openLeadDetail} /> : null;
     }
 
     return null;
@@ -1998,7 +2003,8 @@ export function AppHomeScreen() {
       : isAdminWeb
         ? adminWebNavSections(
             roleMenuCopy,
-            activeTab === 'dashboard' || activeTab === 'viewingRequests' ? activeTab : null,
+            activeTab === 'dashboard' || activeTab === 'viewingRequests' || activeTab === 'clients' ? activeTab
+              : activeTab === 'listingLead' || activeTab === 'leadDetail' || activeTab === 'leadInfo' ? 'listingLead' : null,
             (page) => handleTabPress(page),
             adminNewRequests,
           )

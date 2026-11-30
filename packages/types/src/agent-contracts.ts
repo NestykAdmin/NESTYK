@@ -155,7 +155,9 @@ export interface DealOffer extends Omit<DealOfferTerms, "renewalNoticeDays"> {
   id: number;
   leadId: number;
   leadName: string;
+  /** The room's id: a rent room, or (roomKind "self_owner", C2.2) a self owner room. */
   rentRoomId: number;
+  roomKind?: "agent" | "self_owner";
   /** Project and room number, for the landlord's list. */
   roomLabel: string;
   status: DealOfferStatus;

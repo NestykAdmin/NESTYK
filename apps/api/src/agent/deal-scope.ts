@@ -51,3 +51,25 @@ export function tenantScopeSql(actor: DealActor | number, alias: string): ScopeS
     ? { sql: `(${alias}.created_by_user_id = :agentId AND NOT ${onSelfOwnerRoom})`, params: { agentId: who.userId } }
     : { sql: `(${onSelfOwnerRoom})`, params: {} };
 }
+
+/**
+ * For tables keyed only by their creator (tenancies, tenants, invoices, owners), reached through a deal row already
+ * scoped: an agent's own rows; for NESTYK no creator filter, since another admin may have made the row (C2.2).
+ * Never use it alone to find NESTYK rows.
+ */
+export function creatorOf(actor: DealActor | number): { created_by_user_id?: number } {
+  const who = toActor(actor);
+  return who.kind === 'agent' ? { created_by_user_id: who.userId } : {};
+}
+/** In-memory form of roomRowScope, for a row already loaded (a late fee needs the deal's own agent, or NESTYK on a self owner lease). */
+export function ownsDealRow(actor: DealActor | number, row: { created_by_user_id: number; self_owner_room_id?: number | null }): boolean {
+  const who = toActor(actor);
+  return who.kind === 'agent'
+    ? row.created_by_user_id === who.userId && row.self_owner_room_id == null
+    : row.self_owner_room_id != null;
+}
+/** The user id behind an actor: the creator written on new rows, storage folders, signatures (C2). */
+export function userIdOf(actor: DealActor | number): number {
+  // Anything that is not an actor object (a number, or a bad value a guard rejects next) passes through unchanged.
+  return actor !== null && typeof actor === 'object' ? actor.userId : (actor as number);
+}

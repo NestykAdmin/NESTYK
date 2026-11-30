@@ -5,8 +5,8 @@ import type { LeadViewing } from '@nestyk/types';
 import { LeadEntity } from '../../entities/lead.entity';
 import { LeadViewingEntity, type LeadViewingStatus } from '../../entities/lead-viewing.entity';
 import { RentRoomEntity } from '../../entities/rent-room.entity';
-import { requireRentRoomId } from '../contracts/contract-room';
-import { roomRowScope } from '../deal-scope';
+import { actorRoomRef, assertLeadRoom, dealRoomLabel, findDealRoom, requireDealRoomRef, roomColumns, roomWhere } from '../deal-room';
+import { roomRowScope, userIdOf, type DealActor } from '../deal-scope';
 
 const STATUSES: LeadViewingStatus[] = ['scheduled', 'done', 'cancelled'];
 const MAX_NOTE = 500;
@@ -21,8 +21,7 @@ type ViewingPatch = { scheduledAt?: Date; status?: LeadViewingStatus; note?: str
 export type NextViewing = { at: string; room: string };
 
 function roomTitle(row: LeadViewingEntity): string {
-  const room = row.rent_room;
-  return room?.property?.name || room?.listing_title || `#${row.rent_room_id}`;
+  return dealRoomLabel(row).title;
 }
 
 /** Earliest upcoming scheduled viewing per lead, behind the derived "viewing booked" status. */
@@ -34,6 +33,8 @@ export async function loadNextViewings(em: EntityManager, leadIds: number[]): Pr
     .createQueryBuilder('viewing')
     .leftJoinAndSelect('viewing.rent_room', 'room')
     .leftJoinAndSelect('room.property', 'property')
+    .leftJoinAndSelect('viewing.self_owner_room', 'soRoom')
+    .leftJoinAndSelect('soRoom.property', 'soProperty')
     .distinctOn(['viewing.lead_id'])
     .where('viewing.lead_id IN (:...ids)', { ids: leadIds })
     .andWhere("viewing.status = 'scheduled'")
@@ -42,7 +43,7 @@ export async function loadNextViewings(em: EntityManager, leadIds: number[]): Pr
     .addOrderBy('viewing.scheduled_at', 'ASC')
     .getMany();
   for (const row of rows) {
-    const number = row.rent_room?.room_id;
+    const number = dealRoomLabel(row).number;
     result.set(Number(row.lead_id), {
       at: new Date(row.scheduled_at).toISOString(),
       room: number ? `${roomTitle(row)} · ${number}` : roomTitle(row),
@@ -94,10 +95,10 @@ function toViewing(row: LeadViewingEntity): LeadViewing {
     id: row.id,
     leadId: row.lead_id,
     leadName: row.lead?.name ?? '',
-    // C1: an agent's viewing is always on an agent room (self owner viewings are NESTYK's, C2).
-    rentRoomId: requireRentRoomId(row),
+    rentRoomId: requireDealRoomRef(row).id,
+    roomKind: requireDealRoomRef(row).kind,
     roomTitle: roomTitle(row),
-    roomNumber: row.rent_room?.room_id ?? null,
+    roomNumber: dealRoomLabel(row).number,
     scheduledAt: new Date(row.scheduled_at).toISOString(),
     status: row.status,
     note: row.note ?? null,
@@ -105,7 +106,7 @@ function toViewing(row: LeadViewingEntity): LeadViewing {
   };
 }
 
-const RELATIONS = { lead: true, rent_room: { property: true } } as const;
+const RELATIONS = { lead: true, rent_room: { property: true }, self_owner_room: { property: true } } as const;
 
 @Injectable()
 export class LeadViewingsService {
@@ -114,7 +115,7 @@ export class LeadViewingsService {
     @InjectRepository(LeadViewingEntity) private readonly viewings: Repository<LeadViewingEntity>,
   ) {}
 
-  async create(agentId: number, leadId: number, input: unknown): Promise<LeadViewing> {
+  async create(agentId: DealActor | number, leadId: number, input: unknown): Promise<LeadViewing> {
     const body = validateViewingInput(input);
     const id = await this.leads.manager.transaction(async (em) => {
       const lead = await em.findOne(LeadEntity, {
@@ -125,11 +126,14 @@ export class LeadViewingsService {
       if (lead.status === 'booked' || lead.status === 'lost') {
         throw new ConflictException({ code: 'LEAD_CLOSED', message: 'Booked or lost leads cannot book viewings' });
       }
-      const room = await em.findOneBy(RentRoomEntity, { id: body.rentRoomId, created_by_user_id: agentId });
+      // C2.2: NESTYK names a self owner room, and only the one its lead was opened for.
+      const ref = actorRoomRef(agentId, body.rentRoomId);
+      assertLeadRoom(lead, ref);
+      const room = await findDealRoom(em, agentId, ref);
       if (!room) throw new NotFoundException('Room not found');
       const open = await em.findOneBy(LeadViewingEntity, {
         lead_id: leadId,
-        rent_room_id: room.id,
+        ...roomWhere(ref),
         status: 'scheduled',
         scheduled_at: MoreThan(new Date()),
       });
@@ -138,8 +142,8 @@ export class LeadViewingsService {
       const saved = await repo.save(
         repo.create({
           lead_id: leadId,
-          rent_room_id: room.id,
-          created_by_user_id: agentId,
+          ...roomColumns(ref),
+          created_by_user_id: userIdOf(agentId),
           scheduled_at: body.scheduledAt,
           status: 'scheduled',
           note: body.note,
@@ -151,7 +155,7 @@ export class LeadViewingsService {
     return this.view(agentId, id);
   }
 
-  async listForLead(agentId: number, leadId: number): Promise<LeadViewing[]> {
+  async listForLead(agentId: DealActor | number, leadId: number): Promise<LeadViewing[]> {
     const lead = await this.leads.findOne({ select: { id: true }, where: { id: leadId, ...roomRowScope(agentId) } });
     if (!lead) throw new NotFoundException('Lead not found');
     const rows = await this.viewings.find({ where: { lead_id: leadId }, relations: RELATIONS, order: { scheduled_at: 'ASC', id: 'ASC' } });
@@ -159,7 +163,7 @@ export class LeadViewingsService {
   }
 
   /** Calendar range; cancelled viewings are left out. */
-  async listRange(agentId: number, fromRaw: unknown, toRaw: unknown): Promise<LeadViewing[]> {
+  async listRange(agentId: DealActor | number, fromRaw: unknown, toRaw: unknown): Promise<LeadViewing[]> {
     const from = typeof fromRaw === 'string' ? new Date(fromRaw) : null;
     const to = typeof toRaw === 'string' ? new Date(toRaw) : null;
     if (!from || !to || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
@@ -174,7 +178,7 @@ export class LeadViewingsService {
     return rows.map(toViewing);
   }
 
-  async update(agentId: number, id: number, input: unknown): Promise<LeadViewing> {
+  async update(agentId: DealActor | number, id: number, input: unknown): Promise<LeadViewing> {
     const patch = validateViewingPatch(input);
     const row = await this.viewings.findOneBy({ id, ...roomRowScope(agentId) });
     if (!row) throw new NotFoundException('Viewing not found');
@@ -195,7 +199,7 @@ export class LeadViewingsService {
     return this.view(agentId, id);
   }
 
-  private async view(agentId: number, id: number): Promise<LeadViewing> {
+  private async view(agentId: DealActor | number, id: number): Promise<LeadViewing> {
     const row = await this.viewings.findOne({ where: { id, ...roomRowScope(agentId) }, relations: RELATIONS });
     if (!row) throw new NotFoundException('Viewing not found');
     return toViewing(row);

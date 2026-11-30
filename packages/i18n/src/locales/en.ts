@@ -504,6 +504,7 @@ export const en: TranslationSchema = {
     brandTag: 'ADMIN WORKSPACE',
     workspaceLabel: 'Platform workspace',
     main: 'Platform',
+    deals: { leads: 'Owner room deals', tenants: 'Tenants', createDeal: 'Create deal', createDealFailed: 'Could not create the deal. Please try again.' },
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: 'Viewing requests',

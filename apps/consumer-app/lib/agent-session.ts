@@ -61,10 +61,22 @@ async function currentSync(): Promise<AuthSyncResponse> {
 /** AGENT_ROLE_REQUIRED: the signed-in account has no agent role (e.g. a tenant who typed an /agent URL). */
 export const AGENT_ROLE_REQUIRED = 'AGENT_ROLE_REQUIRED';
 
+/** C2.4: the role the deal screens need: the agent's, or the admin's while the admin web works NESTYK's deals. */
+let dealRole: 'agent' | 'admin' = 'agent';
+export function setDealSessionRole(role: 'agent' | 'admin'): void {
+  if (role === dealRole) return;
+  dealRole = role;
+  ensurePromise = null;
+}
+
 async function syncAndGrantAgent(): Promise<AuthSyncResponse> {
   const synced = await currentSync();
-  if (synced.roles?.includes('agent')) {
+  if (synced.roles?.includes(dealRole)) {
     return synced;
+  }
+  if (dealRole === 'admin') {
+    recentSync = null;
+    throw Object.assign(new Error('Admin role required'), { code: AGENT_ROLE_REQUIRED });
   }
   // Self-registered accounts get the agent role from the API on their first sync (auth.service.ts
   // SELF_REGISTRATION_ROLES). The app asks for a role only in a dev build that opts in; the API refuses it anyway

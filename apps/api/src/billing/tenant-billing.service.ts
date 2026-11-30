@@ -41,6 +41,7 @@ import {
   rentPeriodsUntil,
   shiftDueAfter,
 } from "./rent-schedule";
+import { creatorOf, isNestyk, userIdOf, ownsDealRow, type DealActor } from "../agent/deal-scope";
 
 type LeaseFormData = {
   rentDueDay?: unknown;
@@ -614,21 +615,23 @@ export class TenantBillingService {
     return this.view(await this.mine(userId, id));
   }
 
-  private agentBills(agentId: number) {
+  private agentBills(agentId: DealActor | number) {
     return this.billsQuery()
       .leftJoin("c.template", "template")
       .leftJoin("c.agreement_type", "agreementType")
-      .where("(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL", { agentId })
+      // C2.3: NESTYK (any admin) reviews the bills of self owner leases; an agent its own leases on agent rooms.
+      .where(isNestyk(agentId) ? "c.self_owner_room_id IS NOT NULL"
+        : "(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL", { agentId: userIdOf(agentId) })
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('lease', 'renewal')");
   }
 
-  private async forAgent(agentId: number, id: number) {
+  private async forAgent(agentId: DealActor | number, id: number) {
     const bill = await this.agentBills(agentId).andWhere("b.id = :id", { id }).getOne();
     if (!bill) throw new NotFoundException("ไม่พบบิล");
     return bill;
   }
 
-  async listForAgent(agentId: number) {
+  async listForAgent(agentId: DealActor | number) {
     const rows = await this.agentBills(agentId)
       .andWhere("b.status = 'pending'")
       .andWhere("b.payment_slip_path IS NOT NULL")
@@ -639,12 +642,16 @@ export class TenantBillingService {
     return this.views(rows);
   }
 
-  async listForAgentTenant(agentId: number, tenantId: number): Promise<AgentTenantBilling> {
-    const tenant = await this.db.getRepository(TenantEntity).findOneBy({ id: tenantId, created_by_user_id: agentId });
-    if (!tenant) throw new NotFoundException('ไม่พบผู้เช่า');
+  async listForAgentTenant(agentId: DealActor | number, tenantId: number): Promise<AgentTenantBilling> {
+    // C2.3: a NESTYK tenant is one whose lead is on a self owner room (tenantScopeSql), whichever admin made it.
+    const tenant = isNestyk(agentId)
+      ? (await this.db.getRepository(TenantEntity).findOne({ where: { id: tenantId }, relations: { lead: true } }))
+      : await this.db.getRepository(TenantEntity).findOneBy({ id: tenantId, created_by_user_id: userIdOf(agentId) });
+    if (!tenant || (isNestyk(agentId) && tenant.lead?.self_owner_room_id == null)) throw new NotFoundException('ไม่พบผู้เช่า');
     const today = bangkokToday();
-    // C1: an agent's tenant page never lists a self owner lease (deal-scope.ts).
-    const leases = await this.activeLeases().andWhere('c.tenant_id = :tenantId', { tenantId }).andWhere(AGENT_ROOM_ONLY).getMany();
+    // C1: an agent's tenant page never lists a self owner lease (deal-scope.ts); NESTYK's lists only those.
+    const roomsOnly = isNestyk(agentId) ? "c.self_owner_room_id IS NOT NULL" : AGENT_ROOM_ONLY;
+    const leases = await this.activeLeases().andWhere('c.tenant_id = :tenantId', { tenantId }).andWhere(roomsOnly).getMany();
     // Reads only (QA 5 Nov 2026): the 00:05 job and the tenant's / landlord's refresh issue the bills.
     const rows = await this.agentBills(agentId).andWhere('b.tenant_id = :tenantId', { tenantId })
       .orderBy('b.due_date', 'DESC').addOrderBy('b.id', 'DESC').getMany();
@@ -677,7 +684,7 @@ export class TenantBillingService {
     const reservations = await this.db.getRepository(LeaseContractEntity).createQueryBuilder('c')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .where('c.tenant_id = :tenantId', { tenantId })
-      .andWhere(AGENT_ROOM_ONLY)
+      .andWhere(roomsOnly)
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) = 'reservation'")
       .andWhere('c.receipt_url IS NOT NULL').getMany();
     for (const c of reservations) {
@@ -692,7 +699,7 @@ export class TenantBillingService {
       dueDate: upcoming.period!.dueDate, amount: upcoming.amount } : null, advancePeriods, payments };
   }
 
-  async agentSlipUrl(agentId: number, id: number) {
+  async agentSlipUrl(agentId: DealActor | number, id: number) {
     const bill = await this.forAgent(agentId, id);
     if (!bill.payment_slip_path || !bill.slip_submitted_at) throw new NotFoundException("ยังไม่ได้ส่งสลิป");
     if (!this.documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสาร");
@@ -701,7 +708,7 @@ export class TenantBillingService {
     return { url };
   }
 
-  async confirmForAgent(agentId: number, id: number) {
+  async confirmForAgent(agentId: DealActor | number, id: number) {
     const bill = await this.forAgent(agentId, id);
     if (bill.status === "paid") return this.view(bill);
     if (!bill.payment_slip_path || !bill.slip_submitted_at)
@@ -715,7 +722,7 @@ export class TenantBillingService {
     return this.view(await this.forAgent(agentId, id));
   }
 
-  async returnForAgent(agentId: number, id: number, input: unknown) {
+  async returnForAgent(agentId: DealActor | number, id: number, input: unknown) {
     const bill = await this.forAgent(agentId, id);
     if (bill.status === "paid") throw new BadRequestException("ยืนยันการชำระแล้ว ตีกลับไม่ได้");
     if (!bill.payment_slip_path || !bill.slip_submitted_at)
@@ -732,9 +739,9 @@ export class TenantBillingService {
   }
 
   /** D12 (AC-7.8): only the agent who owns the deal can issue or return a late fee. */
-  private async ownedDealBill(agentId: number, id: number) {
+  private async ownedDealBill(agentId: DealActor | number, id: number) {
     const bill = await this.forAgent(agentId, id);
-    if (bill.lease_contract.created_by_user_id !== agentId)
+    if (!ownsDealRow(agentId, bill.lease_contract))
       throw new ForbiddenException("เฉพาะนายหน้าเจ้าของดีล");
     return bill;
   }
@@ -743,7 +750,7 @@ export class TenantBillingService {
    * D12 (AC-7.8): the deal's agent issues one late fee invoice for a rent bill, in the landlord's name.
    * The amount is typed. It is allowed once the grace day has passed, or the bill was confirmed after it.
    */
-  async createLateFee(agentId: number, id: number, input: unknown) {
+  async createLateFee(agentId: DealActor | number, id: number, input: unknown) {
     const today = bangkokToday();
     const { amount, dueDate } = lateFeeInput(input, today);
     const bill = await this.ownedDealBill(agentId, id);
@@ -752,13 +759,13 @@ export class TenantBillingService {
     if (!this.documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสาร");
     const documents = this.documents;
     const data = lateFeeInvoice(bill.lease_contract, bill.document_no, amount, dueDate, today);
-    const stored = await documents.uploadStandaloneInvoice(agentId, await createFinancialPdf("invoice", data));
+    const stored = await documents.uploadStandaloneInvoice(userIdOf(agentId), await createFinancialPdf("invoice", data));
     try {
       await this.db.transaction(async (manager) => {
         const lease = await manager.findOne(LeaseContractEntity, {
           where: { id: bill.lease_contract_id }, lock: { mode: "pessimistic_write" },
         });
-        if (!lease || lease.created_by_user_id !== agentId) throw new ForbiddenException("เฉพาะนายหน้าเจ้าของดีล");
+        if (!lease || !ownsDealRow(agentId, lease)) throw new ForbiddenException("เฉพาะนายหน้าเจ้าของดีล");
         const current = await manager.findOne(TenantBillEntity, {
           where: { id, lease_contract_id: lease.id }, lock: { mode: "pessimistic_write" },
         });
@@ -770,7 +777,7 @@ export class TenantBillingService {
         });
         if (existing) throw new ConflictException("บิลนี้มีใบแจ้งหนี้ค่าปรับแล้ว");
         await manager.getRepository(AgentInvoiceEntity).save(manager.getRepository(AgentInvoiceEntity).create({
-          created_by_user_id: agentId,
+          created_by_user_id: userIdOf(agentId),
           tenant_id: current.tenant_id,
           document_no: data.documentNo,
           issue_date: data.issueDate,
@@ -794,10 +801,10 @@ export class TenantBillingService {
   }
 
   /** D12: the agent returns the tenant's late fee slip with a reason. */
-  async returnLateFeeSlip(agentId: number, id: number, input: unknown) {
+  async returnLateFeeSlip(agentId: DealActor | number, id: number, input: unknown) {
     const bill = await this.ownedDealBill(agentId, id);
     const invoice = await this.db.getRepository(AgentInvoiceEntity).findOne({
-      where: { tenant_bill_id: bill.id, invoice_kind: "late_fee", created_by_user_id: agentId },
+      where: { tenant_bill_id: bill.id, invoice_kind: "late_fee", ...creatorOf(agentId) },
     });
     if (!invoice) throw new BadRequestException("ยังไม่มีใบแจ้งหนี้ค่าปรับ");
     if (invoice.receipt_pdf_path) throw new BadRequestException("ออกใบเสร็จแล้ว ตีกลับสลิปไม่ได้");
@@ -828,10 +835,10 @@ export class TenantBillingService {
   }
 
   /** The deal's agent opens the late fee invoice, receipt or slip. */
-  async lateFeeUrlForAgent(agentId: number, id: number, kind: string) {
+  async lateFeeUrlForAgent(agentId: DealActor | number, id: number, kind: string) {
     const bill = await this.ownedDealBill(agentId, id);
     const invoice = await this.db.getRepository(AgentInvoiceEntity).findOne({
-      where: { tenant_bill_id: bill.id, invoice_kind: "late_fee", created_by_user_id: agentId },
+      where: { tenant_bill_id: bill.id, invoice_kind: "late_fee", ...creatorOf(agentId) },
     });
     if (!invoice) throw new NotFoundException("ไม่พบใบแจ้งหนี้ค่าปรับ");
     return this.lateFeeDocument(invoice, kind);

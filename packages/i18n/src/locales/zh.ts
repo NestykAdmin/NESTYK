@@ -503,6 +503,7 @@ export const zh: TranslationSchema = {
     brandTag: 'ADMIN WORKSPACE',
     workspaceLabel: '平台管理',
     main: '平台',
+    deals: { leads: '房东房源交易', tenants: '租客', createDeal: '创建交易', createDealFailed: '无法创建交易，请重试。' },
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: '看房申请',

@@ -17,6 +17,7 @@ import { moveOutBlockedReason } from "./handover.service";
 import { AgentContractsService } from "./agent-contracts.service";
 import { ContractDocumentStorageService } from "./contract-document-storage.service";
 import { bangkokToday } from "../../billing/rent-schedule";
+import { userIdOf, type DealActor } from '../deal-scope';
 
 const TYPES: readonly DepositDeductionType[] = ["rent", "utilities", "damage", "other"];
 const record = (input: unknown) =>
@@ -123,7 +124,7 @@ export class DepositSettlementService {
     return this.documents;
   }
 
-  async agentView(agentId: number, id: number) {
+  async agentView(agentId: DealActor | number, id: number) {
     return this.present(await this.contracts.contractForAgent(agentId, id));
   }
 
@@ -132,7 +133,7 @@ export class DepositSettlementService {
   }
 
   /** Opens the draft from the paid deposit receipt. A renewal that is already linked has no settlement. */
-  async open(agentId: number, id: number) {
+  async open(agentId: DealActor | number, id: number) {
     const c = await this.contracts.contractForAgent(agentId, id);
     const blocked = await this.gate(c);
     if (blocked) throw new BadRequestException(this.blockedMessage(blocked));
@@ -150,7 +151,8 @@ export class DepositSettlementService {
         carried_forward_total: "0.00",
         refund_amount: "0.00",
         status: "draft",
-        created_by_user_id: agentId,
+        // The deal's creator, so the lookups below find it whichever admin opens a self owner settlement.
+        created_by_user_id: c.created_by_user_id,
       });
     } catch (error) {
       if ((error as { code?: string }).code === "23505") return this.present(c);
@@ -159,7 +161,7 @@ export class DepositSettlementService {
     return this.present(c);
   }
 
-  async addItem(agentId: number, id: number, input: unknown, file: { buffer: Buffer; size: number } | undefined) {
+  async addItem(agentId: DealActor | number, id: number, input: unknown, file: { buffer: Buffer; size: number } | undefined) {
     const item = parseDeduction(input);
     const c = await this.contracts.contractForAgent(agentId, id);
     const settlement = await this.draftOf(c);
@@ -181,7 +183,7 @@ export class DepositSettlementService {
     return this.present(c);
   }
 
-  async removeItem(agentId: number, id: number, itemId: number) {
+  async removeItem(agentId: DealActor | number, id: number, itemId: number) {
     const c = await this.contracts.contractForAgent(agentId, id);
     const settlement = await this.draftOf(c);
     const removed = await this.db.transaction(async (manager) => {
@@ -198,14 +200,14 @@ export class DepositSettlementService {
     return this.present(c);
   }
 
-  async approve(agentId: number, id: number, input: unknown) {
+  async approve(agentId: DealActor | number, id: number, input: unknown) {
     const note = text(record(input).note ?? record(input).decisionNote);
     if (!note || note.length > 1000) throw new BadRequestException("กรุณาระบุหมายเหตุการอนุมัติ ไม่เกิน 1,000 ตัวอักษร");
     const refund = parseRefundAmount(input);
     const c = await this.contracts.contractForAgent(agentId, id);
     await this.db.transaction(async (manager) => {
       const settlement = await manager.findOne(ContractDepositSettlementEntity, {
-        where: { lease_contract_id: id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+        where: { lease_contract_id: id, created_by_user_id: c.created_by_user_id }, lock: { mode: "pessimistic_write" },
       });
       if (!settlement) throw new BadRequestException("เปิดรายการหักเงินประกันก่อน");
       if (settlement.status !== "draft") throw new ConflictException("อนุมัติรายการนี้แล้ว");
@@ -218,7 +220,7 @@ export class DepositSettlementService {
         carried_forward_total: money.carried,
         refund_amount: money.refund,
         decision_note: note,
-        approved_by_user_id: agentId,
+        approved_by_user_id: userIdOf(agentId),
         approved_at: new Date(),
         status: money.refund === "0.00" ? "completed" : "approved",
       });
@@ -227,16 +229,16 @@ export class DepositSettlementService {
   }
 
   /** Records the money received from the landlord and the transfer to the tenant. Once only. */
-  async complete(agentId: number, id: number, received: { buffer: Buffer; size: number } | undefined, transfer: { buffer: Buffer; size: number } | undefined) {
+  async complete(agentId: DealActor | number, id: number, received: { buffer: Buffer; size: number } | undefined, transfer: { buffer: Buffer; size: number } | undefined) {
     const c = await this.contracts.contractForAgent(agentId, id);
-    const settlement = await this.db.getRepository(ContractDepositSettlementEntity).findOneBy({ lease_contract_id: id, created_by_user_id: agentId });
+    const settlement = await this.db.getRepository(ContractDepositSettlementEntity).findOneBy({ lease_contract_id: id, created_by_user_id: c.created_by_user_id });
     if (!settlement) throw new BadRequestException("เปิดรายการหักเงินประกันก่อน");
     assertRefundOnce(settlement.status, settlement.refunded_at != null);
     if (settlement.status !== "approved") throw new BadRequestException("อนุมัติยอดก่อน จึงบันทึกการคืนได้");
     if (Number(settlement.refund_amount) <= 0) throw new BadRequestException("ไม่มียอดที่ต้องโอนคืน");
     const storage = this.storage();
-    const receivedFile = await storage.uploadPaymentSlip(agentId, received);
-    const transferFile = await storage.uploadPaymentSlip(agentId, transfer).catch(async (error) => {
+    const receivedFile = await storage.uploadPaymentSlip(c.created_by_user_id, received);
+    const transferFile = await storage.uploadPaymentSlip(c.created_by_user_id, transfer).catch(async (error) => {
       await storage.remove(receivedFile.path).catch(() => undefined);
       throw error;
     });

@@ -11,7 +11,9 @@ const native = read('agent-web/AgentLeadsPage.tsx');
 const index = fs.readFileSync(path.join(__dirname, '../app/index.tsx'), 'utf8');
 
 test('desktop web shows the table; phone and phone-width web keep AgentLeadsScreen', () => {
-  assert.match(index, /if \(activeTab === 'listingLead'\) \{[\s\S]{0,200}if \(isAgentWeb\) \{[\s\S]{0,120}<AgentLeadsPage/);
+  // C2.4: the admin web shows the same table for NESTYK's leads, without the add button.
+  assert.match(index, /if \(activeTab === 'listingLead'\) \{[\s\S]{0,400}if \(isAgentWeb \|\| isAdminWeb\) \{[\s\S]{0,120}<AgentLeadsPage/);
+  assert.match(index, /onAddLead=\{isAdminWeb \? undefined : openCreateLead\}/);
   assert.match(index, /<AgentLeadsScreen\s+workFilter=\{leadsWorkFilter\}/);
   assert.match(native, /<AgentLeadsScreen[\s\S]*onOpenLead=\{onOpenLead\}/);
 });

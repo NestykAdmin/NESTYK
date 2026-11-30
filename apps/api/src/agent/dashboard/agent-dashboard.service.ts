@@ -9,7 +9,7 @@ import { LeaseContractEntity } from '../../entities/lease-contract.entity';
 import { DealOfferEntity } from '../../entities/deal-offer.entity';
 import { TenantBillEntity } from '../../entities/tenant-bill.entity';
 import { roomDealStatuses } from '../rooms/room-deal-status';
-import { roomRowScopeSql, tenantScopeSql } from '../deal-scope';
+import { roomRowScopeSql, tenantScopeSql, userIdOf, type DealActor } from '../deal-scope';
 
 const DAY_MS = 86_400_000;
 const SETTLED = new Set(['active', 'cancelled', 'expired', 'terminated']);
@@ -45,16 +45,16 @@ export class AgentDashboardService {
   constructor(private readonly db: DataSource) {}
 
   /** D8: rooms with their status from the deals (the stored code if that lookup fails). */
-  private async rooms(agentId: number, today: string) {
+  private async rooms(agentId: DealActor | number, today: string) {
     const rooms = await this.roomRows(agentId);
-    const statuses = await roomDealStatuses(this.db, agentId, rooms.map((room) => room.id), today).catch((error: unknown) => {
+    const statuses = await roomDealStatuses(this.db, userIdOf(agentId), rooms.map((room) => room.id), today).catch((error: unknown) => {
       this.logger.warn(`Room statuses failed: ${error instanceof Error ? error.message : String(error)}`);
       return new Map<number, { status: string }>();
     });
     return rooms.map((room) => Object.assign(room, { dealStatus: statuses.get(room.id)?.status ?? room.room_status?.code ?? null }));
   }
 
-  private roomRows(agentId: number) {
+  private roomRows(agentId: DealActor | number) {
     return this.db.getRepository(RentRoomEntity).createQueryBuilder('room')
       .leftJoin('room.room_status', 'roomStatus')
       .leftJoin('room.property', 'property')
@@ -64,17 +64,17 @@ export class AgentDashboardService {
       .select(['room.id', 'room.listing_title', 'room.room_id', 'room.visibility', 'room.created_at',
         'roomStatus.id', 'roomStatus.code', 'property.id', 'property.name', 'property.district',
         'layoutValue.id', 'layoutValue.value', 'layout.id', 'layout.code', 'price.id', 'price.price'])
-      .where('room.created_by_user_id = :agentId', { agentId })
+      .where('room.created_by_user_id = :agentId', { agentId: userIdOf(agentId) })
       .andWhere('room.is_scout_room = true').getMany();
   }
 
-  private leads(agentId: number) {
+  private leads(agentId: DealActor | number) {
     return this.db.getRepository(LeadEntity).createQueryBuilder('lead')
       .select(['lead.id', 'lead.name', 'lead.status', 'lead.created_at'])
       .where(roomRowScopeSql(agentId, 'lead').sql, roomRowScopeSql(agentId, 'lead').params).getMany();
   }
 
-  private viewings(agentId: number) {
+  private viewings(agentId: DealActor | number) {
     return this.db.getRepository(LeadViewingEntity).createQueryBuilder('viewing')
       .leftJoin('viewing.lead', 'lead').leftJoin('viewing.rent_room', 'room')
       .leftJoin('room.property', 'property')
@@ -83,13 +83,13 @@ export class AgentDashboardService {
       .where(roomRowScopeSql(agentId, 'viewing').sql, roomRowScopeSql(agentId, 'viewing').params).getMany();
   }
 
-  private tenants(agentId: number) {
+  private tenants(agentId: DealActor | number) {
     return this.db.getRepository(TenantEntity).createQueryBuilder('tenant')
       .select(['tenant.id', 'tenant.name'])
       .where(tenantScopeSql(agentId, 'tenant').sql, tenantScopeSql(agentId, 'tenant').params).getMany();
   }
 
-  private contracts(agentId: number) {
+  private contracts(agentId: DealActor | number) {
     return this.db.getRepository(LeaseContractEntity).createQueryBuilder('c')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .leftJoin('c.rent_room', 'room').leftJoin('room.property', 'property')
@@ -100,16 +100,16 @@ export class AgentDashboardService {
   }
 
   /** Match tenant billing's contract-or-tenant ownership and lease/renewal form scope, without issuing bills. */
-  private bills(agentId: number) {
+  private bills(agentId: DealActor | number) {
     return this.db.getRepository(TenantBillEntity).createQueryBuilder('b')
       .innerJoin('b.lease_contract', 'c').innerJoin('b.tenant', 'tenant')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .select(['b.id', 'b.period', 'b.amount', 'b.status', 'b.grace_until', 'b.paid_at', 'tenant.id', 'tenant.name'])
-      .where('(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL', { agentId })
+      .where('(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL', { agentId: userIdOf(agentId) })
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('lease', 'renewal')").getMany();
   }
 
-  async getDashboard(agentId: number, now = new Date()): Promise<AgentDashboardData> {
+  async getDashboard(agentId: DealActor | number, now = new Date()): Promise<AgentDashboardData> {
     const today = dateKey(now);
     const [year, month] = today.split('-').map(Number);
     const dayStart = Date.parse(`${today}T00:00:00+07:00`);

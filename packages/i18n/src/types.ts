@@ -500,6 +500,8 @@ export interface TranslationSchema {
     brandTag: string;
     workspaceLabel: string;
     main: string;
+    /** C2.4: NESTYK's deals on self owner rooms, worked on the agent's pages. */
+    deals: { leads: string; tenants: string; createDeal: string; createDealFailed: string };
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: string;
