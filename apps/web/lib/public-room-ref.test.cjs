@@ -29,9 +29,16 @@ test('the heart shows only on rooms that can be saved (agent ids)', () => {
   assert.match(source, /if \(!isSavedRoomId\(roomId\)\) return null;/);
 });
 
-test('the room page leaves out the viewing card and both viewing buttons on a self owner room', () => {
+test('round B (Jom 30 Nov 2026): self owner rooms can be saved, so the heart shows on them too', () => {
+  const saved = loadTs(path.join(__dirname, 'guest-saved.ts'));
+  assert.equal(saved.isSavedRoomId('so-6'), true);
+  assert.equal(saved.savedRoomUrl('so-6'), '/api/me/saved-rooms/so-6');
+  for (const bad of ['so-', 'so-0', 'SO-6', 'so-6x', 'so-2147483648', ' so-6']) assert.equal(saved.isSavedRoomId(bad), false, bad);
+});
+
+test('round B: the room page shows the viewing card and both viewing buttons on every room', () => {
   const source = read('app/[locale]/(marketplace)/rooms/[id]/page.tsx');
-  assert.match(source, /const canAskViewing = !isSelfOwnerRoomId\(room\.id\);/);
-  assert.match(source, /canAskViewing \? <RoomViewingCard /);
-  assert.equal((source.match(/canAskViewing \? <RoomViewingButton /g) ?? []).length, 2);
+  assert.doesNotMatch(source, /canAskViewing|isSelfOwnerRoomId/);
+  assert.match(source, /<RoomViewingCard moveIn=\{moveIn\} room=\{viewingRoom\} \/>/);
+  assert.equal((source.match(/<RoomViewingButton room=\{viewingRoom\}/g) ?? []).length, 2);
 });

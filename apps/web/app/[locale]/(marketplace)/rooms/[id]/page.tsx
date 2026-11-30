@@ -32,7 +32,6 @@ import { roomNearbySearch } from '../../../../../lib/guest-location';
 import { jsonLdScript, roomJsonLd } from '../../../../../lib/guest-room-seo';
 import { guestPageMetadata, guestSiteOrigin, roomPageIndex } from '../../../../../lib/guest-seo';
 import { localePath } from '../../../../../lib/guest-site';
-import { isSelfOwnerRoomId } from '../../../../../lib/public-room-ref';
 
 type Props = { params: Promise<{ locale: string; id: string }> };
 
@@ -128,8 +127,6 @@ export default async function RoomPage({ params }: Props) {
   const saveRoom = { title, priceText: lowest ? `${lowest} ${t.card.perMonthLong}` : null, coverImageUrl: room.coverImageUrl };
   // The room in the viewing request form (plain data: the buttons are client components).
   const viewingRoom = { ...saveRoom, id: room.id };
-  // Viewing requests take agent rooms only until round B (self owner rooms "so-<id>", Jom 30 Nov 2026).
-  const canAskViewing = !isSelfOwnerRoomId(room.id);
   // SEO-1: what the page says, for search engines (no position). Left out when the site address is not set.
   const jsonLd = roomJsonLd({ origin: guestSiteOrigin(), locale, path: roomPagePath(room.id), title, homeName: t.tabs.home, room });
 
@@ -306,7 +303,7 @@ export default async function RoomPage({ params }: Props) {
             </section>
           </div>
 
-          {canAskViewing ? <RoomViewingCard moveIn={moveIn} room={viewingRoom} /> : null}
+          <RoomViewingCard moveIn={moveIn} room={viewingRoom} />
         </div>
       </RoomTermProvider>
 
@@ -338,7 +335,7 @@ export default async function RoomPage({ params }: Props) {
             </h2>
             <p className="nk-rp-closing__text">{copy.viewingNote}</p>
           </div>
-          {canAskViewing ? <RoomViewingButton room={viewingRoom} /> : null}
+          <RoomViewingButton room={viewingRoom} />
         </div>
       </section>
 
@@ -352,7 +349,7 @@ export default async function RoomPage({ params }: Props) {
           ) : null}
           {initial ? <span className="nk-rp-bar__term">{fillTemplate(copy.contractMonths, { count: initial.durationMonths })}</span> : null}
         </p>
-        {canAskViewing ? <RoomViewingButton room={viewingRoom} className="nk-rp-bar__cta" /> : null}
+        <RoomViewingButton room={viewingRoom} className="nk-rp-bar__cta" />
       </div>
     </article>
   );
