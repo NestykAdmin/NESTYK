@@ -19,11 +19,14 @@ import { EN_TH, FLOW_TH, PARTY_COPY_TH } from './labels.th';
 export const UI_LOCALE: 'en' | 'th' = process.env.E2E_WEB_LOCALE === 'th' ? 'th' : 'en';
 
 /**
- * แท็กภาษาที่ใช้จัดรูปแบบตัวเลขและวันที่ให้ตรงกับแอป ที่ 648dd28
- *   ปฏิทิน: th-TH / en-GB (localeTag: AgentCalendarScreen.tsx:31 บนจอแคบ, LOCALE_TAG: agent-web/AgentCalendarPage.web.tsx บนจอ 1280 ที่ fc1a351)
- *   หน้าลีดและห้อง: th-TH / en (AgentLeadsPage.web.tsx:44, AgentRoomsPage.web.tsx:77) ตัวเลขจำนวนเต็มของ en กับ en-GB เหมือนกัน (1,234)
+ * แท็กภาษาที่ใช้จัดรูปแบบตัวเลขและวันที่ให้ตรงกับแอป
+ *   ภาษาไทย: ตั้งแต่ pre/dev/review c90340b แอปแสดงชื่อเดือนภาษาไทยกับปี ค.ศ. (th-TH-u-ca-gregory: packages/i18n/src/date-locale.ts:1-7
+ *     "Mos 11 Nov 2026", lib/bill-format.ts:3, agent-web/AgentCalendarPage.web.tsx:26) เดิม th-TH ให้ปี พ.ศ.
+ *     ตัวเลขไม่เปลี่ยนเพราะส่วนขยาย -u-ca- เปลี่ยนเฉพาะปฏิทิน (date-locale.ts:5)
+ *   อังกฤษ: en-GB (ปฏิทินและบิล) ; หน้าลีดและห้องใช้ en (AgentLeadsPage.web.tsx:44, AgentRoomsPage.web.tsx:77) ตัวเลขจำนวนเต็มของ en กับ en-GB เหมือนกัน (1,234)
+ *   ตัวช่วยที่ใช้แท็กนี้ (support/bill-format.ts, pages/agent-calendar.page.ts) คิดด้วยสูตรเดียวกับแอป จึงตรวจปีแบบตายตัวแยกไว้ใน BIL-004
  */
-export const UI_LOCALE_TAG = UI_LOCALE === 'th' ? 'th-TH' : 'en-GB';
+export const UI_LOCALE_TAG = UI_LOCALE === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB';
 
 /**
  * ข้อความที่ต้องไม่อยู่บนหน้า ตอนรันภาษาไทยตรวจคู่ภาษาอังกฤษด้วย เพื่อจับข้อความผิดพลาดที่แอปลืมแปล

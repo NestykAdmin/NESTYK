@@ -360,6 +360,17 @@ test.describe('tenant bills: the Bills section', () => {
       .poll(async () => (await cardsOf(opened.bills)).map(({ title, line, amount, status }) => ({ title, line, amount, status })), { message: 'การ์ดบิลของหัวข้อ Bills ตามลำดับ' })
       .toEqual(expected);
 
+    // ค่าที่คาด: ปีในบรรทัดวันครบกำหนดเป็นปี ค.ศ. 4 หลักตามวันที่ของ API ไม่ใช่ปี พ.ศ. (ค.ศ. + 543) ทุกภาษา
+    //   ตรวจแบบตายตัวแยกจาก expected ข้างบน: expected คิดด้วย UI_LOCALE_TAG ถ้าแท็กนี้ถูกแก้กลับเป็น th-TH พร้อมกับที่แอปถอยกลับไปใช้ปี พ.ศ.
+    //   หรือ ICU ของเบราว์เซอร์ไม่สนใจส่วนขยาย -u-ca- toEqual ข้างบนยังผ่าน ข้อนี้จะจับได้
+    //   ที่มา: packages/i18n/src/date-locale.ts:1-7 ที่ c90340b (ภาษาไทยแสดงปี ค.ศ. Mos 11 Nov 2026) และเทสหน่วยของทีม packages/i18n/test/date-locale.test.cjs:12-16
+    const lines = (await cardsOf(opened.bills)).map(({ line }) => line);
+    opened.billing.bills.forEach((bill, index) => {
+      const year = Number(bill.dueDate.slice(0, 4));
+      expect(lines[index], `บรรทัดวันครบกำหนดของบิล ${bill.documentNo} ต้องมีปี ค.ศ. ${year}`).toMatch(new RegExp(`\\b${year}\\b`));
+      expect(lines[index], `บรรทัดวันครบกำหนดของบิล ${bill.documentNo} ต้องไม่มีปี พ.ศ. ${year + 543}`).not.toMatch(new RegExp(`\\b${year + 543}\\b`));
+    });
+
     expectReadOnly(guard, opened, 'อ่านการ์ดบิล');
   });
 

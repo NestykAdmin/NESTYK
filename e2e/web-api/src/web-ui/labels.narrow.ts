@@ -30,12 +30,17 @@ export const TAB = {
   income: 'Income', // mobile.tabs.income :71
   tickets: 'Tickets', // mobile.tabs.tickets :73
   services: 'Services', // mobile.tabs.services :74
+  /**
+   * แท็บ Services ของ guest ที่ปิดไว้ (comingSoon: packages/ui/src/config/mobileTabMatrix.ts:20-21 ที่ pre/dev/review c90340b "Mos 24 Nov 2026")
+   *   aria-label รูปแบบเดียวกับ livingSoon (MobileBottomTabBar.tsx:171 ที่ c90340b)
+   */
+  servicesSoon: `Services, ${COMING_SOON}`,
   menu: 'More', // mobile.tabs.menu :75
 } as const;
 
-/** แท็บของแต่ละบทบาทตามลำดับ (packages/ui/src/config/mobileTabMatrix.ts:15-51 ที่ fc1a351) */
+/** แท็บของแต่ละบทบาทตามลำดับ (packages/ui/src/config/mobileTabMatrix.ts:15-51 ที่ fc1a351 ; guest ตาม c90340b :18-24) */
 export const ROLE_TABS = {
-  guest: [TAB.home, TAB.services, TAB.search, TAB.menu],
+  guest: [TAB.home, TAB.servicesSoon, TAB.search, TAB.menu],
   tenant: [TAB.dashboard, TAB.livingSoon, TAB.services, TAB.bills, TAB.menu],
   landlord: [TAB.dashboard, TAB.services, TAB.income, TAB.menu],
   agent: [TAB.dashboard, TAB.listingRoom, TAB.listingLead, TAB.clients, TAB.more],

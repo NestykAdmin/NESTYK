@@ -1,6 +1,7 @@
 import { test, expect } from '../../src/web-ui/web-ui.fixture';
 import { MobileShell } from '../../src/web-ui/pages/mobile-shell.page';
 import { PartyPage } from '../../src/web-ui/pages/party.page';
+import { PartyBillsPage } from '../../src/web-ui/pages/party-bills.page';
 import { NARROW, ROLE_TABS, TAB } from '../../src/web-ui/labels.narrow';
 import { FLOW, PARTY_COPY } from '../../src/web-ui/labels';
 import { billReadsAllowed } from '../../src/web-ui/guard';
@@ -46,16 +47,30 @@ test.describe('tenant', () => {
     const bills = waitForApi(page, 'GET', '/bills/mine');
     const contracts = waitForApi(page, 'GET', '/contracts/mine');
     await loginAs('tenant', { next: '/tenant/bills' });
-    const rows = await okJson<unknown[]>(await bills);
+    const rows = await okJson<{ status: string }[]>(await bills);
     await okJson<unknown[]>(await contracts);
-    test.info().annotations.push({ type: 'บิลของ qa-tenant', description: `${rows.length} รายการ` });
+    // บิลที่ยังไม่ชำระ = สถานะไม่ใช่ paid (แบบเดียวกับ party-pages.spec.ts ข้อ Bills ของจอกว้าง)
+    const open = rows.filter((bill) => bill.status !== 'paid');
+    test.info().annotations.push({ type: 'บิลของ qa-tenant', description: `${rows.length} รายการ ยังไม่ชำระ ${open.length} รายการ` });
 
-    // ขั้นที่ 2: ไม่มีบิล ต้องขึ้น "No bills yet" ; มีบิล ต้องเห็นชื่อบิลไม่น้อยกว่าจำนวนในคำตอบ และ refresh ต้องถูกตัด
+    // ขั้นที่ 2: ไม่มีบิล ต้องขึ้น "No bills yet" ; มีบิล ต้องเห็นปุ่มตัวกรอง "Unpaid" แล้วชื่อบิลไม่น้อยกว่าจำนวนบิลที่ยังไม่ชำระ และ refresh ต้องถูกตัด
+    //   หน้าเปิดที่ตัวกรอง "Unpaid" (ค่าเริ่มต้น c90340b TenantBillsContent.tsx:129) ซึ่งแสดงการ์ดของบิลที่ยังไม่ paid ทุกใบเมื่อยังไม่เลือกห้อง (:175-178, :464-475)
+    //   จอแคบไม่มีเทสข้ออื่นนับการ์ดตรงตัว (จอกว้างมี BIL-011) จึงนับป้าย "Current bill" (1 ป้ายต่อ 1 การ์ด) ให้เท่ากับจำนวนบิลที่ยังไม่ชำระ
+    //   เดิมเทียบกับจำนวนบิลทั้งหมด จึงแดงเมื่อมีบิลที่ paid แล้ว (รอบ PROD 20 พ.ย. และรอบฐานในเครื่อง 30 พ.ย. 2026: บิล 2 ใบ ยังไม่ชำระ 1 ใบ)
     const party = new PartyPage(page);
     if (rows.length === 0) {
       await expect(party.text(FLOW.tenantBillsEmpty)).toBeVisible();
     } else {
-      await expect.poll(() => page.getByText(BILL_TITLE).count(), { message: 'จำนวนชื่อบิล "Rent <เดือน>" บนหน้า' }).toBeGreaterThanOrEqual(rows.length);
+      const billsPage = new PartyBillsPage(page);
+      await expect(billsPage.tenantFilter('unpaid')).toBeVisible();
+      if (open.length > 0) {
+        await expect(billsPage.currentBillLabels, 'จำนวนการ์ดบิลค้างชำระ (ป้าย "Current bill") เท่ากับบิลที่ยังไม่ชำระในคำตอบ').toHaveCount(open.length);
+        await expect.poll(() => page.getByText(BILL_TITLE).count(), { message: 'จำนวนชื่อบิล "Rent <เดือน>" บนหน้า (ตัวกรอง Unpaid)' }).toBeGreaterThanOrEqual(open.length);
+      } else {
+        // บิลทุกใบ paid แล้ว: ไม่มีการ์ดค้างชำระ หน้าแสดงงวดถัดไปหรือข้อความว่าไม่มีบิลค้าง (TenantBillsContent.tsx ส่วนตัวกรอง Unpaid)
+        await expect(billsPage.currentBillLabels).toHaveCount(0);
+        await expect(billsPage.noUnpaid.or(billsPage.nextRentBill).first()).toBeVisible();
+      }
       await expect(party.text(FLOW.tenantBillsEmpty)).toHaveCount(0);
     }
     await expect(party.text(FLOW.tenantBillsLoadFailed)).toHaveCount(0);
@@ -95,7 +110,9 @@ test.describe('guest', () => {
     await page.goto('/');
     const shell = new MobileShell(page, 'guest');
     await expect(shell.tabBar).toBeVisible({ timeout: 20_000 });
-    expect(await shell.tabNames(), 'แท็บล่างของ guest (mobileTabMatrix.ts:16-21)').toEqual([...ROLE_TABS.guest]);
+    expect(await shell.tabNames(), 'แท็บล่างของ guest (c90340b mobileTabMatrix.ts:18-24)').toEqual([...ROLE_TABS.guest]);
+    // แท็บ Services ของ guest ปิดไว้ (comingSoon) ต้องกดไม่ได้ (MobileBottomTabBar.tsx:167 disabled={soon} ที่ c90340b)
+    await expect(shell.tab(TAB.servicesSoon)).toBeDisabled();
     // ส่วนท้ายหน้าของ guest (index.tsx:1964-1966, legal/GuestPublicFooter.web.tsx:15)
     await expect(page.getByTestId('guest.footer')).toBeVisible();
 
