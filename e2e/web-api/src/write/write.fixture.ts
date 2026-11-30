@@ -1,4 +1,4 @@
-import { test as base, expect, type APIRequestContext, type PlaywrightWorkerArgs } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type APIResponse, type PlaywrightWorkerArgs } from '@playwright/test';
 import { ApiClient } from '../api/api-client';
 import { AuthApi } from '../api/auth.api';
 import { LeadsApi } from '../api/leads.api';
@@ -12,9 +12,10 @@ import { AgentRoomsApi } from '../api/rooms.api';
 import { PublicRoomShareApi, RoomShareLinksApi } from '../api/share-links.api';
 import { TenantsApi } from '../api/tenants.api';
 import { LeadViewingsApi } from '../api/viewings.api';
+import { SelfOwnerRoomsApi } from '../api/self-owner-rooms.api';
 import { env } from '../config/env';
-import { qaAccounts, qaAgent2, qaDevToken, qaE2eLandlord, qaE2eTenant, type QaAccount } from '../config/qa-accounts';
-import { assertEnvFileStorageIsLocal, assertWriteSetupDone } from './write-guard';
+import { allQaAccounts, malformedSelfOwnerUuidVariables, qaAccounts, qaAgent2, qaDevToken, qaE2eLandlord, qaE2eTenant, qaSelfOwner, qaSelfOwner2, type QaAccount } from '../config/qa-accounts';
+import { assertEnvFileStorageIsLocal, assertWriteSetupDone, TEAM_DB_VARIABLE } from './write-guard';
 
 /**
  * fixture ของเทสที่เขียนข้อมูล ต่อจาก @playwright/test ตรง ๆ (ไม่ใช่ src/fixtures/api.fixture.ts)
@@ -77,6 +78,19 @@ export interface ShareWriterSession {
   publicShares: PublicRoomShareApi;
 }
 
+/**
+ * ผู้เรียกของเทสห้อง self-owner (tests/write/self-owner-rooms.write.spec.ts)
+ *   ownerA = qa-self-owner, ownerB = qa-self-owner2 ; others = บทบาทอื่นที่ตั้ง uuid แล้ว (qa-agent เสมอ, qa-tenant qa-landlord qa-admin qa-guest ถ้าตั้ง)
+ *   anonymous = ไม่ส่งบัตรผ่าน ; publicSearch = GET public/rooms/search โดยไม่ส่งบัตรผ่าน (public-rooms.controller.ts ไม่มี guard)
+ */
+export interface SelfOwnerSession {
+  ownerA: SelfOwnerRoomsApi;
+  ownerB: SelfOwnerRoomsApi;
+  others: Array<{ who: string; rooms: SelfOwnerRoomsApi }>;
+  anonymous: SelfOwnerRoomsApi;
+  publicSearch: (q: string) => Promise<APIResponse>;
+}
+
 /** owner = qa-agent (เจ้าของข้อมูล ใช้อ่านก่อนกับหลัง) ; intruder = qa-agent2 (ส่งคำขอที่ต้องถูกปฏิเสธ) */
 export interface CrossAgentSession {
   owner: CrossAgentApis;
@@ -106,15 +120,16 @@ interface WriteWorkerFixtures {
   crossAgent: CrossAgentSession;
   agent2Auth: AuthApi;
   shareWriter: ShareWriterSession;
+  selfOwners: SelfOwnerSession;
   /** รหัสรอบที่ write-global-setup ตั้ง */
   runId: string;
 }
 
 /** สร้างตัวส่งคำขอด้วยบัตรผ่านของบัญชี QA 1 บัญชี baseURL ต้องปิดท้ายด้วย / (ดู relativePath ใน api-client.ts) */
-function contextFor(playwright: PlaywrightWorkerArgs['playwright'], token: string): Promise<APIRequestContext> {
+function contextFor(playwright: PlaywrightWorkerArgs['playwright'], token: string | null): Promise<APIRequestContext> {
   return playwright.request.newContext({
     baseURL: `${env.apiBaseUrl}/`,
-    extraHTTPHeaders: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    extraHTTPHeaders: token === null ? { Accept: 'application/json' } : { Accept: 'application/json', Authorization: `Bearer ${token}` },
   });
 }
 
@@ -214,6 +229,55 @@ export const test = base.extend<object, WriteWorkerFixtures>({
         publicShares: new PublicRoomShareApi(env.apiBaseUrl),
       });
       await agentContext.dispose();
+    },
+    { scope: 'worker' },
+  ],
+
+  selfOwners: [
+    async ({ playwright, runId }, use) => {
+      void runId;
+      // ตาราง self_owner_* มีเฉพาะฐานที่รัน migration 20261120081500 แล้ว: ฐานในเครื่องของ QA (30 พ.ย. 2026)
+      //   Supabase dev ยังไม่มี (Mos 25 พ.ย. 2026) และเลยวันเขียน PROD แล้ว จึงยอมเฉพาะ E2E_WRITE_DB=local
+      //   (assertWriteSetupDone ตรวจแล้วว่า .env.api ชี้ฐานเดียวกับค่านี้)
+      if (process.env[TEAM_DB_VARIABLE] !== 'local') {
+        throw new Error(`หยุดก่อนเรียก API: เทสห้อง self-owner รันได้เฉพาะ ${TEAM_DB_VARIABLE}=local (ตาราง self_owner_* มีเฉพาะฐานในเครื่อง)`);
+      }
+      // ที่เก็บไฟล์: ตัวกันที่ทำงานจริงคือ runId (assertTeamWriteTarget บังคับให้ SUPABASE_URL ใน .env.api เป็นฐานเดียวกับ local: write-guard.ts:253-265)
+      //   assertEnvFileStorageIsLocal ไม่ตรวจอะไรตั้งแต่ทีมตกลงให้เขียนฐานทีม (TEAM_DB_WRITES_AGREED, write-guard.ts:128) เรียกไว้เผื่อค่านั้นกลับเป็น false
+      assertEnvFileStorageIsLocal();
+      const malformed = malformedSelfOwnerUuidVariables();
+      if (malformed.length) throw new Error(`หยุดก่อนเรียก API: uuid รูปแบบผิด: ${malformed.join(', ')}`);
+      // เจ้าของ 2 คนต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชีบทบาทอื่น ไม่อย่างนั้นเคสเจ้าของต่างคน (SOR-003 ถึง 006) ไม่มีความหมาย
+      //   เทียบแบบตัวพิมพ์เล็ก เพราะตัวตรวจรูปแบบไม่สนตัวพิมพ์ (qa-accounts.ts:50) และคอลัมน์ uuid ของ PostgreSQL ก็ไม่สน
+      const known = allQaAccounts().flatMap((account) => (account.uuid === null ? [] : [account.uuid.toLowerCase()]));
+      const owners = [qaSelfOwner.uuid, qaSelfOwner2.uuid].flatMap((uuid) => (uuid === null ? [] : [uuid.toLowerCase()]));
+      if (new Set(owners).size !== owners.length || owners.some((uuid) => known.includes(uuid))) {
+        throw new Error(`หยุดก่อนเรียก API: ${qaSelfOwner.uuidVariable} กับ ${qaSelfOwner2.uuidVariable} ต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชี qa-* อื่น`);
+      }
+      // qaDevToken หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของเจ้าของห้อง (ไฟล์เทสข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง)
+      const others: Array<[string, QaAccount]> = [
+        ['qa-agent', qaAccounts.agent],
+        ['qa-tenant', qaAccounts.tenant],
+        ['qa-landlord', qaAccounts.landlord],
+        ['qa-admin', qaAccounts.admin],
+        ['qa-guest', qaAccounts.guest],
+      ];
+      const usable = others.filter(([, account]) => account.uuid !== null);
+      const contexts = await Promise.all([
+        contextFor(playwright, qaDevToken(qaSelfOwner)),
+        contextFor(playwright, qaDevToken(qaSelfOwner2)),
+        contextFor(playwright, null),
+        ...usable.map(([, account]) => contextFor(playwright, tokenOf(account))),
+      ]);
+      const [a, b, anon, ...rest] = contexts.map((context) => new ApiClient(context));
+      await use({
+        ownerA: new SelfOwnerRoomsApi(a),
+        ownerB: new SelfOwnerRoomsApi(b),
+        others: rest.map((client, index) => ({ who: usable[index][0], rooms: new SelfOwnerRoomsApi(client) })),
+        anonymous: new SelfOwnerRoomsApi(anon),
+        publicSearch: (q: string) => anon.get('public/rooms/search', { q }),
+      });
+      for (const context of contexts) await context.dispose();
     },
     { scope: 'worker' },
   ],

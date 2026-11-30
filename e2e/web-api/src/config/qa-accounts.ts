@@ -124,8 +124,36 @@ export function malformedQaUuidVariables(): string[] {
     .map((account) => account.uuidVariable);
 }
 
+/**
+ * เจ้าของห้องที่ลงประกาศเอง (บทบาท self_owner) 2 บัญชี สำหรับเทสห้อง self-owner (tests/write/self-owner-rooms.write.spec.ts)
+ *   qa-self-owner สร้างด้วยสคริปต์ของทีม apps/api/scripts/db-test-users.cjs ; qa-self-owner2 (เจ้าของคนที่ 2 ของเคสเจ้าของ A กับ B)
+ *   QA สร้างเองในฐานในเครื่อง 30 พ.ย. 2026 (handoff ขั้น 76-77) ทั้ง 2 บัญชีมีเฉพาะฐานในเครื่อง ตาราง self_owner_* ยังไม่มีบนฐานของทีม
+ *   จึงไม่อยู่ใน QA_ROLES หรือ requestedQaAccounts (global-setup ของชุดอื่นไม่ตรวจ) ตั้ง uuid ด้วย E2E_QA_SELF_OWNER_UUID และ E2E_QA_SELF_OWNER2_UUID
+ */
+export type SelfOwnerAccount = Omit<QaAccount, 'role'> & { role: 'self_owner' };
+
+function selfOwnerAccount(local: string, uuidVariable: string): SelfOwnerAccount {
+  return {
+    role: 'self_owner',
+    uuidVariable,
+    uuid: process.env[uuidVariable]?.trim() || null,
+    email: `${local}@${process.env.E2E_QA_EMAIL_DOMAIN?.trim().toLowerCase() || 'nestyk.test'}`,
+    roles: ['guest', 'self_owner'],
+  };
+}
+
+export const qaSelfOwner: SelfOwnerAccount = selfOwnerAccount('qa-self-owner', 'E2E_QA_SELF_OWNER_UUID');
+export const qaSelfOwner2: SelfOwnerAccount = selfOwnerAccount('qa-self-owner2', 'E2E_QA_SELF_OWNER2_UUID');
+
+/** ชื่อตัวแปร uuid ของเจ้าของห้องที่รูปแบบผิด (แยกจาก malformedQaUuidVariables เพราะไม่อยู่ใน allQaAccounts) */
+export function malformedSelfOwnerUuidVariables(): string[] {
+  return [qaSelfOwner, qaSelfOwner2]
+    .filter((account) => account.uuid !== null && !UUID_FORMAT.test(account.uuid))
+    .map((account) => account.uuidVariable);
+}
+
 /** บัตรผ่านแบบนักพัฒนาของบัญชี QA (เรียกได้เฉพาะบัญชีที่ตั้ง uuid แล้ว) */
-export function qaDevToken(account: QaAccount): string {
+export function qaDevToken(account: Pick<QaAccount, 'uuid' | 'uuidVariable' | 'email'>): string {
   if (account.uuid === null) {
     throw new Error(`ยังไม่ได้ตั้ง ${account.uuidVariable}`);
   }
@@ -133,6 +161,6 @@ export function qaDevToken(account: QaAccount): string {
 }
 
 /** เหตุผลที่เทสข้าม เมื่อยังไม่ได้ตั้ง uuid ของบัญชีที่ต้องใช้ */
-export function qaSkipReason(account: QaAccount): string {
+export function qaSkipReason(account: Pick<QaAccount, 'uuidVariable' | 'email'>): string {
   return `ยังไม่ได้ตั้ง ${account.uuidVariable} (uuid ของ ${account.email} จาก Supabase > Authentication > Users)`;
 }
