@@ -9,6 +9,7 @@ import { LeaseContractEntity } from '../../entities/lease-contract.entity';
 import { DealOfferEntity } from '../../entities/deal-offer.entity';
 import { TenantBillEntity } from '../../entities/tenant-bill.entity';
 import { roomDealStatuses } from '../rooms/room-deal-status';
+import { roomRowScopeSql, tenantScopeSql } from '../deal-scope';
 
 const DAY_MS = 86_400_000;
 const SETTLED = new Set(['active', 'cancelled', 'expired', 'terminated']);
@@ -70,7 +71,7 @@ export class AgentDashboardService {
   private leads(agentId: number) {
     return this.db.getRepository(LeadEntity).createQueryBuilder('lead')
       .select(['lead.id', 'lead.name', 'lead.status', 'lead.created_at'])
-      .where('lead.created_by_user_id = :agentId', { agentId }).getMany();
+      .where(roomRowScopeSql(agentId, 'lead').sql, roomRowScopeSql(agentId, 'lead').params).getMany();
   }
 
   private viewings(agentId: number) {
@@ -79,13 +80,13 @@ export class AgentDashboardService {
       .leftJoin('room.property', 'property')
       .select(['viewing.id', 'viewing.lead_id', 'viewing.scheduled_at', 'viewing.status',
         'lead.id', 'lead.name', 'room.id', 'room.listing_title', 'property.id', 'property.name'])
-      .where('viewing.created_by_user_id = :agentId', { agentId }).getMany();
+      .where(roomRowScopeSql(agentId, 'viewing').sql, roomRowScopeSql(agentId, 'viewing').params).getMany();
   }
 
   private tenants(agentId: number) {
     return this.db.getRepository(TenantEntity).createQueryBuilder('tenant')
       .select(['tenant.id', 'tenant.name'])
-      .where('tenant.created_by_user_id = :agentId', { agentId }).getMany();
+      .where(tenantScopeSql(agentId, 'tenant').sql, tenantScopeSql(agentId, 'tenant').params).getMany();
   }
 
   private contracts(agentId: number) {
@@ -95,7 +96,7 @@ export class AgentDashboardService {
       .select(['c.id', 'c.tenant_id', 'c.lead_id', 'c.rent_room_id', 'c.status', 'c.start_date', 'c.end_date', 'c.previous_agreement_id',
         'c.owner_delivered_at', 'c.tenant_delivered_at', 'template.id', 'template.form_kind',
         'agreementType.id', 'agreementType.form_kind', 'room.id', 'room.listing_title', 'property.id', 'property.name'])
-      .where('c.created_by_user_id = :agentId', { agentId }).getMany();
+      .where(roomRowScopeSql(agentId, 'c').sql, roomRowScopeSql(agentId, 'c').params).getMany();
   }
 
   /** Match tenant billing's contract-or-tenant ownership and lease/renewal form scope, without issuing bills. */
@@ -104,7 +105,7 @@ export class AgentDashboardService {
       .innerJoin('b.lease_contract', 'c').innerJoin('b.tenant', 'tenant')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .select(['b.id', 'b.period', 'b.amount', 'b.status', 'b.grace_until', 'b.paid_at', 'tenant.id', 'tenant.name'])
-      .where('(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId)', { agentId })
+      .where('(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL', { agentId })
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('lease', 'renewal')").getMany();
   }
 

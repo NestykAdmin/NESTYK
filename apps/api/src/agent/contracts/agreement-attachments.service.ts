@@ -20,6 +20,7 @@ import { LeaseContractEntity } from "../../entities/lease-contract.entity";
 import { ContractDocumentStorageService } from "./contract-document-storage.service";
 import { CO_BROKE_REQUIREMENT, coBrokeRequired } from "./deal-offers.service";
 import { contractRoom, sameContractRoom } from "./contract-room";
+import { roomRowScope } from "../deal-scope";
 
 const subjects = ["tenant", "owner", "property", "representative"];
 /** True once the stamped reservation letter PDF has been written. */
@@ -100,9 +101,12 @@ export class AgreementAttachmentsService {
     id: number,
     manager = this.db.manager,
     lock = false,
+    // The party path (uploadForParty) already checked the contract with contractForParty; it reloads by id and creator,
+    // because a self owner contract is not in any agent's scope (review fix, 30 Nov 2026).
+    forParty = false,
   ) {
     const c = await manager.findOne(LeaseContractEntity, {
-      where: { id, created_by_user_id: agentId },
+      where: forParty ? { id, created_by_user_id: agentId } : { id, ...roomRowScope(agentId) },
       ...(lock ? { lock: { mode: "pessimistic_write" as const } } : {}),
     });
     if (!c) throw new NotFoundException("ไม่พบสัญญา");
@@ -293,7 +297,7 @@ export class AgreementAttachmentsService {
     uploaderId = agentId,
   ) {
     return this.db.transaction(async (manager) => {
-      const c = await this.contract(agentId, id, manager, true);
+      const c = await this.contract(agentId, id, manager, true, uploaderId !== agentId);
       this.mutable(c);
       const type = await manager.findOneBy(MasterDocumentTypeEntity, {
         code: input.documentTypeCode,

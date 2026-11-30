@@ -24,6 +24,8 @@ function matches(row,where){
    if(want._type==='moreThan')return new Date(have)>new Date(v);
    if(want._type==='between')return new Date(have)>=new Date(v[0])&&new Date(have)<=new Date(v[1]);
    if(want._type==='not')return have!==v;
+   // C1 (Jom 30 Nov 2026): IsNull() for the agent-room scope (deal-scope.ts); a row without the column is an agent row.
+   if(want._type==='isNull')return have==null;
    throw new Error('operator '+want._type);
   }
   return have===want;

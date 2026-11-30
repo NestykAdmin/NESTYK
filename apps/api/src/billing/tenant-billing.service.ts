@@ -618,7 +618,7 @@ export class TenantBillingService {
     return this.billsQuery()
       .leftJoin("c.template", "template")
       .leftJoin("c.agreement_type", "agreementType")
-      .where("(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId)", { agentId })
+      .where("(c.created_by_user_id = :agentId OR tenant.created_by_user_id = :agentId) AND c.self_owner_room_id IS NULL", { agentId })
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('lease', 'renewal')");
   }
 
@@ -643,7 +643,8 @@ export class TenantBillingService {
     const tenant = await this.db.getRepository(TenantEntity).findOneBy({ id: tenantId, created_by_user_id: agentId });
     if (!tenant) throw new NotFoundException('ไม่พบผู้เช่า');
     const today = bangkokToday();
-    const leases = await this.activeLeases().andWhere('c.tenant_id = :tenantId', { tenantId }).getMany();
+    // C1: an agent's tenant page never lists a self owner lease (deal-scope.ts).
+    const leases = await this.activeLeases().andWhere('c.tenant_id = :tenantId', { tenantId }).andWhere(AGENT_ROOM_ONLY).getMany();
     // Reads only (QA 5 Nov 2026): the 00:05 job and the tenant's / landlord's refresh issue the bills.
     const rows = await this.agentBills(agentId).andWhere('b.tenant_id = :tenantId', { tenantId })
       .orderBy('b.due_date', 'DESC').addOrderBy('b.id', 'DESC').getMany();
@@ -676,6 +677,7 @@ export class TenantBillingService {
     const reservations = await this.db.getRepository(LeaseContractEntity).createQueryBuilder('c')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .where('c.tenant_id = :tenantId', { tenantId })
+      .andWhere(AGENT_ROOM_ONLY)
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) = 'reservation'")
       .andWhere('c.receipt_url IS NOT NULL').getMany();
     for (const c of reservations) {

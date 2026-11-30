@@ -20,6 +20,7 @@ import {
   type LeadRoomComparison,
   type MatchLead,
 } from './lead-matching';
+import { roomRowScope } from '../deal-scope';
 
 /** Older runs of a lead beyond this many are deleted when a new run is stored. */
 const KEPT_RUNS_PER_LEAD = 5;
@@ -110,7 +111,7 @@ export class LeadMatchingService {
     const patch = validateMatchSettings(input);
     const saved = { ...effectiveMatchSettings(row.match_settings), ...patch };
     assertScoreRange(saved);
-    await this.leads.update({ id: leadId, created_by_user_id: agentId }, { match_settings: saved });
+    await this.leads.update({ id: leadId, ...roomRowScope(agentId) }, { match_settings: saved });
     row.match_settings = saved;
     return settingsResponse(row);
   }
@@ -222,7 +223,7 @@ export class LeadMatchingService {
 
   private async requireLead(agentId: number, id: number) {
     const row = await this.leads.findOne({
-      where: { id, created_by_user_id: agentId },
+      where: { id, ...roomRowScope(agentId) },
       relations: { desired_room_type: true, pins: true },
     });
     if (!row) throw new NotFoundException('Lead not found');

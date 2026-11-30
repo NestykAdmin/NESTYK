@@ -35,6 +35,7 @@ test('formats standard contract numbers for reservation and lease', () => {
 });
 test('broker appointment defaults pick rent matching lead lease duration', () => {
   const { pickBrokerRentFromRoom } = require('../src/agent/contracts/broker-appointment.ts');
+
   assert.deepEqual(
     pickBrokerRentFromRoom(
       {
@@ -572,7 +573,7 @@ test('D1: a new reservation letter needs a valid broker appointment for the room
   const withLookup = (f, pairs, asked) => {
     const base = f.service.db.getRepository;
     f.service.db.getRepository = (entity) => {
-      if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
+      if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
       if (entity === LeaseContractEntity) return { ...base(entity), createQueryBuilder: appointmentQuery(pairs, asked) };
       return base(entity);
     };
@@ -689,7 +690,7 @@ function withOffer(f, offer, latest = offer) {
   const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
   const base = f.service.db.getRepository;
   f.service.db.getRepository = (entity) => {
-    if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
+    if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
     if (entity === DealOfferEntity) return { findOne: async ({ where }) => { assert.deepEqual(where, { lead_id: 1, rent_room_id: 3, status: 'confirmed' }); return offer; } };
     return base(entity);
   };
@@ -819,7 +820,7 @@ test('D2: the letter defaults carry the confirmed offer\'s numbers for the lead\
     rent_room: { id: 3, room_id: '1201', listing_title: null, owner_id: null, property_owner_id: null, advance_rent_months: 2, deposit_months: 1, property: { name: 'Aria', address: '1 Road' } } };
   let offer = confirmedOfferRow; const asked = [];
   const service = new AgentContractsService({ getRepository: (entity) => {
-    if (entity === LeadEntity) return { findOne: async ({ where }) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return lead; } };
+    if (entity === LeadEntity) return { findOne: async ({ where }) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return lead; } };
     if (entity === DealOfferEntity) return { findOne: async ({ where }) => { asked.push(where); return offer; } };
     if (entity === PropertyOwnerEntity || entity === UserEntity) return { findOneBy: async () => null };
     if (entity === RentRoomContactEntity) return { find: async () => [] };
@@ -859,3 +860,11 @@ test('AC-8.1 (Aof 29 Oct 2026): the renewal commission is typed with the renewal
   assert.equal(service['forParty'](view, ['owner']).data.renewalCommission, '7500.00');
   assert.equal(service['forParty'](view, ['tenant']).data.renewalCommission, undefined, 'the tenant does not see it');
 });
+
+// C1 (Jom 30 Nov 2026): agent lookups now also require an agent room (self_owner_room_id IS NULL, deal-scope.ts).
+// Checks that part and returns the rest, so the assertions below keep pinning what they pinned before.
+function scoped(where) {
+  assert.equal(where?.self_owner_room_id?._type, 'isNull', 'agent lookups require an agent room');
+  const { self_owner_room_id, ...rest } = where;
+  return rest;
+}
