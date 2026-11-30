@@ -276,6 +276,42 @@ export class PublicRoomsService {
     return rows;
   }
 
+  /**
+   * Round B (Jom 30 Nov 2026): which of these public ids ("6", "so-6") are public now, in the given order. Bad ids and
+   * hidden rooms are dropped; agent ids keep the rules of publicIdsAmong.
+   */
+  async publicRefsAmong(refs: string[]): Promise<string[]> {
+    const parsed = refs.map((ref) => ({ ref, room: publicRoomRef(ref) }));
+    const agentIds = [...new Set(parsed.filter((row) => row.room?.kind === 'agent').map((row) => row.room!.id))];
+    const selfOwnerIds = [...new Set(parsed.filter((row) => row.room?.kind === 'self_owner').map((row) => row.room!.id))];
+    const [agentOpen, selfOwnerOpen] = await Promise.all([
+      agentIds.length ? this.publicIdsAmong(agentIds) : Promise.resolve([]),
+      selfOwnerIds.length && this.selfOwnerRepo
+        ? selfOwnerPublicRooms(this.selfOwnerRepo)
+            .andWhere('room.id IN (:...ids)', { ids: selfOwnerIds })
+            .select('room.id', 'id')
+            .getRawMany<{ id: number | string }>()
+            .then((rows) => rows.map((row) => Number(row.id)))
+        : Promise.resolve([] as number[]),
+    ]);
+    const open = new Set([...agentOpen.map(String), ...selfOwnerOpen.map(selfOwnerPublicId)]);
+    return parsed.filter((row) => row.room && open.has(row.ref)).map((row) => row.ref);
+  }
+
+  /** Round B: public cards for these public ids, in the given order (callers pass public refs only). */
+  async cardsForRefs(refs: string[]): Promise<PublicRoomCard[]> {
+    const parsed = refs.map(publicRoomRef);
+    const agentIds = parsed.filter((ref) => ref?.kind === 'agent').map((ref) => ref!.id);
+    const selfOwnerIds = parsed.filter((ref) => ref?.kind === 'self_owner').map((ref) => ref!.id);
+    const now = this.now();
+    const [agentRooms, selfOwnerRooms] = await Promise.all([this.loadRooms(agentIds), this.loadSelfOwnerRooms(selfOwnerIds)]);
+    const cards = new Map<string, PublicRoomCard>([
+      ...agentRooms.map((room) => [String(room.id), toPublicRoomCard(room, now)] as const),
+      ...selfOwnerRooms.map((room) => [selfOwnerPublicId(Number(room.id)), toPublicSelfOwnerRoomCard(room, now)] as const),
+    ]);
+    return refs.map((ref) => cards.get(ref)).filter((card): card is PublicRoomCard => !!card);
+  }
+
   /** AUTH-3 saved rooms: which of these room ids are public now (same rules as every public list). */
   async publicIdsAmong(ids: number[]): Promise<number[]> {
     if (!ids.length) return [];

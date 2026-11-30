@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryFailedError, Repository } from 'typeorm';
 import type { ViewingRequestEvent, ViewingRequestStatus } from '@nestyk/types';
 import { RentRoomEntity } from '../entities/rent-room.entity';
+import { SelfOwnerRoomEntity } from '../entities/self-owner-room.entity';
 import { ViewingRequestEntity } from '../entities/viewing-request.entity';
 import { ViewingRequestEventEntity } from '../entities/viewing-request-event.entity';
 import { OPEN_STATUSES, type RoomInfo, type ViewingRequestRecord } from './viewing-request-rules';
@@ -29,16 +30,37 @@ function roomInfoOf(room: RentRoomEntity | null | undefined): RoomInfo | null {
   };
 }
 
-function toRecord(row: ViewingRequestEntity): ViewingRequestRecord {
-  const agent = row.agent;
+/**
+ * A self owner room in the admin queue (round B, Jom 30 Nov 2026): no agent; titled by its building, else its public
+ * headline (never the owner's own room name); admin sees the room number as for agent rooms.
+ */
+function selfOwnerRoomInfoOf(room: SelfOwnerRoomEntity | null | undefined): RoomInfo | null {
+  if (!room) return null;
   return {
-    ...row,
-    room: roomInfoOf(row.rent_room),
-    agent: agent ? { id: agent.id, name: personName(agent) ?? `#${agent.id}`, email: agent.email } : null,
+    id: room.id,
+    agentUserId: null,
+    isScout: false,
+    title: room.property?.name || room.promo_title?.trim() || `#so-${room.id}`,
+    number: room.room_number ?? null,
+    kind: 'self_owner',
+    ownerUserId: room.owner_user_id ?? null,
+    // A deleted owner's kept room has its contact wiped ('' name and phone): no contact then.
+    ownerContact: room.contact_phone?.trim() ? { name: room.contact_name?.trim() || '', phone: room.contact_phone.trim() } : null,
   };
 }
 
-const RELATIONS = { rent_room: { property: true }, agent: true } as const;
+function toRecord(row: ViewingRequestEntity): ViewingRequestRecord {
+  const agent = row.agent;
+  const admin = row.handled_by_admin;
+  return {
+    ...row,
+    room: row.self_owner_room_id != null ? selfOwnerRoomInfoOf(row.self_owner_room) : roomInfoOf(row.rent_room),
+    agent: agent ? { id: agent.id, name: personName(agent) ?? `#${agent.id}`, email: agent.email } : null,
+    handledByAdmin: admin ? { id: admin.id, name: personName(admin) ?? `#${admin.id}` } : null,
+  };
+}
+
+const RELATIONS = { rent_room: { property: true }, self_owner_room: { property: true }, agent: true, handled_by_admin: true } as const;
 
 /** TypeORM side of ViewingRequestsStoreLike. */
 @Injectable()
@@ -47,7 +69,17 @@ export class ViewingRequestsStore implements ViewingRequestsStoreLike {
     @InjectRepository(ViewingRequestEntity) private readonly requests: Repository<ViewingRequestEntity>,
     @InjectRepository(ViewingRequestEventEntity) private readonly eventRows: Repository<ViewingRequestEventEntity>,
     @InjectRepository(RentRoomEntity) private readonly rooms: Repository<RentRoomEntity>,
+    @InjectRepository(SelfOwnerRoomEntity) private readonly selfOwnerRooms: Repository<SelfOwnerRoomEntity>,
   ) {}
+
+  async selfOwnerRoomInfo(roomId: number): Promise<RoomInfo | null> {
+    return selfOwnerRoomInfoOf(await this.selfOwnerRooms.findOne({ where: { id: roomId }, relations: { property: true } }));
+  }
+
+  async findOpenSelfOwnerId(userId: number, roomId: number): Promise<number | null> {
+    const row = await this.requests.findOne({ select: { id: true }, where: { requester_user_id: userId, self_owner_room_id: roomId, status: In(OPEN_STATUSES) } });
+    return row?.id ?? null;
+  }
 
   async roomInfo(roomId: number): Promise<RoomInfo | null> {
     return roomInfoOf(await this.rooms.findOne({ where: { id: roomId }, relations: { property: true } }));
@@ -114,8 +146,12 @@ export class ViewingRequestsStore implements ViewingRequestsStoreLike {
       // Lock without joins: FOR UPDATE cannot lock the nullable side of an outer join.
       const row = await em.findOne(ViewingRequestEntity, { where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!row) throw new NotFoundException('Viewing request not found');
-      const room = roomInfoOf(await em.findOne(RentRoomEntity, { where: { id: row.rent_room_id }, relations: { property: true } }));
-      const { patch, event } = change(toRecord({ ...row, rent_room: undefined as never, agent: null }), room);
+      const room = row.self_owner_room_id != null
+        ? selfOwnerRoomInfoOf(await em.findOne(SelfOwnerRoomEntity, { where: { id: row.self_owner_room_id }, relations: { property: true } }))
+        : row.rent_room_id != null
+          ? roomInfoOf(await em.findOne(RentRoomEntity, { where: { id: row.rent_room_id }, relations: { property: true } }))
+          : null;
+      const { patch, event } = change(toRecord({ ...row, rent_room: undefined as never, self_owner_room: undefined as never, agent: null, handled_by_admin: null }), room);
       if (Object.keys(patch).length) await em.getRepository(ViewingRequestEntity).update({ id }, { ...patch, updated_at: new Date() });
       await em.getRepository(ViewingRequestEventEntity).insert({
         request_id: id,

@@ -66,6 +66,8 @@ export interface ViewingRequestRoomSummary {
   id: number;
   title: string;
   number: string | null;
+  /** The room's public id: "31" for an agent room, "so-6" for a self owner room (round B, Jom 30 Nov 2026). */
+  publicId?: string;
 }
 
 /** What admin sees: everything, including the guest's contact and the room's agent. */
@@ -76,6 +78,10 @@ export interface AdminViewingRequest {
   agent: { id: number; name: string; email: string } | null;
   status: ViewingRequestStatus;
   handledBy: ViewingRequestHandler | null;
+  /** The admin who took the request; null until one does (round B, Jom 30 Nov 2026). */
+  handledByAdmin?: { id: number; name: string } | null;
+  /** A self owner room's owner, to arrange the viewing (admin only); null for agent rooms (round B fix). */
+  ownerContact?: { name: string; phone: string } | null;
   contact: ViewingRequestContact;
   /** ISO date-time (UTC); show it in Asia/Bangkok. */
   preferredAt: string;

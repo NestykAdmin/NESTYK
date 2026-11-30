@@ -259,3 +259,17 @@ test('a failing self owner query leaves the agent rooms as they were', async () 
   const areas = new PublicRoomsService(repoOf([], { raw: [{ id: 6, district: 'วัฒนา', price_from: '15000', cover: null }] }).repo, () => NOW, broken);
   assert.equal((await areas.areas(6)).filter((row) => row.roomCount > 0)[0].roomCount, 1);
 });
+
+// ---- Round B Task 2: ref helpers for saved rooms and viewing requests ----
+test('publicRefsAmong keeps public refs of both kinds in order and drops the rest', async () => {
+  const service = new PublicRoomsService(repoOf([agentRow()]).repo, () => NOW, repoOf([soRow({ id: 6 })]).repo);
+  assert.deepEqual(await service.publicRefsAmong(['so-6', '6', 'so-9', '9', 'x', 'so-0', 'so-6']), ['so-6', '6', 'so-6']);
+  assert.deepEqual(await service.publicRefsAmong([]), []);
+  assert.deepEqual(await new PublicRoomsService(repoOf([agentRow()]).repo, () => NOW).publicRefsAmong(['so-6', '6']), ['6']);
+});
+
+test('cardsForRefs gives the cards in the given order', async () => {
+  const service = new PublicRoomsService(repoOf([agentRow()]).repo, () => NOW, repoOf([soRow({ id: 6 })]).repo);
+  assert.deepEqual((await service.cardsForRefs(['6', 'so-6'])).map((card) => card.id), ['6', 'so-6']);
+  assert.deepEqual((await service.cardsForRefs(['so-6', '6', 'bad'])).map((card) => card.id), ['so-6', '6']);
+});
