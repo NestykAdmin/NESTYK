@@ -163,6 +163,8 @@ export interface SearchCandidateRow {
 
 export interface SearchCandidate {
   id: number;
+  /** The public id when it is not the plain number: "so-<id>" for a self owner room (round A, Jom 30 Nov 2026). */
+  publicId?: string;
   propertyType: string | null;
   durations: number[];
   createdMs: number;
@@ -317,8 +319,9 @@ export function searchCandidates(
   rooms: readonly SearchCandidate[],
   query: PublicRoomSearchQuery,
   today: string,
-): { ids: number[]; total: number } {
+): { ids: number[]; refs: string[]; total: number } {
   const found = order(rooms.filter((room) => matches(room, query, today)), query);
   const start = (query.page - 1) * query.limit;
-  return { ids: found.slice(start, start + query.limit).map((room) => room.id), total: found.length };
+  const page = found.slice(start, start + query.limit);
+  return { ids: page.map((room) => room.id), refs: page.map((room) => room.publicId ?? String(room.id)), total: found.length };
 }

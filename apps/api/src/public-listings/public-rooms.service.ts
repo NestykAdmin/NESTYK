@@ -9,6 +9,15 @@ import type {
   PublicRoomSearchResult,
 } from '@nestyk/types';
 import { RentRoomEntity } from '../entities/rent-room.entity';
+import { SelfOwnerRoomEntity } from '../entities/self-owner-room.entity';
+import { publicRoomRef, selfOwnerPublicId } from './public-room-ref';
+import {
+  SELF_OWNER_PUBLIC_RELATIONS,
+  selfOwnerPublicRooms,
+  selfOwnerSearchRows,
+  toPublicSelfOwnerRoomCard,
+  toPublicSelfOwnerRoomDetail,
+} from './public-self-owner-rooms';
 import { PUBLIC_AREAS, areaOfDistrict } from './public-areas';
 import { toPublicRoomCard, toPublicRoomDetail } from './public-room-mapper';
 import { bangkokToday } from '../billing/rent-schedule';
@@ -98,10 +107,16 @@ export class PublicRoomsService {
   private candidates: { loadedAt: number; rooms: Promise<RentRoomEntity[]> } | null = null;
   private searchRows: { loadedAt: number; rows: Promise<SearchCandidateRow[]> } | null = null;
   private readonly loadedRooms = new Map<number, { loadedAt: number; room: RentRoomEntity }>();
+  // Self owner rooms (round A, Jom 30 Nov 2026): their own caches, same times as the agent rooms.
+  private selfOwnerCandidates: { loadedAt: number; rooms: Promise<SelfOwnerRoomEntity[]> } | null = null;
+  private selfOwnerSearch: { loadedAt: number; rows: Promise<SearchCandidateRow[]> } | null = null;
+  private readonly loadedSelfOwnerRooms = new Map<number, { loadedAt: number; room: SelfOwnerRoomEntity }>();
 
   constructor(
     @InjectRepository(RentRoomEntity) private readonly roomsRepo: Repository<RentRoomEntity>,
     @Optional() @Inject(PUBLIC_ROOMS_CLOCK) now?: () => Date,
+    // Optional: without it (older tests, a module without the table) only agent rooms are public.
+    @Optional() @InjectRepository(SelfOwnerRoomEntity) private readonly selfOwnerRepo?: Repository<SelfOwnerRoomEntity>,
   ) {
     this.now = typeof now === 'function' ? now : () => new Date();
   }
@@ -180,6 +195,67 @@ export class PublicRoomsService {
     return rooms;
   }
 
+  /** Self owner rooms for these ids, in the given order (ROOM_CACHE_MS, like loadRooms). */
+  private async loadSelfOwnerRooms(ids: number[]): Promise<SelfOwnerRoomEntity[]> {
+    if (!ids.length || !this.selfOwnerRepo) return [];
+    const nowMs = this.now().getTime();
+    const byId = new Map<number, SelfOwnerRoomEntity>();
+    for (const id of ids) {
+      const kept = this.loadedSelfOwnerRooms.get(id);
+      if (kept && nowMs - kept.loadedAt < ROOM_CACHE_MS) byId.set(id, kept.room);
+    }
+    const missing = ids.filter((id) => !byId.has(id));
+    if (missing.length) {
+      const rooms = await this.selfOwnerRepo.find({ where: { id: In(missing) }, relations: [...SELF_OWNER_PUBLIC_RELATIONS] });
+      for (const room of rooms) {
+        const id = Number(room.id);
+        byId.set(id, room);
+        this.loadedSelfOwnerRooms.delete(id);
+        this.loadedSelfOwnerRooms.set(id, { loadedAt: nowMs, room });
+        while (this.loadedSelfOwnerRooms.size > ROOM_CACHE_MAX) {
+          const oldest = this.loadedSelfOwnerRooms.keys().next().value;
+          if (oldest === undefined) break;
+          this.loadedSelfOwnerRooms.delete(oldest);
+        }
+      }
+    }
+    return ids.map((id) => byId.get(id)).filter((room): room is SelfOwnerRoomEntity => !!room);
+  }
+
+  /** The newest public self owner rooms, shared for FEATURED_CACHE_MS like newestRooms. */
+  private newestSelfOwnerRooms(): Promise<SelfOwnerRoomEntity[]> {
+    if (!this.selfOwnerRepo) return Promise.resolve([]);
+    const nowMs = this.now().getTime();
+    if (this.selfOwnerCandidates && nowMs - this.selfOwnerCandidates.loadedAt < FEATURED_CACHE_MS) return this.selfOwnerCandidates.rooms;
+    const rooms = selfOwnerPublicRooms(this.selfOwnerRepo)
+      .select('room.id', 'id')
+      .orderBy('room.created_at', 'DESC')
+      .addOrderBy('room.id', 'DESC')
+      .limit(FEATURED_CANDIDATES)
+      .getRawMany<{ id: number | string }>()
+      .then((rows) => this.loadSelfOwnerRooms(rows.map((row) => Number(row.id))));
+    const entry = { loadedAt: nowMs, rooms };
+    this.selfOwnerCandidates = entry;
+    rooms.catch(() => {
+      if (this.selfOwnerCandidates === entry) this.selfOwnerCandidates = null;
+    });
+    return rooms;
+  }
+
+  /** Summary rows of the public self owner rooms, shared for SEARCH_CACHE_MS like searchSummary. */
+  private selfOwnerSummary(): Promise<SearchCandidateRow[]> {
+    if (!this.selfOwnerRepo) return Promise.resolve([]);
+    const nowMs = this.now().getTime();
+    if (this.selfOwnerSearch && nowMs - this.selfOwnerSearch.loadedAt < SEARCH_CACHE_MS) return this.selfOwnerSearch.rows;
+    const rows = selfOwnerSearchRows(this.selfOwnerRepo, SEARCH_CANDIDATES);
+    const entry = { loadedAt: nowMs, rows };
+    this.selfOwnerSearch = entry;
+    rows.catch(() => {
+      if (this.selfOwnerSearch === entry) this.selfOwnerSearch = null;
+    });
+    return rows;
+  }
+
   /** AUTH-3 saved rooms: which of these room ids are public now (same rules as every public list). */
   async publicIdsAmong(ids: number[]): Promise<number[]> {
     if (!ids.length) return [];
@@ -201,12 +277,20 @@ export class PublicRoomsService {
     const chosen = (rail ?? 'recommended') as PublicFeaturedRail;
     if (!PUBLIC_FEATURED_RAILS.includes(chosen)) throw new BadRequestException('Unknown rail');
     const take = clampLimit(limit, FEATURED_LIMIT_DEFAULT, FEATURED_LIMIT_MAX);
-    const rows = await this.newestRooms();
+    const [rows, selfOwnerRows] = await Promise.all([this.newestRooms(), this.newestSelfOwnerRooms()]);
     const now = this.now();
-    return pickRail(rows.map((row) => toPublicRoomCard(row, now)), chosen, take);
+    // Both sources, newest first (then the larger id), as each list already is on its own.
+    const createdMs = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() || 0 : 0);
+    const cards = [
+      ...rows.map((row) => ({ at: createdMs(row.created_at), id: Number(row.id), card: toPublicRoomCard(row, now) })),
+      ...selfOwnerRows.map((row) => ({ at: createdMs(row.created_at), id: Number(row.id), card: toPublicSelfOwnerRoomCard(row, now) })),
+    ].sort((a, b) => b.at - a.at || b.id - a.id).map((row) => row.card);
+    return pickRail(cards, chosen, take);
   }
 
   async detail(id: string): Promise<PublicRoomDetail> {
+    const ref = publicRoomRef(id);
+    if (ref?.kind === 'self_owner') return this.selfOwnerDetail(ref.id);
     if (!ROOM_ID.test(id ?? '')) throw new NotFoundException('Room not found');
     const found = await this.publicRooms()
       .select('room.id', 'id')
@@ -216,6 +300,18 @@ export class PublicRoomsService {
     // Rented, private, needs edit or unknown: the same answer, so nobody can tell a hidden room exists (D3).
     if (!row) throw new NotFoundException('Room not found');
     return toPublicRoomDetail(row, this.now());
+  }
+
+  /** A self owner room's page: the same 404 as an agent room for a room that is not public (D3). */
+  private async selfOwnerDetail(id: number): Promise<PublicRoomDetail> {
+    if (!this.selfOwnerRepo) throw new NotFoundException('Room not found');
+    const found = await selfOwnerPublicRooms(this.selfOwnerRepo)
+      .select('room.id', 'id')
+      .andWhere('room.id = :id', { id })
+      .getRawOne<{ id: number | string }>();
+    const [row] = found ? await this.loadSelfOwnerRooms([Number(found.id)]) : [];
+    if (!row) throw new NotFoundException('Room not found');
+    return toPublicSelfOwnerRoomDetail(row, this.now());
   }
 
   /**
@@ -300,12 +396,24 @@ export class PublicRoomsService {
     // No sale listings exist yet, so "buy" is an honest empty result rather than rent rooms.
     if (query.mode === 'buy') return empty;
 
-    const rows = await this.searchSummary();
+    const [rows, selfOwnerRows] = await Promise.all([this.searchSummary(), this.selfOwnerSummary()]);
     const now = this.now();
-    const { ids, total } = searchCandidates(rows.map(toSearchCandidate), query, bangkokToday(now));
-    if (!ids.length) return { ...empty, total };
-    const rooms = await this.loadRooms(ids);
-    return { items: rooms.map((room) => toPublicRoomCard(room, now)), total, page: query.page, limit: query.limit };
+    const candidates = [
+      ...rows.map(toSearchCandidate),
+      ...selfOwnerRows.map((row) => ({ ...toSearchCandidate(row), publicId: selfOwnerPublicId(Number(row.id)) })),
+    ];
+    const { refs, total } = searchCandidates(candidates, query, bangkokToday(now));
+    if (!refs.length) return { ...empty, total };
+    const parsed = refs.map(publicRoomRef);
+    const agentIds = parsed.filter((ref) => ref?.kind === 'agent').map((ref) => ref!.id);
+    const selfOwnerIds = parsed.filter((ref) => ref?.kind === 'self_owner').map((ref) => ref!.id);
+    const [agentRooms, selfOwnerRooms] = await Promise.all([this.loadRooms(agentIds), this.loadSelfOwnerRooms(selfOwnerIds)]);
+    const cards = new Map<string, PublicRoomCard>([
+      ...agentRooms.map((room) => [String(room.id), toPublicRoomCard(room, now)] as const),
+      ...selfOwnerRooms.map((room) => [selfOwnerPublicId(Number(room.id)), toPublicSelfOwnerRoomCard(room, now)] as const),
+    ]);
+    const items = refs.map((ref) => cards.get(ref)).filter((card): card is PublicRoomCard => !!card);
+    return { items, total, page: query.page, limit: query.limit };
   }
 
   /**
@@ -331,6 +439,23 @@ export class PublicRoomsService {
       .addOrderBy('room.id', 'DESC')
       .limit(AREA_CANDIDATES)
       .getRawMany<{ id: number | string; district: string | null; price_from: string | number | null; cover: string | null }>();
+    // Self owner rooms count in their building's area too (round A, Jom 30 Nov 2026).
+    if (this.selfOwnerRepo) {
+      rows.push(...(await selfOwnerPublicRooms(this.selfOwnerRepo)
+        .leftJoin('room.property', 'property')
+        .select('room.id', 'id')
+        .addSelect('property.district', 'district')
+        .addSelect('(SELECT MIN(p.price) FROM self_owner_room_prices p WHERE p.room_id = room.id AND p.price > 0)', 'price_from')
+        .addSelect(
+          '(SELECT m.media_url FROM self_owner_room_medias m WHERE m.room_id = room.id ' +
+            'ORDER BY m.is_cover DESC, m.sort_order ASC, m.id ASC LIMIT 1)',
+          'cover',
+        )
+        .orderBy('room.created_at', 'DESC')
+        .addOrderBy('room.id', 'DESC')
+        .limit(AREA_CANDIDATES)
+        .getRawMany<{ id: number | string; district: string | null; price_from: string | number | null; cover: string | null }>()));
+    }
     const groups = new Map<string, { count: number; priceFrom: number | null; cover: string | null }>();
     for (const row of rows) {
       const area = areaOfDistrict(row.district);
