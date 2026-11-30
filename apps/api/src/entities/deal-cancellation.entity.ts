@@ -3,6 +3,7 @@ import { SerialTimestampEntity } from "./base.entity";
 import { LeaseContractEntity } from "./lease-contract.entity";
 import { LeadEntity } from "./lead.entity";
 import { RentRoomEntity } from "./rent-room.entity";
+import { SelfOwnerRoomEntity } from "./self-owner-room.entity";
 import { TenantEntity } from "./tenant.entity";
 import { UserEntity } from "./user.entity";
 
@@ -25,6 +26,8 @@ export type DealCancellationParty = "tenant" | "landlord";
 @Check("chk_deal_cancellations_refund_due", "((refund_amount > (0)::numeric) = (refund_due_on IS NOT NULL))")
 @Check("chk_deal_cancellations_refund", "(((refunded_on IS NULL) AND (refund_proof_path IS NULL) AND (refund_recorded_at IS NULL)) OR ((refund_amount > (0)::numeric) AND (refunded_on IS NOT NULL) AND (refund_proof_path IS NOT NULL) AND (refund_recorded_at IS NOT NULL)))")
 @Check("chk_deal_cancellations_appointment", "((NOT appointment_ended) OR ((at_fault)::text = 'landlord'::text))")
+// C1 (Jom 30 Nov 2026): an agent room or a self owner room, exactly one (migration *_self_owner_deal_rooms.sql).
+@Check("chk_deal_cancellations_one_room", "num_nonnulls(rent_room_id, self_owner_room_id) = 1")
 @Entity({ name: "deal_cancellations" })
 export class DealCancellationEntity extends SerialTimestampEntity {
   @Column({ type: "int" })
@@ -41,12 +44,20 @@ export class DealCancellationEntity extends SerialTimestampEntity {
   @JoinColumn({ name: "lead_id", foreignKeyConstraintName: "deal_cancellations_lead_id_fkey" })
   lead: LeadEntity;
 
-  @Column({ type: "int" })
-  rent_room_id: number;
+  @Column({ type: "int", nullable: true })
+  rent_room_id: number | null;
 
-  @ManyToOne(() => RentRoomEntity)
+  @ManyToOne(() => RentRoomEntity, { nullable: true })
   @JoinColumn({ name: "rent_room_id", foreignKeyConstraintName: "deal_cancellations_rent_room_id_fkey" })
-  rent_room: RentRoomEntity;
+  rent_room: RentRoomEntity | null;
+
+  @Index("idx_deal_cancellations_self_owner_room_id")
+  @Column({ type: "int", nullable: true })
+  self_owner_room_id: number | null;
+
+  @ManyToOne(() => SelfOwnerRoomEntity, { nullable: true })
+  @JoinColumn({ name: "self_owner_room_id", foreignKeyConstraintName: "deal_cancellations_self_owner_room_id_fkey" })
+  self_owner_room: SelfOwnerRoomEntity | null;
 
   @Column({ type: "int", nullable: true })
   tenant_id: number | null;

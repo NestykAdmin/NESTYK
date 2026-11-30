@@ -21,9 +21,15 @@ const LIMIT_CODE: SavedRoomsErrorCode = 'SAVED_ROOMS_LIMIT';
 const ROOM_NOT_FOUND = 'Room not found';
 const MAX_ROOM_ID = 2147483647;
 
-/** Same rule as the API (parseSavedRoomId): a positive whole number that fits a Postgres integer. */
+/** Round B (Jom 30 Nov 2026): a self owner room, "so-<id>" (apps/api parseSavedRoomRef). */
+const SELF_OWNER_ROOM_ID = /^so-([1-9]\d{0,9})$/;
+
+/** Same rule as the API (parseSavedRoomRef): a positive whole number that fits a Postgres integer, or "so-" and one. */
 export function isSavedRoomId(value: unknown): value is string {
-  return typeof value === 'string' && ROOM_ID.test(value) && Number(value) <= MAX_ROOM_ID;
+  if (typeof value !== 'string') return false;
+  const selfOwner = SELF_OWNER_ROOM_ID.exec(value);
+  if (selfOwner) return Number(selfOwner[1]) <= MAX_ROOM_ID;
+  return ROOM_ID.test(value) && Number(value) <= MAX_ROOM_ID;
 }
 
 export function savedRoomUrl(roomId: string): string {

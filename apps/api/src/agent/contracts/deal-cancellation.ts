@@ -16,6 +16,7 @@ import { asIsoDate, isIsoDate, shiftIsoDate } from "./lease-term";
 import { financialTotals } from "./financial-document";
 import type { ContractDocumentStorageService } from "./contract-document-storage.service";
 import { requireRentRoomId } from "./contract-room";
+import { roomRowScope } from "../deal-scope";
 
 /**
  * D5 (AC-C.1 to C.4, Aof 26 Oct 2026): the agent cancels a deal (its booking letter and lease) before the room is
@@ -179,7 +180,7 @@ function liveAppointments(manager: EntityManager, c: LeaseContractEntity, today:
 
 async function findOwn(db: DataSource | EntityManager, agentId: number, id: number) {
   const manager = db instanceof DataSource ? db.manager : db;
-  const c = await manager.findOne(LeaseContractEntity, { where: { id, created_by_user_id: agentId } });
+  const c = await manager.findOne(LeaseContractEntity, { where: { id, ...roomRowScope(agentId) } });
   if (!c) throw new NotFoundException("ไม่พบสัญญา");
   const [row] = (await dealRows(manager, c, false)).filter((r) => r.id === c.id);
   return row ?? Object.assign(c, { formKind: null });
@@ -225,7 +226,7 @@ export async function cancelDeal(
   try {
     for (const file of files ?? []) evidence.push((await documents.uploadAttachment(agentId, id, file)).path);
     return await db.transaction(async (manager) => {
-      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
       const room = await manager.findOne(RentRoomEntity, { where: { id: requireRentRoomId(initial), created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
       if (!lead || !room) throw new NotFoundException("ไม่พบลีดหรือห้องของดีลนี้");
       const rows = await dealRows(manager, initial, true);

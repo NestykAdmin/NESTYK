@@ -532,6 +532,17 @@ export interface TranslationSchema {
       sent: string;
       agentRoom: string;
       nestykRoom: string;
+      /** Round B (Jom 30 Nov 2026): the admin who took the request, {name}. */
+      handledByAdmin: string;
+      /** Round B fixes: a self owner room's label, its public id {id}, the owner {name} and the owner's phone. */
+      selfOwnerRoom: string;
+      roomCode: string;
+      ownerSelf: string;
+      ownerPhone: string;
+      /** Jom 30 Nov 2026: the confirm before taking a request. */
+      takeTitle: string;
+      takeBody: string;
+      takeConfirm: string;
       guest: string;
       phone: string;
       email: string;
@@ -760,6 +771,8 @@ export interface TranslationSchema {
     overdue: string;
     /** Status filter word, no day count (Jom 25 Nov 2026). */
     filterOverdue: string;
+    /** Slip sent, not confirmed yet (self owner bills, 27 Nov 2026). */
+    awaiting_review: string;
     paidOn: string;
     dueOn: string;
     /** Month dropdown label; the arrows either side step one month (Jom 24 Nov 2026). */

@@ -18,6 +18,7 @@ import { LeadViewingEntity } from "../../entities/lead-viewing.entity";
 import { AgentContractsService, brokerAppointmentKey } from "../contracts/agent-contracts.service";
 import { DealOfferEntity } from "../../entities/deal-offer.entity";
 import { OFFER_NOT_CONFIRMED, closeOffersOfBookedRoom } from "../contracts/deal-offers.service";
+import { roomRowScope, roomRowScopeSql, tenantScopeSql } from "../deal-scope";
 
 const ROOM_ALREADY_BOOKED = "ห้องนี้มีผู้จองแล้ว";
 export const TENANT_EMAIL_LOCKED =
@@ -150,7 +151,7 @@ export class AgentTenantsService {
       .leftJoinAndSelect("tenant.lead", "lead")
       .leftJoinAndSelect("lead.rent_room", "room")
       .leftJoinAndSelect("room.property", "property")
-      .where("tenant.created_by_user_id = :agentId", { agentId });
+      .where(tenantScopeSql(agentId, "tenant").sql, tenantScopeSql(agentId, "tenant").params);
   }
   private serialize(
     t: TenantEntity,
@@ -217,7 +218,7 @@ export class AgentTenantsService {
     const leads = await this.db
       .getRepository(LeadEntity)
       .createQueryBuilder("lead")
-      .where("lead.created_by_user_id = :agentId", { agentId })
+      .where(roomRowScopeSql(agentId, "lead").sql, roomRowScopeSql(agentId, "lead").params)
       .andWhere("lead.tenant_id IS NULL")
       .andWhere("lead.status != :lost", { lost: "lost" })
       .andWhere("(lead.name ILIKE :q OR lead.first_name ILIKE :q OR lead.last_name ILIKE :q OR lead.phone ILIKE :q)", {
@@ -286,12 +287,12 @@ export class AgentTenantsService {
     const viewings = await this.db.getRepository(LeadViewingEntity).find({
       where: {
         lead_id: leadId,
-        created_by_user_id: agentId,
+        ...roomRowScope(agentId),
         status: Not("cancelled"),
       },
       select: { id: true, rent_room_id: true },
     });
-    return [...new Set(viewings.map((v) => v.rent_room_id))];
+    return [...new Set(viewings.map((v) => v.rent_room_id).filter((id): id is number => id !== null))];
   }
   private async roomsById(agentId: number, ids: number[], search: string) {
     if (!ids.length) return [];
@@ -341,7 +342,7 @@ export class AgentTenantsService {
   private promote(agentId: number, b: CreateAgentTenant): Promise<number> {
     return this.db.transaction(async (manager) => {
       const lead = await manager.findOne(LeadEntity, {
-        where: { id: b.leadId, created_by_user_id: agentId },
+        where: { id: b.leadId, ...roomRowScope(agentId) },
         lock: { mode: "pessimistic_write" },
       });
       if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");

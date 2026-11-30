@@ -71,7 +71,10 @@ async function atBangkokOct21(fn) {
 }
 
 const matches = (row, where = {}) => Object.entries(where).every(([key, value]) =>
-  value && typeof value === 'object' && value._type === 'in' ? value.value.includes(row[key]) : row[key] === value);
+  value && typeof value === 'object' && value._type === 'in' ? value.value.includes(row[key])
+    // C1 (Jom 30 Nov 2026): IsNull() for the agent-room scope (deal-scope.ts); a row without the column is an agent row.
+    : value && typeof value === 'object' && value._type === 'isNull' ? row[key] == null
+    : row[key] === value);
 
 /**
  * An in-memory lease (id 11, agent 7, tenant user 8, owner user 9) and agent_invoices table. `others` are more

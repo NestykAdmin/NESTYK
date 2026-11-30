@@ -5,6 +5,8 @@ import type { LeadViewing } from '@nestyk/types';
 import { LeadEntity } from '../../entities/lead.entity';
 import { LeadViewingEntity, type LeadViewingStatus } from '../../entities/lead-viewing.entity';
 import { RentRoomEntity } from '../../entities/rent-room.entity';
+import { requireRentRoomId } from '../contracts/contract-room';
+import { roomRowScope } from '../deal-scope';
 
 const STATUSES: LeadViewingStatus[] = ['scheduled', 'done', 'cancelled'];
 const MAX_NOTE = 500;
@@ -92,7 +94,8 @@ function toViewing(row: LeadViewingEntity): LeadViewing {
     id: row.id,
     leadId: row.lead_id,
     leadName: row.lead?.name ?? '',
-    rentRoomId: row.rent_room_id,
+    // C1: an agent's viewing is always on an agent room (self owner viewings are NESTYK's, C2).
+    rentRoomId: requireRentRoomId(row),
     roomTitle: roomTitle(row),
     roomNumber: row.rent_room?.room_id ?? null,
     scheduledAt: new Date(row.scheduled_at).toISOString(),
@@ -115,7 +118,7 @@ export class LeadViewingsService {
     const body = validateViewingInput(input);
     const id = await this.leads.manager.transaction(async (em) => {
       const lead = await em.findOne(LeadEntity, {
-        where: { id: leadId, created_by_user_id: agentId },
+        where: { id: leadId, ...roomRowScope(agentId) },
         lock: { mode: 'pessimistic_write' },
       });
       if (!lead) throw new NotFoundException('Lead not found');
@@ -149,7 +152,7 @@ export class LeadViewingsService {
   }
 
   async listForLead(agentId: number, leadId: number): Promise<LeadViewing[]> {
-    const lead = await this.leads.findOne({ select: { id: true }, where: { id: leadId, created_by_user_id: agentId } });
+    const lead = await this.leads.findOne({ select: { id: true }, where: { id: leadId, ...roomRowScope(agentId) } });
     if (!lead) throw new NotFoundException('Lead not found');
     const rows = await this.viewings.find({ where: { lead_id: leadId }, relations: RELATIONS, order: { scheduled_at: 'ASC', id: 'ASC' } });
     return rows.map(toViewing);
@@ -164,7 +167,7 @@ export class LeadViewingsService {
     }
     if (to <= from || to.getTime() - from.getTime() > MAX_RANGE_MS) throw new BadRequestException('Range must be positive and at most 62 days');
     const rows = await this.viewings.find({
-      where: { created_by_user_id: agentId, scheduled_at: Between(from, to), status: Not('cancelled') },
+      where: { ...roomRowScope(agentId), scheduled_at: Between(from, to), status: Not('cancelled') },
       relations: RELATIONS,
       order: { scheduled_at: 'ASC', id: 'ASC' },
     });
@@ -173,14 +176,14 @@ export class LeadViewingsService {
 
   async update(agentId: number, id: number, input: unknown): Promise<LeadViewing> {
     const patch = validateViewingPatch(input);
-    const row = await this.viewings.findOneBy({ id, created_by_user_id: agentId });
+    const row = await this.viewings.findOneBy({ id, ...roomRowScope(agentId) });
     if (!row) throw new NotFoundException('Viewing not found');
     if (row.status !== 'scheduled' && (patch.scheduledAt || (patch.status && patch.status !== row.status))) {
       throw new ConflictException({ code: 'VIEWING_CLOSED', message: 'Only scheduled viewings can be moved or change status' });
     }
     await this.viewings.manager.transaction(async (em) => {
       await em.getRepository(LeadViewingEntity).update(
-        { id, created_by_user_id: agentId },
+        { id, ...roomRowScope(agentId) },
         {
           ...(patch.scheduledAt ? { scheduled_at: patch.scheduledAt } : {}),
           ...(patch.status ? { status: patch.status } : {}),
@@ -193,7 +196,7 @@ export class LeadViewingsService {
   }
 
   private async view(agentId: number, id: number): Promise<LeadViewing> {
-    const row = await this.viewings.findOne({ where: { id, created_by_user_id: agentId }, relations: RELATIONS });
+    const row = await this.viewings.findOne({ where: { id, ...roomRowScope(agentId) }, relations: RELATIONS });
     if (!row) throw new NotFoundException('Viewing not found');
     return toViewing(row);
   }

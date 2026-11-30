@@ -122,6 +122,7 @@ import {
   ContractDocumentStorageService,
 } from "./contract-document-storage.service";
 import { AGENT_ROOM_ONLY, NO_PROPERTY, contractRoom, requireRentRoomId, type ContractRoom } from "./contract-room";
+import { roomRowScope, roomRowScopeSql } from "../deal-scope";
 
 export const WITNESS_SIGNATURE_REQUIRED = "ต้องให้พยานลงนามในสัญญาเช่าก่อน จึงจะสร้างเอกสารได้ (นายหน้าเป็นพยานได้)";
 export const brokerAppointmentKey = (roomId: number, tenantId: number) => `${roomId}:${tenantId}`;
@@ -494,7 +495,7 @@ export class AgentContractsService {
       .leftJoinAndSelect("c.template", "template")
       .leftJoinAndSelect("c.tenant", "tenant")
       .leftJoinAndSelect("c.end_reason", "endReason")
-      .where("c.created_by_user_id = :agentId", { agentId })
+      .where(roomRowScopeSql(agentId, "c").sql, roomRowScopeSql(agentId, "c").params)
       .andWhere(AGENT_ROOM_ONLY);
   }
   /**
@@ -520,7 +521,11 @@ export class AgentContractsService {
       .select(roomColumn, "roomId")
       .addSelect("c.tenant_id", "tenantId")
       .distinct(true)
-      .where("c.created_by_user_id = :agentId", { agentId })
+      // A self owner reservation (signAsParty) needs its creator's appointment of that self owner room; an agent's
+      // reservation needs the agent's own appointment of an agent room (deal-scope.ts). Review fix, 30 Nov 2026.
+      .where(filter.source === "self_owner"
+        ? "(c.created_by_user_id = :agentId AND c.self_owner_room_id IS NOT NULL)"
+        : roomRowScopeSql(agentId, "c").sql, { agentId })
       .andWhere("c.status = 'active'")
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) = 'broker_appointment'")
       // Same term as BROKER_APPOINTMENT_TERM_YEARS in agreement-hold.ts (account deletion counts it the same way).
@@ -617,7 +622,7 @@ export class AgentContractsService {
     try {
       await this.db.transaction(async (manager) => {
         const current = await manager.findOne(LeaseContractEntity, {
-          where: { id: c.id, created_by_user_id: agentId },
+          where: { id: c.id, ...roomRowScope(agentId) },
           lock: { mode: "pessimistic_write" },
         });
         if (!current || current.status !== c.status || current.document_url !== c.document_url ||
@@ -1259,7 +1264,7 @@ export class AgentContractsService {
       const result = await this.db.getRepository(LeaseContractEntity).update(
         {
           id,
-          created_by_user_id: agentId,
+          ...roomRowScope(agentId),
           document_url: c.document_url ?? IsNull(),
           status: c.status,
           data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
@@ -1356,7 +1361,7 @@ export class AgentContractsService {
       const result = await this.db.getRepository(LeaseContractEntity).update(
         {
           id,
-          created_by_user_id: agentId,
+          ...roomRowScope(agentId),
           document_url: c.document_url ?? IsNull(),
           status: c.status,
           data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
@@ -1427,7 +1432,7 @@ export class AgentContractsService {
       const result = await this.db.getRepository(LeaseContractEntity).update(
         {
           id,
-          created_by_user_id: agentId,
+          ...roomRowScope(agentId),
           document_url: c.document_url ?? IsNull(),
           status: c.status,
           data: Raw((alias) => `${alias} = :expectedData`, {
@@ -1527,7 +1532,7 @@ export class AgentContractsService {
       const result = await this.db.getRepository(LeaseContractEntity).update(
         {
           id,
-          created_by_user_id: agentId,
+          ...roomRowScope(agentId),
           document_url: c.document_url ?? IsNull(),
           status: c.status,
           data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
@@ -1595,7 +1600,7 @@ export class AgentContractsService {
     try {
       const saved = await this.db.transaction(async (manager) => {
         const current = await manager.findOne(LeaseContractEntity, {
-          where: { id: c.id, created_by_user_id: agentId },
+          where: { id: c.id, ...roomRowScope(agentId) },
           lock: { mode: "pessimistic_write" },
         });
         if (!current || current.document_url !== c.document_url || current.deposit !== c.deposit)
@@ -1701,7 +1706,7 @@ export class AgentContractsService {
     try {
       await this.db.transaction(async (manager) => {
         const repo = manager.getRepository(LeaseContractEntity);
-        const current = await repo.findOne({ where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+        const current = await repo.findOne({ where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
         if (!current) throw new NotFoundException("ไม่พบสัญญา");
         this.assertReservationFinancialOpen({ ...current, template: c.template, agreement_type: c.agreement_type });
         // A repeat request returns the same document. Invoice amounts are server-owned.
@@ -1746,7 +1751,7 @@ export class AgentContractsService {
         const bytes = await createFinancialPdf(kind, data);
         const stored = await documents.upload(agentId, id, kind, { buffer: bytes, size: bytes.length });
         storedPath = stored.path;
-        await repo.update({ id, created_by_user_id: agentId }, {
+        await repo.update({ id, ...roomRowScope(agentId) }, {
           [DOCUMENT_COLUMNS[kind]]: stored.path,
           data: {
             ...existing,
@@ -2191,7 +2196,7 @@ export class AgentContractsService {
       const result = await this.db
         .getRepository(LeaseContractEntity)
         .update(
-          { id: c.id, created_by_user_id: agentId, status: c.status,
+          { id: c.id, ...roomRowScope(agentId), status: c.status,
             [DOCUMENT_COLUMNS[documentKind]]: c[DOCUMENT_COLUMNS[documentKind]] ?? IsNull(),
             data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
           },
@@ -2221,7 +2226,7 @@ export class AgentContractsService {
   /** D11: the lease and the not cancelled reservations of the same lead and room (where the power of attorney may be attached). */
   private async dealAgreementIds(manager: EntityManager, agentId: number, lease: LeaseContractEntity) {
     const rows = await manager.find(LeaseContractEntity, {
-      where: { created_by_user_id: agentId, lead_id: lease.lead_id, rent_room_id: requireRentRoomId(lease) },
+      where: { ...roomRowScope(agentId), lead_id: lease.lead_id, rent_room_id: requireRentRoomId(lease) },
       relations: { template: true, agreement_type: true },
     });
     return [lease.id, ...rows
@@ -2260,7 +2265,7 @@ export class AgentContractsService {
       // Postgres cannot lock the nullable side of a join (FOR UPDATE with the template joins fails): lock the row,
       // then read it with its template.
       const locked = await manager.findOne(LeaseContractEntity, {
-        where: { id, created_by_user_id: agentId },
+        where: { id, ...roomRowScope(agentId) },
         lock: { mode: "pessimistic_write" },
       });
       const lease = locked && await manager.findOne(LeaseContractEntity, {
@@ -2303,7 +2308,7 @@ export class AgentContractsService {
   /** D16 (AC-7.7, TC-7.06, TC-7.12): record the typed refund or the amount still to collect. Once only. */
   async recordEarlyEndMoney(agentId: number, id: number, input: unknown) {
     const preview = await this.db.getRepository(LeaseContractEntity).findOne({
-      where: { id, created_by_user_id: agentId },
+      where: { id, ...roomRowScope(agentId) },
       relations: { tenant: true, rent_room: { property: true } },
     });
     if (!preview) throw new NotFoundException("ไม่พบสัญญา");
@@ -2322,7 +2327,7 @@ export class AgentContractsService {
     try {
       await this.db.transaction(async (manager) => {
         const lease = await manager.findOne(LeaseContractEntity, {
-          where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+          where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
         });
         if (!lease) throw new NotFoundException("ไม่พบสัญญา");
         const endsOn = (lease.data as { endsOn?: { date?: unknown; money?: unknown } } | null)?.endsOn;
@@ -2346,7 +2351,7 @@ export class AgentContractsService {
   /** Opens the collection invoice, the tenant's slip, or the refund proof. */
   async earlyEndFileUrl(userId: number, id: number, kind: string, asAgent: boolean) {
     const lease = asAgent
-      ? await this.db.getRepository(LeaseContractEntity).findOneBy({ id, created_by_user_id: userId })
+      ? await this.db.getRepository(LeaseContractEntity).findOneBy({ id, ...roomRowScope(userId) })
       : (await this.contractForParty(userId, id)).contract;
     if (!lease) throw new NotFoundException("ไม่พบสัญญา");
     const money = this.earlyEndMoneyOf(lease);
@@ -2393,7 +2398,7 @@ export class AgentContractsService {
    */
   async confirmEarlyEndSlip(agentId: number, id: number, input: unknown) {
     await this.db.transaction(async (manager) => {
-      const lease = await manager.findOne(LeaseContractEntity, { where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+      const lease = await manager.findOne(LeaseContractEntity, { where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
       if (!lease) throw new NotFoundException("ไม่พบสัญญา");
       const current = this.earlyEndMoneyOf(lease);
       if (current?.kind !== "collect") throw new BadRequestException("ไม่มียอดที่ต้องเก็บ");
@@ -2411,7 +2416,7 @@ export class AgentContractsService {
     const reason = slipReturnReason(input);
     let oldPath: string | null = null;
     await this.db.transaction(async (manager) => {
-      const lease = await manager.findOne(LeaseContractEntity, { where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+      const lease = await manager.findOne(LeaseContractEntity, { where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
       if (!lease) throw new NotFoundException("ไม่พบสัญญา");
       const current = this.earlyEndMoneyOf(lease);
       if (current?.kind !== "collect") throw new BadRequestException("ไม่มียอดที่ต้องเก็บ");
@@ -2428,7 +2433,7 @@ export class AgentContractsService {
     return this.view(agentId, id);
   }
   async uploadEarlyEndProof(agentId: number, id: number, file: { buffer: Buffer; size: number; originalname?: string } | undefined) {
-    const lease = await this.db.getRepository(LeaseContractEntity).findOneBy({ id, created_by_user_id: agentId });
+    const lease = await this.db.getRepository(LeaseContractEntity).findOneBy({ id, ...roomRowScope(agentId) });
     const money = lease ? this.earlyEndMoneyOf(lease) : null;
     if (!lease) throw new NotFoundException("ไม่พบสัญญา");
     if (money?.kind !== "refund") throw new BadRequestException("แนบหลักฐานได้เฉพาะยอดคืน");
@@ -2437,7 +2442,7 @@ export class AgentContractsService {
     const stored = await this.documents.uploadPaymentSlip(agentId, file);
     try {
       await this.db.transaction(async (manager) => {
-        const currentLease = await manager.findOne(LeaseContractEntity, { where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+        const currentLease = await manager.findOne(LeaseContractEntity, { where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
         const current = currentLease ? this.earlyEndMoneyOf(currentLease) : null;
         if (!currentLease || current?.kind !== "refund" || current.proofPath) throw new ConflictException("แนบหลักฐานแล้ว");
         const endsOn = (currentLease.data as { endsOn?: object }).endsOn;
@@ -2456,7 +2461,7 @@ export class AgentContractsService {
       // Postgres cannot lock the nullable side of a join (FOR UPDATE with the template joins fails): lock the row,
       // then read it with its template.
       const locked = await manager.findOne(LeaseContractEntity, {
-        where: { id, created_by_user_id: agentId },
+        where: { id, ...roomRowScope(agentId) },
         lock: { mode: "pessimistic_write" },
       });
       const lease = locked && await manager.findOne(LeaseContractEntity, {
@@ -2519,7 +2524,7 @@ export class AgentContractsService {
       throw new BadRequestException("เลื่อนวันส่งมอบได้เฉพาะสัญญาเช่า");
     await this.db.transaction(async (manager) => {
       const current = await manager.findOne(LeaseContractEntity, {
-        where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+        where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
       });
       if (!current) throw new NotFoundException("ไม่พบสัญญา");
       if (!["awaiting_deposit", "awaiting_handover"].includes(current.status))
@@ -2550,7 +2555,7 @@ export class AgentContractsService {
     try {
       await this.db.transaction(async (manager) => {
         const current = await manager.findOne(LeaseContractEntity, {
-          where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+          where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
         });
         if (!current) throw new NotFoundException("ไม่พบสัญญา");
         this.assertReservationFinancialOpen({ ...current, template: c.template, agreement_type: c.agreement_type });
@@ -2588,7 +2593,7 @@ export class AgentContractsService {
     await this.db.transaction(async (manager) => {
       // The lease first, then the invoice: the order the slip upload and the receipt use.
       const lease = await manager.findOne(LeaseContractEntity, {
-        where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+        where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
       });
       if (!lease) throw new NotFoundException("ไม่พบสัญญา");
       this.assertNotEnded(lease);
@@ -2682,7 +2687,7 @@ export class AgentContractsService {
     }
     try {
       await this.db.transaction(async (manager) => {
-        const result = await manager.update(LeaseContractEntity, { id: c.id, created_by_user_id: agentId, status: c.status,
+        const result = await manager.update(LeaseContractEntity, { id: c.id, ...roomRowScope(agentId), status: c.status,
           receipt_url: c.receipt_url ?? IsNull(),
           data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
         }, patch);
@@ -2752,7 +2757,7 @@ export class AgentContractsService {
     const result = await this.db.getRepository(LeaseContractEntity).update(
       {
         id: c.id,
-        created_by_user_id: agentId,
+        ...roomRowScope(agentId),
         status: c.status,
         data: Raw((alias) => `${alias} = :expectedData`, {
           expectedData: JSON.stringify(c.data ?? {}),
@@ -3028,10 +3033,8 @@ export class AgentContractsService {
     return rows.map((row) => ({
       ...this.forParty(this.serialize(row, signed), this.partiesFor(userId, row)),
       myParties: this.partiesFor(userId, row),
-      // A self owner lease's rent is not billed by the agent billing: no upcoming bill to show.
       nextRentBill:
         row.status === "active" &&
-        row.self_owner_room_id == null &&
         ["lease", "renewal"].includes(
           row.template?.form_kind ?? row.agreement_type?.form_kind ?? "lease",
         )
@@ -3139,7 +3142,7 @@ export class AgentContractsService {
       .innerJoinAndSelect("lead.tenant", "tenant")
       .innerJoinAndSelect("lead.rent_room", "room")
       .leftJoinAndSelect("room.property", "property")
-      .where("lead.created_by_user_id = :agentId", { agentId })
+      .where(roomRowScopeSql(agentId, "lead").sql, roomRowScopeSql(agentId, "lead").params)
       .andWhere("lead.status = :status", { status: "booked" })
       .andWhere("lead.booking_released_at IS NULL")
       .andWhere(
@@ -3238,7 +3241,7 @@ export class AgentContractsService {
     leadId: number,
   ): Promise<ReservationLetterInput> {
     const lead = await this.db.getRepository(LeadEntity).findOne({
-      where: { id: leadId, created_by_user_id: agentId },
+      where: { id: leadId, ...roomRowScope(agentId) },
       relations: {
         tenant: true,
         rent_room: { property: true },
@@ -3340,7 +3343,7 @@ export class AgentContractsService {
 
   /** D2: the offer the landlord confirmed for the lead's room, which fixes the numbers of its letter and lease. */
   private async leadOffer(agentId: number, leadId: number) {
-    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, created_by_user_id: agentId });
+    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, ...roomRowScope(agentId) });
     return confirmedOffer(this.db, lead?.id, lead?.rent_room_id);
   }
 
@@ -3356,7 +3359,7 @@ export class AgentContractsService {
   ): Promise<BrokerAppointmentInput> {
     const base = await this.reservationDefaults(agentId, leadId);
     const lead = await this.db.getRepository(LeadEntity).findOne({
-      where: { id: leadId, created_by_user_id: agentId },
+      where: { id: leadId, ...roomRowScope(agentId) },
       relations: { rent_room: { price_rows: { contract_type: true } } },
     });
     const { monthlyRent, leaseMonths } = pickBrokerRentFromRoom(
@@ -3404,7 +3407,7 @@ export class AgentContractsService {
   ): Promise<LeaseAgreementInput> {
     const base = await this.reservationDefaults(agentId, leadId);
     const lead = await this.db.getRepository(LeadEntity).findOne({
-      where: { id: leadId, created_by_user_id: agentId },
+      where: { id: leadId, ...roomRowScope(agentId) },
       relations: {
         tenant: true,
         rent_room: {
@@ -3547,7 +3550,7 @@ export class AgentContractsService {
       .transaction(async (manager) => {
         await manager.getRepository(TenantEntity).save(tenant);
         const drafts = await manager.find(LeaseContractEntity, {
-          where: { tenant_id: tenant.id, created_by_user_id: agentId, status: "draft" },
+          where: { tenant_id: tenant.id, ...roomRowScope(agentId), status: "draft" },
           lock: { mode: "pessimistic_write" },
         });
         const ids: number[] = [];
@@ -3585,7 +3588,7 @@ export class AgentContractsService {
           }
           await manager.update(
             LeaseContractEntity,
-            { id: draft.id, created_by_user_id: agentId },
+            { id: draft.id, ...roomRowScope(agentId) },
             update as QueryDeepPartialEntity<LeaseContractEntity>,
           );
           await this.revokeDraftInvites(manager, draft.id);
@@ -3635,13 +3638,13 @@ export class AgentContractsService {
     const reason = input && typeof input === "object" ? (input as { reason?: unknown }).reason : null;
     if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 1000)
       throw new BadRequestException("กรุณาระบุเหตุผลยกเลิกไม่เกิน 1,000 ตัวอักษร");
-    const initial = await this.db.getRepository(LeaseContractEntity).findOneBy({ id, created_by_user_id: agentId });
+    const initial = await this.db.getRepository(LeaseContractEntity).findOneBy({ id, ...roomRowScope(agentId) });
     if (!initial) throw new NotFoundException('ไม่พบสัญญา');
     await this.db.transaction(async manager => {
-      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, created_by_user_id: agentId }, lock: { mode: 'pessimistic_write' } });
+      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, ...roomRowScope(agentId) }, lock: { mode: 'pessimistic_write' } });
       const room = await manager.findOne(RentRoomEntity, { where: { id: requireRentRoomId(initial), created_by_user_id: agentId }, lock: { mode: 'pessimistic_write' } });
       const c = await manager.findOne(LeaseContractEntity, {
-        where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+        where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
       });
       if (!c || !lead || !room) throw new NotFoundException("ไม่พบสัญญา");
       if (c.lead_id !== initial.lead_id || c.rent_room_id !== initial.rent_room_id) throw new ConflictException('ข้อมูลสัญญาถูกเปลี่ยนแล้ว กรุณาเปิดใหม่');
@@ -3702,7 +3705,7 @@ export class AgentContractsService {
     if (!input || typeof input !== "object" || Array.isArray(input))
       throw new BadRequestException("กรุณาระบุข้อมูลสัญญา");
     const existing = editingId == null ? null : await this.db.getRepository(LeaseContractEntity)
-      .findOneBy({ id: editingId, created_by_user_id: agentId });
+      .findOneBy({ id: editingId, ...roomRowScope(agentId) });
     if (editingId != null && !existing) throw new NotFoundException("ไม่พบสัญญา");
     if (existing) {
       this.assertDraft(existing);
@@ -3759,7 +3762,7 @@ export class AgentContractsService {
       // D1: the agent must be appointed for the room before booking it. A draft saved before this rule keeps working.
       // Checked here, before the letter creates any login, and again inside the transaction with the lead locked
       // (that narrows the window; the appointment row itself is not locked, and only this agent can close it).
-      const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: b.leadId, created_by_user_id: agentId });
+      const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: b.leadId, ...roomRowScope(agentId) });
       if (!lead) throw new NotFoundException("ไม่พบผู้เช่า");
       // A lead without a room or tenant is refused inside the transaction (and reservationDefaults 404s before any login).
       if (lead.rent_room_id != null && lead.tenant_id != null && !(await this.hasBrokerAppointment(agentId, { source: "agent", roomId: lead.rent_room_id }, lead.tenant_id)))
@@ -3923,7 +3926,7 @@ export class AgentContractsService {
     let storedInvoicePath: string | null = null;
     const id = await this.db.transaction(async (manager) => {
       const lead = await manager.findOne(LeadEntity, {
-        where: { id: b.leadId, created_by_user_id: agentId },
+        where: { id: b.leadId, ...roomRowScope(agentId) },
         lock: { mode: "pessimistic_write" },
       });
       if (!lead) throw new NotFoundException("ไม่พบผู้เช่า");
@@ -3968,7 +3971,7 @@ export class AgentContractsService {
       }
       if (existing) {
         const current = await manager.findOne(LeaseContractEntity, {
-          where: { id: existing.id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+          where: { id: existing.id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
         });
         if (!current) throw new NotFoundException("ไม่พบสัญญา");
         this.assertDraft(current);
@@ -3982,7 +3985,7 @@ export class AgentContractsService {
         previous = await manager.findOne(LeaseContractEntity, {
           where: {
             id: Number(raw.previousAgreementId),
-            created_by_user_id: agentId,
+            ...roomRowScope(agentId),
           },
           lock: { mode: "pessimistic_write" },
         });
@@ -4043,7 +4046,7 @@ export class AgentContractsService {
             rootId === previous.id
               ? previous
               : await manager.findOne(LeaseContractEntity, {
-                  where: { id: rootId, created_by_user_id: agentId },
+                  where: { id: rootId, ...roomRowScope(agentId) },
                   lock: { mode: "pessimistic_write" },
                 });
           if (!root)
@@ -4108,7 +4111,7 @@ export class AgentContractsService {
           .createQueryBuilder("c")
           .leftJoin("c.template", "contractTemplate")
           .leftJoin("c.agreement_type", "agreementType")
-          .where("c.created_by_user_id = :agentId", { agentId })
+          .where(roomRowScopeSql(agentId, "c").sql, roomRowScopeSql(agentId, "c").params)
           .andWhere("c.lead_id = :leadId", { leadId: lead.id })
           .andWhere("c.rent_room_id = :roomId", { roomId: room.id })
           .andWhere("c.status NOT IN (:...closed)", {

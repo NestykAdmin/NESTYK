@@ -11,6 +11,7 @@ import { reservationInvoice } from "./reservation-invoice";
 import { leaseAgreementSnapshot } from "./lease-agreement";
 import { leaseTermEnd } from "./lease-term";
 import { offerLeaseFields, offerReservationFields, plainAmount, type DealOfferRow } from "./deal-offers.service";
+import { roomRowScope } from "../deal-scope";
 
 /**
  * D2 round 2 (AC-2.4, Aof 26 Oct 2026): when a confirmed offer changes, the documents of the deal that nobody has
@@ -116,7 +117,7 @@ async function refreshLeaseDraft(manager: EntityManager, c: LeaseContractEntity,
 export async function refreshDealDrafts(manager: EntityManager, documents: Storage, agentId: number,
   offer: OfferOfDeal, files: DraftFiles) {
   const locked = await manager.find(LeaseContractEntity, {
-    where: { created_by_user_id: agentId, lead_id: offer.lead_id, rent_room_id: offer.rent_room_id },
+    where: { ...roomRowScope(agentId), lead_id: offer.lead_id, rent_room_id: offer.rent_room_id },
     order: { id: "ASC" },
     lock: { mode: "pessimistic_write" },
   });

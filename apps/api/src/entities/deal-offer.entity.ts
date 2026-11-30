@@ -3,6 +3,7 @@ import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from "typeorm";
 import { SerialTimestampEntity } from "./base.entity";
 import { LeadEntity } from "./lead.entity";
 import { RentRoomEntity } from "./rent-room.entity";
+import { SelfOwnerRoomEntity } from "./self-owner-room.entity";
 import { UserEntity } from "./user.entity";
 
 /**
@@ -12,6 +13,9 @@ import { UserEntity } from "./user.entity";
  */
 @Index("uq_deal_offers_one_open", ["lead_id", "rent_room_id"], { unique: true, where: "((status)::text = ANY ((ARRAY['draft'::character varying, 'awaiting_landlord'::character varying, 'confirmed'::character varying])::text[]))" })
 @Index("idx_deal_offers_room_status", ["rent_room_id", "status"])
+// C1 (Jom 30 Nov 2026): an agent room or a self owner room, exactly one (migration *_self_owner_deal_rooms.sql).
+@Check("chk_deal_offers_one_room", "num_nonnulls(rent_room_id, self_owner_room_id) = 1")
+@Index("uq_deal_offers_one_open_self_owner", ["lead_id", "self_owner_room_id"], { unique: true, where: "((status)::text = ANY ((ARRAY['draft'::character varying, 'awaiting_landlord'::character varying, 'confirmed'::character varying])::text[]))" })
 @Index("idx_deal_offers_agent", ["created_by_user_id", "id"])
 @Check("chk_deal_offers_co_broke", "((co_broke AND (co_broke_agent_name IS NOT NULL) AND (btrim((co_broke_agent_name)::text) <> ''::text)) OR ((NOT co_broke) AND (co_broke_agent_name IS NULL)))")
 @Check("chk_deal_offers_confirmation", "(((confirmed_at IS NULL) AND (confirmed_by_user_id IS NULL) AND (confirmation_channel IS NULL) AND (confirmation_method IS NULL) AND (confirmation_note IS NULL)) OR ((confirmed_at IS NOT NULL) AND (confirmed_by_user_id IS NOT NULL) AND ((((confirmation_channel)::text = 'app'::text) AND (confirmation_method IS NULL) AND (confirmation_note IS NULL)) OR (((confirmation_channel)::text = 'agent_recorded'::text) AND ((confirmation_method)::text = ANY ((ARRAY['phone'::character varying, 'line'::character varying, 'in_person'::character varying, 'other'::character varying])::text[])) AND (confirmation_note IS NOT NULL) AND (btrim(confirmation_note) <> ''::text) AND (char_length(confirmation_note) <= 500)))))")
@@ -26,10 +30,16 @@ export class DealOfferEntity extends SerialTimestampEntity {
   @JoinColumn({ name: "lead_id", foreignKeyConstraintName: "deal_offers_lead_id_fkey" })
   lead: LeadEntity;
 
-  @Column({ type: "int" }) rent_room_id: number;
-  @ManyToOne(() => RentRoomEntity, { onDelete: "RESTRICT" })
+  @Column({ type: "int", nullable: true }) rent_room_id: number | null;
+  @ManyToOne(() => RentRoomEntity, { onDelete: "RESTRICT", nullable: true })
   @JoinColumn({ name: "rent_room_id", foreignKeyConstraintName: "deal_offers_rent_room_id_fkey" })
-  rent_room: RentRoomEntity;
+  rent_room: RentRoomEntity | null;
+
+  @Index("idx_deal_offers_self_owner_room_id")
+  @Column({ type: "int", nullable: true }) self_owner_room_id: number | null;
+  @ManyToOne(() => SelfOwnerRoomEntity, { onDelete: "RESTRICT", nullable: true })
+  @JoinColumn({ name: "self_owner_room_id", foreignKeyConstraintName: "deal_offers_self_owner_room_id_fkey" })
+  self_owner_room: SelfOwnerRoomEntity | null;
 
   @Column({ type: "varchar", length: 24, default: "draft" }) status: DealOfferStatus;
   /** Goes up on every change, so a confirmation is always for the terms the landlord saw. */

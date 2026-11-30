@@ -6,6 +6,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { DataSource, EntityManager, In, IsNull, Not } from "typeorm";
+import { requireRentRoomId } from "./contract-room";
 import type {
   DealOffer,
   DealOfferConfirmationMethod,
@@ -26,6 +27,7 @@ import { AgreementTemplateEntity } from "../../entities/agreement-template.entit
 import { AgreementDocumentEntity } from "../../entities/agreement-document.entity";
 import { contractAmount } from "./contract-money";
 import { asIsoDate, isIsoDate, leaseTermEnd } from "./lease-term";
+import { roomRowScope } from "../deal-scope";
 
 /**
  * D2 (AC-2.1 to 2.4, round 1, Aof 22 Oct 2026): the terms agreed for a lead and a room. The landlord confirms them
@@ -260,7 +262,7 @@ export function serializeDealOffer(row: DealOfferEntity, lead?: LeadEntity | nul
     id: row.id,
     leadId: row.lead_id,
     leadName: lead?.name ?? "",
-    rentRoomId: row.rent_room_id,
+    rentRoomId: requireRentRoomId(row),
     roomLabel: [project, room?.room_id?.trim() ? `ห้อง ${room.room_id.trim()}` : ""].filter(Boolean).join(" · "),
     status: row.status,
     revision: row.revision,
@@ -331,12 +333,12 @@ export class DealOffersService {
     const db = manager ?? this.db;
     const [lead, room, confirmedBy, revisions, reservations] = await Promise.all([
       db.getRepository(LeadEntity).findOneBy({ id: row.lead_id }),
-      db.getRepository(RentRoomEntity).findOne({ where: { id: row.rent_room_id }, relations: { property: true } }),
+      db.getRepository(RentRoomEntity).findOne({ where: { id: requireRentRoomId(row) }, relations: { property: true } }),
       row.confirmed_by_user_id ? db.getRepository(UserEntity).findOneBy({ id: row.confirmed_by_user_id }) : null,
       db.getRepository(DealOfferRevisionEntity).find({ where: { deal_offer_id: row.id }, order: { revision: "ASC" } }),
       row.status === "confirmed"
         ? db.getRepository(LeaseContractEntity).find({
-            where: { created_by_user_id: row.created_by_user_id, lead_id: row.lead_id, rent_room_id: row.rent_room_id },
+            where: { created_by_user_id: row.created_by_user_id, lead_id: row.lead_id, rent_room_id: requireRentRoomId(row) },
             relations: { template: true, agreement_type: true },
             order: { id: "DESC" },
           })
@@ -355,10 +357,10 @@ export class DealOffersService {
 
   /** The agent's offers of one lead, newest first. */
   async listForLead(agentId: number, leadId: number): Promise<DealOffer[]> {
-    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, created_by_user_id: agentId });
+    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, ...roomRowScope(agentId) });
     if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
     const rows = await this.db.getRepository(DealOfferEntity).find({
-      where: { lead_id: leadId, created_by_user_id: agentId }, order: { id: "DESC" },
+      where: { lead_id: leadId, ...roomRowScope(agentId) }, order: { id: "DESC" },
     });
     return Promise.all(rows.map((row) => this.view(row)));
   }
@@ -372,7 +374,7 @@ export class DealOffersService {
     const row = await this.db.transaction(async (manager) => {
       // Lead then room, the order booking locks them in, so an offer and a booking of the room queue up.
       const lead = await manager.findOne(LeadEntity, {
-        where: { id: leadId, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+        where: { id: leadId, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
       });
       if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
       if (lead.status === "lost") throw new BadRequestException("Lead ที่ปิดเป็นไม่สำเร็จทำข้อเสนอไม่ได้");
@@ -405,7 +407,7 @@ export class DealOffersService {
   private async locked(manager: EntityManager, agentId: number, id: number, statuses: readonly DealOfferStatus[], input: unknown) {
     const revision = revisionOf(input);
     const row = await manager.findOne(DealOfferEntity, {
-      where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+      where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
     });
     if (!row) throw new NotFoundException("ไม่พบข้อเสนอ");
     if (!statuses.includes(row.status))
@@ -424,7 +426,7 @@ export class DealOffersService {
     const terms = validateDealOfferTerms(input, ["revision"]);
     const row = await this.db.transaction(async (manager) => {
       const row = await this.locked(manager, agentId, id, ["draft", "awaiting_landlord"], input);
-      await assertStartAfterRoomLease(manager, row.rent_room_id, row.lead_id, terms.start_date);
+      await assertStartAfterRoomLease(manager, requireRentRoomId(row), row.lead_id, terms.start_date);
       await manager.update(DealOfferEntity, { id }, { ...terms, revision: row.revision + 1 });
       return manager.findOneByOrFail(DealOfferEntity, { id });
     });
@@ -448,16 +450,16 @@ export class DealOffersService {
     try {
       row = await this.db.transaction(async (manager) => {
         // The lead is locked first, as booking and saving a draft do, so a draft saved meanwhile sees this change.
-        const offer = await manager.findOne(DealOfferEntity, { where: { id, created_by_user_id: agentId } });
+        const offer = await manager.findOne(DealOfferEntity, { where: { id, ...roomRowScope(agentId) } });
         if (offer) await manager.findOne(LeadEntity, { where: { id: offer.lead_id }, lock: { mode: "pessimistic_write" } });
         const row = await this.locked(manager, agentId, id, ["confirmed"], input);
         const before = offerTerms(row);
         const after = offerTerms({ ...row, ...terms });
         if (JSON.stringify(before) === JSON.stringify(after))
           throw new BadRequestException({ code: "OFFER_UNCHANGED", message: "ข้อเสนอไม่ได้เปลี่ยน" });
-        await assertStartAfterRoomLease(manager, row.rent_room_id, row.lead_id, terms.start_date);
+        await assertStartAfterRoomLease(manager, requireRentRoomId(row), row.lead_id, terms.start_date);
         const revision = row.revision + 1;
-        await refreshDealDrafts(manager, this.documents, agentId, { ...row, ...terms }, files);
+        await refreshDealDrafts(manager, this.documents, agentId, { ...row, rent_room_id: requireRentRoomId(row), ...terms }, files);
         await manager.update(DealOfferEntity, { id }, { ...terms, revision });
         await manager.save(DealOfferRevisionEntity, manager.create(DealOfferRevisionEntity, {
           deal_offer_id: id, revision, reason, agreed_via: b.agreedVia as DealOfferConfirmationMethod,
@@ -478,7 +480,7 @@ export class DealOffersService {
     const row = await this.db.transaction(async (manager) => {
       const row = await this.locked(manager, agentId, id, ["draft"], input);
       // Only a room with a landlord account can be confirmed in the app; otherwise the agent records it.
-      const room = await manager.findOneBy(RentRoomEntity, { id: row.rent_room_id });
+      const room = await manager.findOneBy(RentRoomEntity, { id: requireRentRoomId(row) });
       if (room?.owner_id == null)
         throw new BadRequestException({ code: "OFFER_NO_LANDLORD_APP", message: "ผู้ให้เช่าของห้องนี้ไม่มีบัญชีในแอป กรุณาบันทึกการยืนยันแทน" });
       await manager.update(DealOfferEntity, { id }, { status: "awaiting_landlord", sent_at: new Date() });
@@ -538,7 +540,7 @@ export class DealOffersService {
     const revision = revisionOf(input);
     const row = await this.db.transaction(async (manager) => {
       const row = await manager.findOne(DealOfferEntity, { where: { id }, lock: { mode: "pessimistic_write" } });
-      const room = row ? await manager.findOneBy(RentRoomEntity, { id: row.rent_room_id }) : null;
+      const room = row ? await manager.findOneBy(RentRoomEntity, { id: requireRentRoomId(row) }) : null;
       // Someone else's offer reads as missing, so its existence does not leak.
       if (!row || room?.owner_id !== userId) throw new NotFoundException("ไม่พบข้อเสนอ");
       if (row.status !== "awaiting_landlord")

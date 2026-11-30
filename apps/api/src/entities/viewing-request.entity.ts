@@ -1,6 +1,7 @@
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { SerialTimestampEntity } from './base.entity';
 import { RentRoomEntity } from './rent-room.entity';
+import { SelfOwnerRoomEntity } from './self-owner-room.entity';
 import { UserEntity } from './user.entity';
 
 export type ViewingRequestStatus =
@@ -30,6 +31,12 @@ const PREFERRED_AT_CHECK =
 @Check('chk_viewing_requests_handler_set', "status NOT IN ('agent_handling', 'admin_handling', 'scheduled', 'viewed') OR handled_by IS NOT NULL")
 @Check('chk_viewing_requests_scheduled_at', "status NOT IN ('scheduled', 'viewed') OR scheduled_at IS NOT NULL")
 @Check('chk_viewing_requests_close_reason', "status <> 'closed' OR close_reason IS NOT NULL")
+// Round B (Jom 30 Nov 2026): an agent room or a self owner room, exactly one (migration *_self_owner_viewing_saved.sql).
+@Check('chk_viewing_requests_one_room', 'num_nonnulls(rent_room_id, self_owner_room_id) = 1')
+@Index('uq_viewing_requests_open_per_self_owner_room', ['requester_user_id', 'self_owner_room_id'], {
+  unique: true,
+  where: "status IN ('new', 'awaiting_agent', 'agent_handling', 'admin_handling', 'scheduled')",
+})
 @Index('idx_viewing_requests_requester_created', ['requester_user_id', 'created_at'])
 @Index('idx_viewing_requests_status_created', ['status', 'created_at'])
 @Index('idx_viewing_requests_agent_status', ['agent_user_id', 'status'])
@@ -40,12 +47,20 @@ const PREFERRED_AT_CHECK =
 @Entity({ name: 'viewing_requests' })
 export class ViewingRequestEntity extends SerialTimestampEntity {
   @Index('idx_viewing_requests_rent_room_id')
-  @Column({ type: 'int' })
-  rent_room_id: number;
+  @Column({ type: 'int', nullable: true })
+  rent_room_id: number | null;
 
-  @ManyToOne(() => RentRoomEntity, { onDelete: 'CASCADE' })
+  @ManyToOne(() => RentRoomEntity, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'rent_room_id', foreignKeyConstraintName: 'viewing_requests_rent_room_id_fkey' })
-  rent_room: RentRoomEntity;
+  rent_room: RentRoomEntity | null;
+
+  @Index('idx_viewing_requests_self_owner_room_id')
+  @Column({ type: 'int', nullable: true })
+  self_owner_room_id: number | null;
+
+  @ManyToOne(() => SelfOwnerRoomEntity, { onDelete: 'CASCADE', nullable: true })
+  @JoinColumn({ name: 'self_owner_room_id', foreignKeyConstraintName: 'viewing_requests_self_owner_room_id_fkey' })
+  self_owner_room: SelfOwnerRoomEntity | null;
 
   @Column({ type: 'int' })
   requester_user_id: number;
@@ -84,6 +99,15 @@ export class ViewingRequestEntity extends SerialTimestampEntity {
   /** Who books and finishes the viewing once someone takes it on. */
   @Column({ type: 'varchar', length: 10, nullable: true })
   handled_by: ViewingRequestHandler | null;
+
+  /** The admin who took the request (round B, Jom 30 Nov 2026); set once, never changed. */
+  @Index('idx_viewing_requests_handled_by_user_id')
+  @Column({ type: 'int', nullable: true })
+  handled_by_user_id: number | null;
+
+  @ManyToOne(() => UserEntity, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'handled_by_user_id', foreignKeyConstraintName: 'viewing_requests_handled_by_user_id_fkey' })
+  handled_by_admin: UserEntity | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   scheduled_at: Date | null;

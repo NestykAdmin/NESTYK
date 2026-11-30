@@ -11,6 +11,7 @@ import { MasterVisaTypeEntity } from '../../entities/master-visa-type.entity';
 import { MasterContractTypeEntity } from '../../entities/master-contract-type.entity';
 import { loadLastMatches } from './lead-matching.service';
 import { loadNextViewings, type NextViewing } from './lead-viewings.service';
+import { roomRowScope, roomRowScopeSql } from '../deal-scope';
 
 const LEAD_MAX_PINS = 3;
 
@@ -192,7 +193,7 @@ export class AgentLeadsService {
     }
     if (agentId != null) {
       const saved = await this.leads.createQueryBuilder('lead').select('lead.province', 'province').addSelect('lead.locations', 'locations')
-        .where('lead.created_by_user_id = :agentId', { agentId }).distinct(true).getRawMany();
+        .where(roomRowScopeSql(agentId, 'lead').sql, roomRowScopeSql(agentId, 'lead').params).distinct(true).getRawMany();
       for (const row of saved) {
         if (!row.province) continue;
         if (!areas.has(row.province)) areas.set(row.province, new Set());
@@ -240,7 +241,7 @@ export class AgentLeadsService {
     const b = validateLead(merged);
     await this.validateReferences(b);
     await this.leads.manager.transaction(async (em) => {
-      await em.getRepository(LeadEntity).update({ id, created_by_user_id: agentId }, leadColumns(b));
+      await em.getRepository(LeadEntity).update({ id, ...roomRowScope(agentId) }, leadColumns(b));
       await replacePins(em, id, b.pins ?? []);
     });
     return this.present(await this.requireLead(agentId, id));
@@ -262,7 +263,7 @@ export class AgentLeadsService {
     const limit = Math.max(1, Math.min(50, Math.floor(Number(query.limit) || 20)));
     const qb = this.leads.createQueryBuilder('lead').leftJoinAndSelect('lead.desired_room_type', 'roomType')
       .leftJoinAndSelect('lead.visa_type', 'visaType')
-      .where('lead.created_by_user_id = :agentId', { agentId });
+      .where(roomRowScopeSql(agentId, 'lead').sql, roomRowScopeSql(agentId, 'lead').params);
     if (province) qb.andWhere('lead.province = :province', { province });
     if (locations.length) qb.andWhere(query.includeUnspecified === 'true'
       ? '(lead.locations && CAST(:locations AS text[]) OR (cardinality(lead.locations) = 0 AND NOT EXISTS (SELECT 1 FROM lead_locations pin WHERE pin.lead_id = lead.id)))'
@@ -333,7 +334,7 @@ export class AgentLeadsService {
   }
 
   private async requireLead(agentId: number, id: number) {
-    const row = await this.leads.findOne({ where: { id, created_by_user_id: agentId }, relations: { desired_room_type: true, visa_type: true, pins: true } });
+    const row = await this.leads.findOne({ where: { id, ...roomRowScope(agentId) }, relations: { desired_room_type: true, visa_type: true, pins: true } });
     if (!row) throw new NotFoundException('Lead not found');
     return row;
   }

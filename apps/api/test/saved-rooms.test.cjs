@@ -154,3 +154,56 @@ test('review R2: a token whose account is not synced yet gets 401, never a crash
     await assert.rejects(async () => call(), UnauthorizedException);
   }
 });
+
+// ---- Round B (Jom 30 Nov 2026): self owner rooms "so-<id>" can be saved too ----
+function setupB({ rows = [], publicRefs = ['1', '2', 'so-1', 'so-6'] } = {}) {
+  const store = rows.map((row, i) => ({ id: i + 1, created_at: new Date(2026, 10, 1, 0, i), rent_room_id: null, self_owner_room_id: null, ...row }));
+  const same = (r, where) => r.user_id === where.user_id && (where.self_owner_room_id != null
+    ? r.self_owner_room_id === where.self_owner_room_id : r.rent_room_id === where.rent_room_id && r.self_owner_room_id == null);
+  const repo = {
+    async find({ where }) { return store.filter((r) => r.user_id === where.user_id).sort((a, b) => b.created_at - a.created_at); },
+    async count({ where }) { return store.filter((r) => r.user_id === where.user_id).length; },
+    async exists({ where }) { return store.some((r) => same(r, where)); },
+    async insertIgnore(row) { if (!store.some((r) => same(r, row))) store.push({ id: store.length + 1, created_at: new Date(2026, 10, 2, 0, store.length), rent_room_id: null, self_owner_room_id: null, ...row }); },
+    async delete(where) { for (let i = store.length - 1; i >= 0; i -= 1) if (same(store[i], where)) store.splice(i, 1); },
+  };
+  const rooms = {
+    async publicIdsAmong(ids) { return ids.filter((id) => publicRefs.includes(String(id))); },
+    async cardsFor(ids) { return ids.map((id) => ({ id: String(id) })); },
+    async publicRefsAmong(refs) { return refs.filter((ref) => publicRefs.includes(ref)); },
+    async cardsForRefs(refs) { return refs.map((id) => ({ id })); },
+  };
+  return { store, service: new SavedRoomsService(repo, rooms) };
+}
+
+test('self owner room ids: "so-<id>" parses as a self owner room; the agent rule stays as it was', () => {
+  const { parseSavedRoomRef } = require('../src/me/saved-rooms.service.ts');
+  assert.deepEqual(parseSavedRoomRef('so-6'), { kind: 'self_owner', id: 6 });
+  assert.deepEqual(parseSavedRoomRef('41'), { kind: 'agent', id: 41 });
+  for (const bad of ['so-', 'so-0', 'SO-6', 'so-6x', 'so-2147483648', ' so-6', '']) assert.throws(() => parseSavedRoomRef(bad), BadRequestException, bad);
+});
+
+test('save, list, ids and remove a so- room; a hidden so- room is 404', async () => {
+  const { store, service } = setupB();
+  await service.save(50, 'so-6');
+  await service.save(50, 'so-6');
+  assert.equal(store.length, 1);
+  assert.equal(store[0].self_owner_room_id, 6);
+  assert.equal(store[0].rent_room_id, null);
+  assert.deepEqual((await service.ids(50)).ids, ['so-6']);
+  assert.deepEqual((await service.list(50)).map((card) => card.id), ['so-6']);
+  await assert.rejects(service.save(50, 'so-9'), NotFoundException);
+  await service.remove(50, 'so-6');
+  assert.equal(store.length, 0);
+});
+
+test('same number: agent room 1 and so-1 are two saved rooms, newest first', async () => {
+  const { store, service } = setupB();
+  await service.save(50, '1');
+  await service.save(50, 'so-1');
+  assert.equal(store.length, 2);
+  assert.deepEqual((await service.ids(50)).ids, ['so-1', '1']);
+  assert.deepEqual((await service.list(50)).map((card) => card.id), ['so-1', '1']);
+  await service.remove(50, '1');
+  assert.deepEqual((await service.ids(50)).ids, ['so-1']);
+});

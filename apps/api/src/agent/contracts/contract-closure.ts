@@ -17,6 +17,7 @@ import { bangkokToday } from "../../billing/rent-schedule";
 import { DEAL_CANCELLATION_REASONS } from "./deal-cancellation";
 import { RESERVATION_FULFILLED_REASON } from "./reservation-fulfilment";
 import { requireRentRoomId } from "./contract-room";
+import { roomRowScope } from "../deal-scope";
 
 const ENDED = ["cancelled", "expired", "terminated"];
 
@@ -64,17 +65,17 @@ async function billingSummary(manager: EntityManager, id: number, end: string): 
 /** Parent lock serializes closure with billing issuance; lead/room order matches draft creation. */
 export async function closeLeaseContract(db: DataSource, agentId: number, id: number, input: unknown) {
   const b = validateContractClosure(input);
-  const initial = await db.getRepository(LeaseContractEntity).findOneBy({ id, created_by_user_id: agentId });
+  const initial = await db.getRepository(LeaseContractEntity).findOneBy({ id, ...roomRowScope(agentId) });
   if (!initial) throw new NotFoundException("ไม่พบสัญญา");
   return db.transaction(async manager => {
     const lead = await manager.findOne(LeadEntity, {
-      where: { id: initial.lead_id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+      where: { id: initial.lead_id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
     });
     const room = await manager.findOne(RentRoomEntity, {
       where: { id: requireRentRoomId(initial), created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
     });
     const c = await manager.findOne(LeaseContractEntity, {
-      where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+      where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
     });
     if (!c || !lead || !room) throw new NotFoundException("ไม่พบสัญญา ผู้เช่า หรือห้องที่คุณมีสิทธิ์จัดการ");
     if (c.lead_id !== initial.lead_id || c.rent_room_id !== initial.rent_room_id)

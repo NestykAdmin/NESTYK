@@ -13,6 +13,7 @@ const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
 const { QueryFailedError } = require('typeorm');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common'); const { NestFactory } = require('@nestjs/core');
+
 const valid = { leadId: 1, rentRoomId: 2, name: 'ผู้เช่าทดสอบ', phone: '0812345678', email: 'tenant@example.invalid', note: 'Test', identityNumber: '', nationality: '' };
 const profile = { name: 'ผู้เช่าทดสอบ', phone: '0812345678', email: 'tenant@example.invalid', note: 'Test', identityNumber: '', nationality: '' };
 // The service splits `name` into given name and surname and returns all three.
@@ -263,10 +264,10 @@ test('editing a tenant refreshes only untouched drafts, rebuilds the booking inv
   const h = refreshHarness(rows);
   assert.deepEqual(await h.service.saveTenantAndRefreshDrafts(7, editedTenant), [1, 2]);
   assert.equal(h.saved, editedTenant, 'the tenant is saved in the same transaction');
-  assert.deepEqual(h.query.where, { tenant_id: 8, created_by_user_id: 7, status: 'draft' });
+  assert.deepEqual(scoped(h.query.where), { tenant_id: 8, created_by_user_id: 7, status: 'draft' });
   assert.equal(h.query.lock.mode, 'pessimistic_write');
   const [[where1, first], [where2, second]] = h.writes;
-  assert.deepEqual(where1, { id: 1, created_by_user_id: 7 });
+  assert.deepEqual(scoped(where1), { id: 1, created_by_user_id: 7 });
   assert.deepEqual(first.party_snapshot, { tenantName: 'สมชาย ใจดี', tenantPhone: '0899999999', ownerName: 'Owner',
     tenantEmail: 'new@example.invalid', tenantIdNumber: 'A1234567', tenantNationality: 'British' });
   assert.deepEqual(first.data.reservationLetter, { tenantName: 'สมชาย ใจดี', tenantFirstName: 'สมชาย', tenantLastName: 'ใจดี', tenantPhone: '0899999999',
@@ -276,7 +277,7 @@ test('editing a tenant refreshes only untouched drafts, rebuilds the booking inv
   assert.deepEqual([rebuilt.documentNo, rebuilt.issueDate, rebuilt.customerName, rebuilt.customerEmail], ['INV-RS0001', '2026-10-01', 'สมชาย ใจดี', 'new@example.invalid']);
   assert.equal(first.invoice_url, 'invoice/1/new.pdf');
   assert.deepEqual(h.removed, ['invoice/1/old.pdf'], 'the old invoice file is removed after commit');
-  assert.deepEqual(where2, { id: 2, created_by_user_id: 7 });
+  assert.deepEqual(scoped(where2), { id: 2, created_by_user_id: 7 });
   assert.deepEqual(second.data, { leaseAgreement: { tenantName: 'Typed by agent' } });
   assert.equal(second.invoice_url, undefined);
   assert.deepEqual(h.invites, [1, 2], 'unused sign links of changed drafts are revoked');
@@ -495,3 +496,11 @@ test('D2: a new booking needs the offer the landlord confirmed for this lead and
   await assert.rejects(() => failed.service.create(7, valid), /save failed/);
   assert.deepEqual(failed.writes, [TenantEntity]);
 });
+
+// C1 (Jom 30 Nov 2026): agent lookups now also require an agent room (self_owner_room_id IS NULL, deal-scope.ts).
+// Checks that part and returns the rest, so the assertions below keep pinning what they pinned before.
+function scoped(where) {
+  assert.equal(where?.self_owner_room_id?._type, 'isNull', 'agent lookups require an agent room');
+  const { self_owner_room_id, ...rest } = where;
+  return rest;
+}
