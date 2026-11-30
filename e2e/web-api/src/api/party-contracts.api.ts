@@ -2,14 +2,16 @@ import type { APIResponse } from '@playwright/test';
 import type { ApiClient } from './api-client';
 
 /**
- * เส้นทางกลุ่ม /contracts/mine : สัญญาที่ส่งถึงผู้เช่าหรือเจ้าของห้องคนที่ล็อกอิน (ผู้เรียกต้องมีบทบาท tenant หรือ landlord
- * ตาม @Roles ระดับ class ของ party-contracts.controller.ts ตั้งแต่ develop 84087e2 ก่อนหน้านั้น landlord ชื่อ owner)
+ * เส้นทางกลุ่ม /contracts/mine : สัญญาที่ส่งถึงผู้เช่าหรือเจ้าของห้องคนที่ล็อกอิน (ผู้เรียกต้องมีบทบาท tenant, landlord หรือ self_owner
+ * ตาม @Roles ระดับ class ของ party-contracts.controller.ts ตั้งแต่ develop 84087e2 ก่อนหน้านั้น landlord ชื่อ owner ; self_owner เพิ่มที่
+ * pre/dev/review c90340b บรรทัด 35 เจ้าของห้อง self-owner ลงนามในฐานะฝ่าย owner)
  * ยกเว้นเส้นทางที่มี @Roles('landlord') ระดับ method: GET mine/deal-offers กับ POST mine/deal-offers/:id/confirm
  * (ตั้งแต่ develop f845ac6) และ GET mine/reminders (ตั้งแต่ develop 8a62e39) RolesGuard ใช้ค่าระดับ method แทนระดับ class
- * (getAllAndOverride ใน apps/api/src/auth/guards/roles.guard.ts) บัญชีที่มีแค่ tenant จึงเรียก 3 เส้นทางนี้ไม่ได้
+ * (getAllAndOverride ใน apps/api/src/auth/guards/roles.guard.ts) บัญชีที่ไม่มี landlord (เช่น tenant หรือ self_owner) จึงเรียก 3 เส้นทางนี้ไม่ได้
  *
  * ข้อควรระวังของเส้นทาง POST: ถ้าสัญญามีอยู่จริงและผู้เรียกเป็นคู่สัญญา ระบบจะบันทึกทันที
- * (สร้างไฟล์สัญญา ลงนาม รับสลิป หรือรับเอกสารแนบ) เทสที่มีตอนนี้จึงใช้กับสัญญาที่ไม่มีอยู่จริงเท่านั้น
+ * (สร้างไฟล์สัญญา ลงนาม รับสลิป หรือรับเอกสารแนบ) เทสใน tests/api จึงใช้กับสัญญาที่ไม่มีอยู่จริงเท่านั้น
+ * ยกเว้น tests/write/self-owner-contracts.write.spec.ts ที่ลงนามสัญญาจริงบนฐานในเครื่อง (สัญญาจากสคริปต์ db:self-owner-contracts)
  */
 export class PartyContractsApi {
   constructor(private readonly client: ApiClient) {}
@@ -105,7 +107,7 @@ export class PartyContractsApi {
   }
 
   // ---------- เส้นทางใหม่ใน develop 9644dd9 (เลขบรรทัดของ apps/api/src ที่ 9644dd9) ----------
-  // ไม่มี @Roles ระดับ method จึงใช้ @Roles("tenant", "landlord") ระดับ class (party-contracts.controller.ts:34)
+  // ไม่มี @Roles ระดับ method จึงใช้ @Roles ระดับ class (party-contracts.controller.ts:34 ที่ 9644dd9 ; ที่ c90340b อยู่บรรทัด 35 และเพิ่ม self_owner)
   // หาสัญญาด้วย contractForParty (agent-contracts.service.ts:2623) ไม่พบหรือไม่ใช่คู่สัญญาตอบ 404 "ไม่พบสัญญา"
 
   /**

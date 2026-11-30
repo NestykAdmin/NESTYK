@@ -11,8 +11,9 @@ import { isDescending } from '../../src/support/pagination';
  * สิ่งที่ต้องมีก่อน
  *   - ล็อกอินแบบนักพัฒนาได้ (ดู auth.spec.ts) เทสกลุ่ม /contracts/mine เรียกด้วย qa-tenant (ข้ามถ้ายังไม่ได้ตั้ง uuid)
  *     เส้นทางกลุ่มนี้รับ tenant กับ landlord (@Roles ระดับ class ของ party-contracts.controller.ts ตั้งแต่ develop 84087e2 landlord คือชื่อใหม่ของ owner
+ *     และ self_owner ตั้งแต่ pre/dev/review c90340b ซึ่งเทสใน tests/write/self-owner-contracts.write.spec.ts
  *     ยกเว้น mine/deal-offers (ตั้งแต่ develop f845ac6) และ mine/reminders (ตั้งแต่ develop 8a62e39) ที่รับเฉพาะ landlord ดู roles.spec.ts)
- *     qa-agent ไม่มี 2 บทบาทนี้ จึงใช้ไม่ได้ (403 ของ qa-agent ตรวจใน roles.spec.ts)
+ *     qa-agent ไม่มีบทบาทเหล่านี้ จึงใช้ไม่ได้ (403 ของ qa-agent ตรวจใน roles.spec.ts)
  *   - ถ้า qa-tenant ยังไม่มีสัญญา รายการสัญญาตรวจได้แค่ว่าตอบเป็นรายการ (มีป้าย "ไม่ได้ตรวจ" ในรายงาน)
  *   - API ตั้งแต่ develop b228ee3: เทส deposit-payment-slip และเทสลิงก์ลงนามที่ถูกลบ เขียนตามรุ่นนี้ กับ API รุ่นก่อน 2 กลุ่มนี้จะไม่ผ่าน
  *   - เทสของเส้นทางที่เพิ่มใน develop 9644dd9 (deposit-settlement, handover/move-out, early-end) ต้องใช้ API ตั้งแต่ 9644dd9

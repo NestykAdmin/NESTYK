@@ -13,6 +13,7 @@ import { PublicRoomShareApi, RoomShareLinksApi } from '../api/share-links.api';
 import { TenantsApi } from '../api/tenants.api';
 import { LeadViewingsApi } from '../api/viewings.api';
 import { SelfOwnerRoomsApi } from '../api/self-owner-rooms.api';
+import { PartyContractsApi } from '../api/party-contracts.api';
 import { env } from '../config/env';
 import { allQaAccounts, malformedSelfOwnerUuidVariables, qaAccounts, qaAgent2, qaDevToken, qaE2eLandlord, qaE2eTenant, qaSelfOwner, qaSelfOwner2, type QaAccount } from '../config/qa-accounts';
 import { assertEnvFileStorageIsLocal, assertWriteSetupDone, TEAM_DB_VARIABLE } from './write-guard';
@@ -91,6 +92,18 @@ export interface SelfOwnerSession {
   publicSearch: (q: string) => Promise<APIResponse>;
 }
 
+/**
+ * ผู้เรียก /contracts/mine ของเทสสัญญา self-owner (tests/write/self-owner-contracts.write.spec.ts)
+ *   ownerA = qa-self-owner (เจ้าของห้องของสัญญาที่ scripts/db-self-owner-contracts.cjs สร้าง) ; ownerB = qa-self-owner2 (ไม่มีสัญญา)
+ *   tenant = qa-tenant (ผู้เช่าของสัญญาเหล่านั้น) ; landlord = qa-landlord ; เป็น null ถ้ายังไม่ได้ตั้ง uuid ของบัญชีนั้น
+ */
+export interface SelfOwnerContractsSession {
+  ownerA: PartyContractsApi;
+  ownerB: PartyContractsApi;
+  tenant: PartyContractsApi | null;
+  landlord: PartyContractsApi | null;
+}
+
 /** owner = qa-agent (เจ้าของข้อมูล ใช้อ่านก่อนกับหลัง) ; intruder = qa-agent2 (ส่งคำขอที่ต้องถูกปฏิเสธ) */
 export interface CrossAgentSession {
   owner: CrossAgentApis;
@@ -121,6 +134,7 @@ interface WriteWorkerFixtures {
   agent2Auth: AuthApi;
   shareWriter: ShareWriterSession;
   selfOwners: SelfOwnerSession;
+  selfOwnerContracts: SelfOwnerContractsSession;
   /** รหัสรอบที่ write-global-setup ตั้ง */
   runId: string;
 }
@@ -135,6 +149,32 @@ function contextFor(playwright: PlaywrightWorkerArgs['playwright'], token: strin
 
 function tokenOf(account: QaAccount): string {
   return qaDevToken(account);
+}
+
+
+/**
+ * ตัวกันของเทส self-owner ทั้งห้องและสัญญา (fixture selfOwners กับ selfOwnerContracts)
+ *   ตาราง self_owner_* และสัญญาของห้อง self-owner มีเฉพาะฐานในเครื่อง จึงยอมเฉพาะ E2E_WRITE_DB=local
+ */
+function assertSelfOwnerLocal(): void {
+  // ตาราง self_owner_* มีเฉพาะฐานที่รัน migration 20261120081500 แล้ว: ฐานในเครื่องของ QA (30 พ.ย. 2026)
+  //   Supabase dev ยังไม่มี (Mos 25 พ.ย. 2026) และเลยวันเขียน PROD แล้ว จึงยอมเฉพาะ E2E_WRITE_DB=local
+  //   (assertWriteSetupDone ตรวจแล้วว่า .env.api ชี้ฐานเดียวกับค่านี้)
+  if (process.env[TEAM_DB_VARIABLE] !== 'local') {
+    throw new Error(`หยุดก่อนเรียก API: เทส self-owner (ห้องและสัญญา) รันได้เฉพาะ ${TEAM_DB_VARIABLE}=local (ตาราง self_owner_* มีเฉพาะฐานในเครื่อง)`);
+  }
+  // ที่เก็บไฟล์: ตัวกันที่ทำงานจริงคือ runId (assertTeamWriteTarget บังคับให้ SUPABASE_URL ใน .env.api เป็นฐานเดียวกับ local: write-guard.ts:253-265)
+  //   assertEnvFileStorageIsLocal ไม่ตรวจอะไรตั้งแต่ทีมตกลงให้เขียนฐานทีม (TEAM_DB_WRITES_AGREED, write-guard.ts:128) เรียกไว้เผื่อค่านั้นกลับเป็น false
+  assertEnvFileStorageIsLocal();
+  const malformed = malformedSelfOwnerUuidVariables();
+  if (malformed.length) throw new Error(`หยุดก่อนเรียก API: uuid รูปแบบผิด: ${malformed.join(', ')}`);
+  // เจ้าของ 2 คนต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชีบทบาทอื่น ไม่อย่างนั้นเคสเจ้าของต่างคน (SOR-003 ถึง 006) ไม่มีความหมาย
+  //   เทียบแบบตัวพิมพ์เล็ก เพราะตัวตรวจรูปแบบไม่สนตัวพิมพ์ (qa-accounts.ts:50) และคอลัมน์ uuid ของ PostgreSQL ก็ไม่สน
+  const known = allQaAccounts().flatMap((account) => (account.uuid === null ? [] : [account.uuid.toLowerCase()]));
+  const owners = [qaSelfOwner.uuid, qaSelfOwner2.uuid].flatMap((uuid) => (uuid === null ? [] : [uuid.toLowerCase()]));
+  if (new Set(owners).size !== owners.length || owners.some((uuid) => known.includes(uuid))) {
+    throw new Error(`หยุดก่อนเรียก API: ${qaSelfOwner.uuidVariable} กับ ${qaSelfOwner2.uuidVariable} ต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชี qa-* อื่น`);
+  }
 }
 
 export const test = base.extend<object, WriteWorkerFixtures>({
@@ -236,24 +276,7 @@ export const test = base.extend<object, WriteWorkerFixtures>({
   selfOwners: [
     async ({ playwright, runId }, use) => {
       void runId;
-      // ตาราง self_owner_* มีเฉพาะฐานที่รัน migration 20261120081500 แล้ว: ฐานในเครื่องของ QA (30 พ.ย. 2026)
-      //   Supabase dev ยังไม่มี (Mos 25 พ.ย. 2026) และเลยวันเขียน PROD แล้ว จึงยอมเฉพาะ E2E_WRITE_DB=local
-      //   (assertWriteSetupDone ตรวจแล้วว่า .env.api ชี้ฐานเดียวกับค่านี้)
-      if (process.env[TEAM_DB_VARIABLE] !== 'local') {
-        throw new Error(`หยุดก่อนเรียก API: เทสห้อง self-owner รันได้เฉพาะ ${TEAM_DB_VARIABLE}=local (ตาราง self_owner_* มีเฉพาะฐานในเครื่อง)`);
-      }
-      // ที่เก็บไฟล์: ตัวกันที่ทำงานจริงคือ runId (assertTeamWriteTarget บังคับให้ SUPABASE_URL ใน .env.api เป็นฐานเดียวกับ local: write-guard.ts:253-265)
-      //   assertEnvFileStorageIsLocal ไม่ตรวจอะไรตั้งแต่ทีมตกลงให้เขียนฐานทีม (TEAM_DB_WRITES_AGREED, write-guard.ts:128) เรียกไว้เผื่อค่านั้นกลับเป็น false
-      assertEnvFileStorageIsLocal();
-      const malformed = malformedSelfOwnerUuidVariables();
-      if (malformed.length) throw new Error(`หยุดก่อนเรียก API: uuid รูปแบบผิด: ${malformed.join(', ')}`);
-      // เจ้าของ 2 คนต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชีบทบาทอื่น ไม่อย่างนั้นเคสเจ้าของต่างคน (SOR-003 ถึง 006) ไม่มีความหมาย
-      //   เทียบแบบตัวพิมพ์เล็ก เพราะตัวตรวจรูปแบบไม่สนตัวพิมพ์ (qa-accounts.ts:50) และคอลัมน์ uuid ของ PostgreSQL ก็ไม่สน
-      const known = allQaAccounts().flatMap((account) => (account.uuid === null ? [] : [account.uuid.toLowerCase()]));
-      const owners = [qaSelfOwner.uuid, qaSelfOwner2.uuid].flatMap((uuid) => (uuid === null ? [] : [uuid.toLowerCase()]));
-      if (new Set(owners).size !== owners.length || owners.some((uuid) => known.includes(uuid))) {
-        throw new Error(`หยุดก่อนเรียก API: ${qaSelfOwner.uuidVariable} กับ ${qaSelfOwner2.uuidVariable} ต้องเป็นคนละบัญชี และไม่ซ้ำกับบัญชี qa-* อื่น`);
-      }
+      assertSelfOwnerLocal();
       // qaDevToken หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของเจ้าของห้อง (ไฟล์เทสข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง)
       const others: Array<[string, QaAccount]> = [
         ['qa-agent', qaAccounts.agent],
@@ -277,6 +300,24 @@ export const test = base.extend<object, WriteWorkerFixtures>({
         anonymous: new SelfOwnerRoomsApi(anon),
         publicSearch: (q: string) => anon.get('public/rooms/search', { q }),
       });
+      for (const context of contexts) await context.dispose();
+    },
+    { scope: 'worker' },
+  ],
+
+  selfOwnerContracts: [
+    async ({ playwright, runId }, use) => {
+      void runId;
+      assertSelfOwnerLocal();
+      const optional = [qaAccounts.tenant, qaAccounts.landlord].map((account) => (account.uuid === null ? null : account));
+      const contexts = await Promise.all([
+        contextFor(playwright, qaDevToken(qaSelfOwner)),
+        contextFor(playwright, qaDevToken(qaSelfOwner2)),
+        ...optional.flatMap((account) => (account === null ? [] : [contextFor(playwright, tokenOf(account))])),
+      ]);
+      const [a, b, ...rest] = contexts.map((context) => new PartyContractsApi(new ApiClient(context)));
+      const [tenant, landlord] = optional.map((account) => (account === null ? null : rest.shift() ?? null));
+      await use({ ownerA: a, ownerB: b, tenant, landlord });
       for (const context of contexts) await context.dispose();
     },
     { scope: 'worker' },
