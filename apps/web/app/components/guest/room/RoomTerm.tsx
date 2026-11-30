@@ -1,7 +1,8 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../../GuestLocaleProvider';
 import { formatPublicPrice, type PriceOptionView } from '@nestyk/feature-listing/public';
 import { CalendarIcon } from '../GuestIcons';
 import { useGuestSession } from '../GuestSession';

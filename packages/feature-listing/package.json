@@ -56,6 +56,10 @@
       "types": "./src/desktop.ts",
       "default": "./src/desktop.ts"
     },
+    "./maps": {
+      "types": "./src/maps.ts",
+      "default": "./src/maps.ts"
+    },
     "./public": {
       "types": "./src/public.ts",
       "default": "./src/public.ts"

@@ -1,7 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import type { SupportedLocale } from '@nestyk/i18n';
 import { criteriaFromSearchParams } from '@nestyk/feature-search';
 import type { PublicRoomSearchResult } from '@nestyk/types';
 import { EmptyState, ErrorState } from '../../../components/guest/GuestStates';

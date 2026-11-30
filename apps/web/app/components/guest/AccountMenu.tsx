@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { Link } from '../../../i18n/navigation';
 import { guestRoleChoices, type GuestProfile } from '../../../lib/guest-session';
 import { guestAccountOrigin } from '../../../lib/guest-site';

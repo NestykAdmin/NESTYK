@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../../../../components/GuestLocaleProvider';
 import { EmptyState } from '../../../../components/guest/GuestStates';
 import { localePath } from '../../../../../lib/guest-site';
 

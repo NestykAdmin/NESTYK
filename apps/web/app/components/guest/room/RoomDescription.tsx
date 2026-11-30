@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useId, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../../GuestLocaleProvider';
 
 /** Long descriptions show their first lines with "read more" (design A). The agent's text is shown as plain text. */
 const LONG_DESCRIPTION = 280;

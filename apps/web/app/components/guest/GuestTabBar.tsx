@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { Link, usePathname } from '../../../i18n/navigation';
 import { activeTabKey, GUEST_TABS, isGuestPageReady, showsTabBar, type GuestTabKey } from '../../../lib/guest-site';
 import { CalendarIcon, HeartIcon, HomeIcon, MoreIcon, RouteIcon, UserIcon } from './GuestIcons';

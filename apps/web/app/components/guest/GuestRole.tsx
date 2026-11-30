@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 // The tokens entry point only: the package root pulls every app component into the guest pages (Mos 27 Nov 2026).
 import { roleTileColors } from '@nestyk/ui/tokens';
 import { CheckIcon, HandshakeIcon, HomeIcon, KeyIcon, SearchIcon } from './GuestIcons';

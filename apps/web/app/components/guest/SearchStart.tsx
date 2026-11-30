@@ -1,7 +1,8 @@
 'use client';
 
 import React, { forwardRef, useEffect, useId, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { isRentPreset } from '@nestyk/feature-search';
 import { useRouter } from '../../../i18n/navigation';
 import { BEDROOM_CHOICES, findStartType, HOME_PROPERTY_TYPES, homeSearchHref, type HomeSearchInput } from '../../../lib/guest-home';

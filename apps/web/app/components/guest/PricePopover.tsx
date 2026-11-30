@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import { priceButtonText } from '../../../lib/guest-search';
 import { ChevronDownIcon } from './GuestIcons';
 import { PriceRangeField, type Price } from './PriceRangeField';

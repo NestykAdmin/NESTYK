@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { fillTemplate, getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import type { SupportedLocale } from '@nestyk/i18n';
 import { COOKIE_SETTINGS_HREF } from '@nestyk/ui/cookie-consent';
 import Link from 'next/link';
 import { guestPageMetadata } from '../../../../lib/guest-seo';

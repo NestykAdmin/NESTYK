@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import type { GuestSearchCriteria } from '@nestyk/feature-search';
 import type { PublicRoomCard, PublicRoomSearchResult } from '@nestyk/types';
 import { localePath } from '../../../lib/guest-site';

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import { Link, usePathname, useRouter } from '../../../i18n/navigation';
 import { inApp, onAppNavigate, openAppMenu, openAppNotifications } from '../../../lib/app-bridge-client';

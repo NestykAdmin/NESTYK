@@ -2,7 +2,8 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { Link, usePathname } from '../../../i18n/navigation';
 import type { GuestLocale } from '../../../i18n/routing';
 import { LANGUAGE_OPTIONS } from '../../../lib/guest-site';

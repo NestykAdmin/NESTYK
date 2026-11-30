@@ -1,6 +1,8 @@
 import React from 'react';
 import { COOKIE_SETTINGS_HREF } from '@nestyk/ui/cookie-consent';
-import { fillTemplate, getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import type { SupportedLocale } from '@nestyk/i18n';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import Link from 'next/link';
 import {

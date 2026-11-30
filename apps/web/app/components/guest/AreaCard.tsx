@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import { fillTemplate, type TranslationSchema } from '@nestyk/i18n';
+import type { TranslationSchema } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
 import type { PublicAreaSummary } from '@nestyk/types';
 import { formatPublicPrice } from '@nestyk/feature-listing/public';
 import { isGuestPageReady, localePath } from '../../../lib/guest-site';

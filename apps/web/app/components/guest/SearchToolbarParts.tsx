@@ -2,7 +2,8 @@
 
 import React, { useId } from 'react';
 import Link from 'next/link';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import type { GuestSearchCriteria } from '@nestyk/feature-search';
 import { SEARCH_SORT_OPTIONS, activeFilterCount, type FilterChip } from '../../../lib/guest-search';
 import { localePath } from '../../../lib/guest-site';
