@@ -746,6 +746,11 @@ export const en: TranslationSchema = {
     readDone: 'You have read to the end.',
     documentLoading: 'Loading the document…',
     documentFailed: 'Could not open the document.',
+    readNeedsDocument: 'Open the document first to read and sign it. Use Try again above.',
+    leaveSignTitle: 'Leave signing?',
+    leaveSignBody: 'Your tick and the signature you drew will be lost.',
+    leaveSignConfirm: 'Leave signing',
+    leaveSignStay: 'Keep signing',
     sampleDocument: 'Sample document (watermarked), not a real contract.',
   },
   selfOwnerIncome: {

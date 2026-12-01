@@ -756,6 +756,13 @@ export interface TranslationSchema {
     readDone: string;
     documentLoading: string;
     documentFailed: string;
+    /** QA 1 Dec 2026: the file did not open, so the tick (and signing) waits for it. */
+    readNeedsDocument: string;
+    /** QA 1 Dec 2026: closing the sign dialog after the tick or on the pad asks first. */
+    leaveSignTitle: string;
+    leaveSignBody: string;
+    leaveSignConfirm: string;
+    leaveSignStay: string;
     sampleDocument: string;
   };
   selfOwnerIncome: {

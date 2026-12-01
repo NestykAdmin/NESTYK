@@ -746,6 +746,11 @@ export const th: TranslationSchema = {
     readDone: 'อ่านจนจบแล้ว',
     documentLoading: 'กำลังโหลดเอกสาร…',
     documentFailed: 'เปิดเอกสารไม่สำเร็จ',
+    readNeedsDocument: 'เปิดเอกสารให้ได้ก่อน จึงจะอ่านและลงนามได้ กด ลองอีกครั้ง ด้านบน',
+    leaveSignTitle: 'ออกจากการลงนาม?',
+    leaveSignBody: 'สิ่งที่ติ๊กและลายเซ็นที่วาดไว้จะหายไป',
+    leaveSignConfirm: 'ออกจากการลงนาม',
+    leaveSignStay: 'ลงนามต่อ',
     sampleDocument: 'เอกสารตัวอย่าง (มีลายน้ำ) ไม่ใช่สัญญาจริง',
   },
   selfOwnerIncome: {

@@ -745,6 +745,11 @@ export const zh: TranslationSchema = {
     readDone: '已阅读至末尾。',
     documentLoading: '正在加载文件…',
     documentFailed: '无法打开文件。',
+    readNeedsDocument: '请先打开文件才能阅读和签署，请点击上方的“重试”。',
+    leaveSignTitle: '退出签署？',
+    leaveSignBody: '已勾选的内容和已画的签名将会丢失。',
+    leaveSignConfirm: '退出签署',
+    leaveSignStay: '继续签署',
     sampleDocument: '示例文件（带水印），并非真实合同。',
   },
   selfOwnerIncome: {

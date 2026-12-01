@@ -746,6 +746,11 @@ export const ja: TranslationSchema = {
     readDone: '最後まで読みました。',
     documentLoading: '書類を読み込み中…',
     documentFailed: '書類を開けませんでした。',
+    readNeedsDocument: '署名するには先に書類を開いてください。上の「再試行」を押してください。',
+    leaveSignTitle: '署名をやめますか？',
+    leaveSignBody: 'チェックと描いた署名は失われます。',
+    leaveSignConfirm: '署名をやめる',
+    leaveSignStay: '署名を続ける',
     sampleDocument: 'サンプル書類（透かし入り）。実際の契約ではありません。',
   },
   selfOwnerIncome: {

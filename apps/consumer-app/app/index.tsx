@@ -1718,6 +1718,7 @@ export function AppHomeScreen() {
           isDemoPreview={selfOwnerRooms.isDemoPreview}
           onAddListing={openCreateListing}
           ownerContact={selfOwnerContact}
+          onRetry={() => void selfOwnerRoomStore.refresh()}
         />
       ) : (
         <View style={styles.bodyContainer}>
@@ -1727,6 +1728,7 @@ export function AppHomeScreen() {
             isDemoPreview={selfOwnerRooms.isDemoPreview}
             onAddListing={openCreateListing}
             ownerContact={selfOwnerContact}
+            onRetry={() => void selfOwnerRoomStore.refresh()}
           />
         </View>
       );
