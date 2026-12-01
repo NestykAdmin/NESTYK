@@ -15,7 +15,8 @@ import { bangkokToday } from "../../billing/rent-schedule";
 import { asIsoDate, isIsoDate, shiftIsoDate } from "./lease-term";
 import { financialTotals } from "./financial-document";
 import type { ContractDocumentStorageService } from "./contract-document-storage.service";
-import { requireRentRoomId } from "./contract-room";
+import { dealCreatorWhere, dealRoomRef, findDealRoom, requireDealRoomRef, roomColumnSql, roomColumns, roomWhere, sameDealRoom } from "../deal-room";
+import { creatorOf, isNestyk, roomRowScope, userIdOf, type DealActor } from "../deal-scope";
 
 /**
  * D5 (AC-C.1 to C.4, Aof 26 Oct 2026): the agent cancels a deal (its booking letter and lease) before the room is
@@ -109,7 +110,7 @@ type DealRow = LeaseContractEntity & { formKind: string | null };
 /** The deal's booking letters and leases (same agent, lead, room and tenant), with their form, oldest first. */
 async function dealRows(manager: EntityManager, c: LeaseContractEntity, lock: boolean): Promise<DealRow[]> {
   const rows = await manager.find(LeaseContractEntity, {
-    where: { created_by_user_id: c.created_by_user_id, lead_id: c.lead_id, rent_room_id: requireRentRoomId(c), tenant_id: c.tenant_id },
+    where: { ...dealCreatorWhere(c), lead_id: c.lead_id, ...roomWhere(requireDealRoomRef(c)), tenant_id: c.tenant_id },
     order: { id: "ASC" },
     ...(lock ? { lock: { mode: "pessimistic_write" as const } } : {}),
   });
@@ -163,8 +164,9 @@ async function received(manager: EntityManager, open: DealRow[], lock: boolean) 
 /** Broker appointments for the room and tenant still in force today (AC-3.2: generated, under 1 year old). */
 function liveAppointments(manager: EntityManager, c: LeaseContractEntity, today: string, lock: boolean) {
   let query = manager.getRepository(LeaseContractEntity).createQueryBuilder("a")
-    .where("a.created_by_user_id = :agentId AND a.rent_room_id = :roomId AND a.tenant_id = :tenantId",
-      { agentId: c.created_by_user_id, roomId: c.rent_room_id, tenantId: c.tenant_id })
+    // C2.2: NESTYK's appointment of a self owner room counts whichever admin made it.
+    .where(`${c.self_owner_room_id != null ? "TRUE" : "a.created_by_user_id = :agentId"} AND ${roomColumnSql(requireDealRoomRef(c), "a").sql} AND a.tenant_id = :tenantId`,
+      { agentId: c.created_by_user_id, ...roomColumnSql(requireDealRoomRef(c), "a").params, tenantId: c.tenant_id })
     .leftJoin("a.template", "template")
     .leftJoin("a.agreement_type", "agreementType")
     .andWhere("a.status = 'active'")
@@ -177,16 +179,16 @@ function liveAppointments(manager: EntityManager, c: LeaseContractEntity, today:
   return query.getMany();
 }
 
-async function findOwn(db: DataSource | EntityManager, agentId: number, id: number) {
+async function findOwn(db: DataSource | EntityManager, agentId: DealActor | number, id: number) {
   const manager = db instanceof DataSource ? db.manager : db;
-  const c = await manager.findOne(LeaseContractEntity, { where: { id, created_by_user_id: agentId } });
+  const c = await manager.findOne(LeaseContractEntity, { where: { id, ...roomRowScope(agentId) } });
   if (!c) throw new NotFoundException("ไม่พบสัญญา");
   const [row] = (await dealRows(manager, c, false)).filter((r) => r.id === c.id);
   return row ?? Object.assign(c, { formKind: null });
 }
 
 /** What cancelling would close and the money involved, for the form (`GET /agent/contracts/:id/cancellation-preview`). */
-export async function dealCancellationPreview(db: DataSource, agentId: number, id: number): Promise<DealCancellationPreview> {
+export async function dealCancellationPreview(db: DataSource, agentId: DealActor | number, id: number): Promise<DealCancellationPreview> {
   const c = await findOwn(db, agentId, id);
   const rows = await dealRows(db.manager, c, false);
   const open = openRows(c, rows);
@@ -211,7 +213,7 @@ export async function dealCancellationPreview(db: DataSource, agentId: number, i
 export async function cancelDeal(
   db: DataSource,
   documents: ContractDocumentStorageService | undefined,
-  agentId: number,
+  agentId: DealActor | number,
   id: number,
   input: unknown,
   files: UploadedFile[] | undefined,
@@ -223,10 +225,10 @@ export async function cancelDeal(
   if (!documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสารสัญญา");
   const evidence: string[] = [];
   try {
-    for (const file of files ?? []) evidence.push((await documents.uploadAttachment(agentId, id, file)).path);
+    for (const file of files ?? []) evidence.push((await documents.uploadAttachment(userIdOf(agentId), id, file)).path);
     return await db.transaction(async (manager) => {
-      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
-      const room = await manager.findOne(RentRoomEntity, { where: { id: requireRentRoomId(initial), created_by_user_id: agentId }, lock: { mode: "pessimistic_write" } });
+      const lead = await manager.findOne(LeadEntity, { where: { id: initial.lead_id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
+      const room = await findDealRoom(manager, agentId, requireDealRoomRef(initial), true);
       if (!lead || !room) throw new NotFoundException("ไม่พบลีดหรือห้องของดีลนี้");
       const rows = await dealRows(manager, initial, true);
       const c = rows.find((row) => row.id === id);
@@ -240,7 +242,7 @@ export async function cancelDeal(
       for (const row of open)
         await manager.update(LeaseContractEntity, { id: row.id }, {
           status: "cancelled", end_reason_id: reason.id, end_reason_note: b.reason, effective_end_date: today,
-          end_recorded_at: at, end_recorded_by_user_id: agentId,
+          end_recorded_at: at, end_recorded_by_user_id: userIdOf(agentId),
         });
       await manager.update(AgreementSignInviteEntity, { agreement_id: In(ids), used_at: IsNull(), revoked_at: IsNull() }, { revoked_at: at });
       // Aof (step 15): the deal's unpaid invoices are cancelled with it. A booking letter's invoice is on the letter,
@@ -249,14 +251,14 @@ export async function cancelDeal(
         await manager.update(AgentInvoiceEntity, {
           lease_contract_id: In(money.leaseIds), invoice_kind: "deposit", receipt_pdf_path: IsNull(), receipt_document_no: IsNull(), voided_at: IsNull(),
         }, { voided_at: at });
-      if (lead.status === "booked" && lead.rent_room_id === c.rent_room_id && lead.tenant_id === c.tenant_id && !lead.booking_released_at)
+      if (lead.status === "booked" && sameDealRoom(dealRoomRef(lead), dealRoomRef(c)) && lead.tenant_id === c.tenant_id && !lead.booking_released_at)
         await manager.update(LeadEntity, { id: lead.id }, { booking_released_at: at });
       for (const tenancyId of new Set(open.map((row) => row.room_tenancy_id).filter((tid) => tid != null))) {
         const others = await manager.getRepository(LeaseContractEntity).createQueryBuilder("other")
           .where("other.room_tenancy_id = :tenancyId AND other.id NOT IN (:...ids)", { tenancyId, ids })
           .andWhere("other.status NOT IN (:...ended)", { ended: ENDED }).getCount();
         if (!others)
-          await manager.update(RoomTenancyEntity, { id: tenancyId, created_by_user_id: agentId, status: "prospect" }, { status: "moved_out" });
+          await manager.update(RoomTenancyEntity, { id: tenancyId, ...creatorOf(agentId), status: "prospect" }, { status: "moved_out" });
       }
       let appointmentEnded = false;
       if (b.endAppointment) {
@@ -266,14 +268,14 @@ export async function cancelDeal(
         for (const appointment of appointments)
           await manager.update(LeaseContractEntity, { id: appointment.id, status: "active" }, {
             status: "terminated", end_reason_id: withdrew!.id, end_reason_note: b.reason, effective_end_date: today,
-            end_recorded_at: at, end_recorded_by_user_id: agentId, terminated_at: at,
+            end_recorded_at: at, end_recorded_by_user_id: userIdOf(agentId), terminated_at: at,
           });
         appointmentEnded = appointments.length > 0;
       }
       const amounts = dealMoney(b.atFault, money.booking, money.deposit, b.notifiedOn);
       const main = [...open].reverse().find((row) => row.formKind === "lease") ?? open[open.length - 1];
       const saved = await manager.save(DealCancellationEntity, manager.create(DealCancellationEntity, {
-        agent_user_id: agentId, lead_id: c.lead_id, rent_room_id: requireRentRoomId(c), tenant_id: c.tenant_id ?? null,
+        agent_user_id: userIdOf(agentId), lead_id: c.lead_id, ...roomColumns(requireDealRoomRef(c)), tenant_id: c.tenant_id ?? null,
         lease_contract_id: main.id, contract_ids: ids, at_fault: b.atFault, reason: b.reason, evidence_paths: evidence,
         notified_on: b.notifiedOn, booking_received: amounts.bookingReceived.toFixed(2), deposit_received: amounts.depositReceived.toFixed(2),
         forfeited_amount: amounts.forfeitedAmount.toFixed(2), refund_amount: amounts.refundAmount.toFixed(2),
@@ -288,16 +290,19 @@ export async function cancelDeal(
 }
 
 /** The cancellation that closed agreement `id`, if any. */
-export function cancellationOf(manager: EntityManager, agentId: number, id: number) {
+export function cancellationOf(manager: EntityManager, agentId: DealActor | number, id: number) {
   return manager.getRepository(DealCancellationEntity).createQueryBuilder("dc")
-    .where("dc.agent_user_id = :agentId AND :id = ANY(dc.contract_ids)", { agentId, id }).getOne();
+    // C2 review #1: NESTYK's cancellations whichever admin made them; an agent's own, never on a self owner room.
+    .where(isNestyk(agentId)
+      ? "dc.self_owner_room_id IS NOT NULL AND :id = ANY(dc.contract_ids)"
+      : "dc.agent_user_id = :agentId AND dc.self_owner_room_id IS NULL AND :id = ANY(dc.contract_ids)", { agentId: userIdOf(agentId), id }).getOne();
 }
 
 /** The agent records the refund once, with its proof (POST /agent/contracts/:id/cancellation/refund; AC-S.2). */
 export async function recordDealRefund(
   db: DataSource,
   documents: ContractDocumentStorageService | undefined,
-  agentId: number,
+  agentId: DealActor | number,
   id: number,
   input: unknown,
   file: UploadedFile | undefined,
@@ -309,11 +314,11 @@ export async function recordDealRefund(
   const { refundedOn } = validateRefund(input, bangkokToday(), asIsoDate(row.notified_on) || null);
   if (!file?.buffer?.length) throw new BadRequestException("กรุณาแนบหลักฐานการคืนเงิน (รูปหรือ PDF)");
   if (!documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสารสัญญา");
-  const proof = (await documents.uploadAttachment(agentId, row.lease_contract_id, file)).path;
+  const proof = (await documents.uploadAttachment(userIdOf(agentId), row.lease_contract_id, file)).path;
   try {
     const result = await db.getRepository(DealCancellationEntity).update(
       { id: row.id, refunded_on: IsNull() },
-      { refunded_on: refundedOn, refund_proof_path: proof, refund_recorded_at: new Date(), refund_recorded_by_user_id: agentId },
+      { refunded_on: refundedOn, refund_proof_path: proof, refund_recorded_at: new Date(), refund_recorded_by_user_id: userIdOf(agentId) },
     );
     if (result.affected !== 1) throw new ConflictException("บันทึกคืนเงินแล้ว");
   } catch (error) {

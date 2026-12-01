@@ -500,6 +500,8 @@ export interface TranslationSchema {
     brandTag: string;
     workspaceLabel: string;
     main: string;
+    /** C2.4: NESTYK's deals on self owner rooms, worked on the agent's pages. */
+    deals: { leads: string; tenants: string; createDeal: string; createDealFailed: string };
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: string;
@@ -532,6 +534,17 @@ export interface TranslationSchema {
       sent: string;
       agentRoom: string;
       nestykRoom: string;
+      /** Round B (Jom 30 Nov 2026): the admin who took the request, {name}. */
+      handledByAdmin: string;
+      /** Round B fixes: a self owner room's label, its public id {id}, the owner {name} and the owner's phone. */
+      selfOwnerRoom: string;
+      roomCode: string;
+      ownerSelf: string;
+      ownerPhone: string;
+      /** Jom 30 Nov 2026: the confirm before taking a request. */
+      takeTitle: string;
+      takeBody: string;
+      takeConfirm: string;
       guest: string;
       phone: string;
       email: string;
@@ -743,6 +756,13 @@ export interface TranslationSchema {
     readDone: string;
     documentLoading: string;
     documentFailed: string;
+    /** QA 1 Dec 2026: the file did not open, so the tick (and signing) waits for it. */
+    readNeedsDocument: string;
+    /** QA 1 Dec 2026: closing the sign dialog after the tick or on the pad asks first. */
+    leaveSignTitle: string;
+    leaveSignBody: string;
+    leaveSignConfirm: string;
+    leaveSignStay: string;
     sampleDocument: string;
   };
   selfOwnerIncome: {
@@ -760,6 +780,8 @@ export interface TranslationSchema {
     overdue: string;
     /** Status filter word, no day count (Jom 25 Nov 2026). */
     filterOverdue: string;
+    /** Slip sent, not confirmed yet (self owner bills, 27 Nov 2026). */
+    awaiting_review: string;
     paidOn: string;
     dueOn: string;
     /** Month dropdown label; the arrows either side step one month (Jom 24 Nov 2026). */
@@ -1458,6 +1480,8 @@ export interface TranslationSchema {
       phoneCopied: string;
       scoreOverallLabel: string;
       matchedTitle: string;
+      dealRoomTitle: string;
+      dealRoomLoadError: string;
       matchedTitleCount: string;
       matchedTitleCapped: string;
       /** Matched rooms without a viewing, shown under the viewings list */

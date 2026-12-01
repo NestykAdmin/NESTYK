@@ -9,11 +9,13 @@ function brokerAppointmentLookup(pairs, agentId, log = []) {
   for (const key of ['leftJoin', 'select', 'addSelect', 'distinct', 'where', 'andWhere'])
     q[key] = (...args) => {
       log.push([key, ...args]);
+      // C2.2: NESTYK's appointments of self owner rooms count whichever admin made them.
+      if (args[0] === '(c.self_owner_room_id IS NOT NULL)') seen.nestyk = true;
       if (args[1] && typeof args[1] === 'object') Object.assign(seen, args[1]);
       return q;
     };
   q.getRawMany = async () =>
-    (seen.agentId === agentId ? pairs() : [])
+    (seen.nestyk || seen.agentId === agentId ? pairs() : [])
       .filter(([room, tenant]) => (!seen.roomIds || seen.roomIds.includes(room)) && (!seen.tenantIds || seen.tenantIds.includes(tenant)))
       .map(([roomId, tenantId]) => ({ roomId: String(roomId), tenantId: String(tenantId) }));
   return q;

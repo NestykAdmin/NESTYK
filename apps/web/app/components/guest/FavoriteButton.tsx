@@ -3,6 +3,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { HeartIcon } from './GuestIcons';
 import { useSavedRooms } from './SavedRooms';
+import { isSavedRoomId } from '../../../lib/guest-saved';
 import { SignInPrompt, type SignInPromptRoom } from './SignInPrompt';
 
 /**
@@ -26,6 +27,8 @@ export function FavoriteButton({
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
+  // A room that cannot be saved yet (self owner "so-<id>", round B): no heart (Jom 30 Nov 2026).
+  if (!isSavedRoomId(roomId)) return null;
 
   if (saved.status === 'off') {
     return (

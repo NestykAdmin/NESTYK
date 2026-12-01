@@ -35,6 +35,7 @@ test('formats standard contract numbers for reservation and lease', () => {
 });
 test('broker appointment defaults pick rent matching lead lease duration', () => {
   const { pickBrokerRentFromRoom } = require('../src/agent/contracts/broker-appointment.ts');
+
   assert.deepEqual(
     pickBrokerRentFromRoom(
       {
@@ -572,7 +573,7 @@ test('D1: a new reservation letter needs a valid broker appointment for the room
   const withLookup = (f, pairs, asked) => {
     const base = f.service.db.getRepository;
     f.service.db.getRepository = (entity) => {
-      if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
+      if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
       if (entity === LeaseContractEntity) return { ...base(entity), createQueryBuilder: appointmentQuery(pairs, asked) };
       return base(entity);
     };
@@ -636,6 +637,29 @@ test('D1: the broker appointment lookup builds valid SQL with the real entities'
   assert.deepEqual(built[1][1].slice(2), [3, 2]);
 });
 
+test('C2 fix: NESTYK reads the contracts of self owner rooms; an agent still reads only its agent room contracts', async () => {
+  // The contract reads (list, view, sign, PDFs, draft save) all go through query(). For NESTYK it asked for
+  // self_owner_room_id IS NOT NULL and IS NULL at once, so an admin found no contract, even one just saved.
+  const fs = require('node:fs'); const path = require('node:path'); const { DataSource } = require('typeorm');
+  const { nestykActor } = require('../src/agent/deal-scope.ts');
+  const dir = path.join(__dirname, '../src/entities');
+  const entities = fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))
+    .flatMap((f) => Object.values(require(path.join(dir, f))).filter((v) => typeof v === 'function'));
+  const ds = new DataSource({ type: 'postgres', entities });
+  await ds.buildMetadatas();
+  const service = new AgentContractsService({ getRepository: (entity) => ds.getRepository(entity) });
+  const sqlOf = (actor) => service['query'](actor).andWhere('c.id = :id', { id: 1 }).getQueryAndParameters()[0];
+  const where = (sql) => sql.slice(sql.indexOf(' WHERE '));
+  const nestyk = sqlOf(nestykActor(900));
+  assert.match(where(nestyk), /"c"\."self_owner_room_id" IS NOT NULL/);
+  assert.doesNotMatch(where(nestyk), /"c"\."self_owner_room_id" IS NULL/, 'NESTYK must not also require an agent room');
+  assert.match(nestyk, /LEFT JOIN "self_owner_rooms" "selfOwnerRoom"/, 'the self owner room, for the contract labels');
+  assert.match(nestyk, /LEFT JOIN "properties" "selfOwnerProperty"/);
+  const agent = sqlOf(7);
+  assert.match(where(agent), /"c"\."self_owner_room_id" IS NULL/, 'an agent still never reads a self owner contract');
+  assert.doesNotMatch(agent, /"self_owner_rooms"/, 'the agent query is unchanged');
+});
+
 test('D1: contract candidates say which booked tenants can start a reservation letter', async () => {
   const leads = [{ id: 1, tenant: { id: 2, name: 'A' }, rent_room: { id: 3, room_id: '301', property: { name: 'P' } } },
     { id: 4, tenant: { id: 5, name: 'B' }, rent_room: { id: 6, room_id: '601', property: null, listing_title: 'L' } }];
@@ -689,7 +713,7 @@ function withOffer(f, offer, latest = offer) {
   const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
   const base = f.service.db.getRepository;
   f.service.db.getRepository = (entity) => {
-    if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
+    if (entity === LeadEntity) return { findOneBy: async (where) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return { id: 1, rent_room_id: 3, tenant_id: 2 }; } };
     if (entity === DealOfferEntity) return { findOne: async ({ where }) => { assert.deepEqual(where, { lead_id: 1, rent_room_id: 3, status: 'confirmed' }); return offer; } };
     return base(entity);
   };
@@ -819,7 +843,7 @@ test('D2: the letter defaults carry the confirmed offer\'s numbers for the lead\
     rent_room: { id: 3, room_id: '1201', listing_title: null, owner_id: null, property_owner_id: null, advance_rent_months: 2, deposit_months: 1, property: { name: 'Aria', address: '1 Road' } } };
   let offer = confirmedOfferRow; const asked = [];
   const service = new AgentContractsService({ getRepository: (entity) => {
-    if (entity === LeadEntity) return { findOne: async ({ where }) => { assert.deepEqual(where, { id: 1, created_by_user_id: 7 }); return lead; } };
+    if (entity === LeadEntity) return { findOne: async ({ where }) => { assert.deepEqual(scoped(where), { id: 1, created_by_user_id: 7 }); return lead; } };
     if (entity === DealOfferEntity) return { findOne: async ({ where }) => { asked.push(where); return offer; } };
     if (entity === PropertyOwnerEntity || entity === UserEntity) return { findOneBy: async () => null };
     if (entity === RentRoomContactEntity) return { find: async () => [] };
@@ -859,3 +883,11 @@ test('AC-8.1 (Aof 29 Oct 2026): the renewal commission is typed with the renewal
   assert.equal(service['forParty'](view, ['owner']).data.renewalCommission, '7500.00');
   assert.equal(service['forParty'](view, ['tenant']).data.renewalCommission, undefined, 'the tenant does not see it');
 });
+
+// C1 (Jom 30 Nov 2026): agent lookups now also require an agent room (self_owner_room_id IS NULL, deal-scope.ts).
+// Checks that part and returns the rest, so the assertions below keep pinning what they pinned before.
+function scoped(where) {
+  assert.equal(where?.self_owner_room_id?._type, 'isNull', 'agent lookups require an agent room');
+  const { self_owner_room_id, ...rest } = where;
+  return rest;
+}

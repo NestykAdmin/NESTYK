@@ -13,4 +13,6 @@ export interface SelfOwnerRoomsPageProps {
   onAddListing?: () => void;
   /** The owner's profile contact, handed to the room edit form. */
   ownerContact?: { name: string; phone: string };
+  /** Loads the rooms again after a failed load (QA 1 Dec 2026: "Try again" on the error state). */
+  onRetry?: () => void;
 }

@@ -14,6 +14,7 @@ const { LeaseContractEntity } = require('../src/entities/lease-contract.entity.t
 const { AgreementSignInviteEntity } = require('../src/entities/agreement-sign-invite.entity.ts');
 const { LeadEntity } = require('../src/entities/lead.entity.ts');
 const { RentRoomEntity } = require('../src/entities/rent-room.entity.ts');
+const { SelfOwnerRoomEntity } = require('../src/entities/self-owner-room.entity.ts');
 const { UserEntity } = require('../src/entities/user.entity.ts');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common');
@@ -87,10 +88,13 @@ function harness() {
   const table = (entity) => (entity === DealOfferEntity ? state.offers : entity === LeadEntity ? state.leads
     : entity === RentRoomEntity ? state.rooms : entity === UserEntity ? state.users : entity === LeaseContractEntity ? state.contracts
     : entity === DealOfferRevisionEntity ? state.revisions : entity === AgreementSignInviteEntity ? state.invites
+    // C2.2: self owner rooms (NESTYK deals); none unless a test adds them.
+    : entity === SelfOwnerRoomEntity ? (state.selfOwnerRooms ??= [])
     : assert.fail(`unexpected entity ${entity?.name}`));
-  const matches = (row, where = {}) => Object.entries(where).every(([key, value]) => {
+  const matches = (row, where = {}) => Array.isArray(where) ? where.some((one) => matches(row, one)) : Object.entries(where).every(([key, value]) => {
     if (value && typeof value === 'object' && value._type === 'in') return value._value.includes(row[key]);
     if (value && typeof value === 'object' && value._type === 'isNull') return row[key] == null;
+    if (value && typeof value === 'object' && value._type === 'not' && value._value?._type === 'isNull') return row[key] != null;
     if (value && typeof value === 'object' && value._type === 'not') return row[key] !== value._value;
     if (value && typeof value === 'object') assert.fail(`unsupported where ${key}`);
     return row[key] === value;

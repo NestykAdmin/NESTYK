@@ -85,6 +85,7 @@ export function SelfOwnerRoomsPage({
   initialFilter = "all",
   onAddListing,
   ownerContact,
+  onRetry,
 }: SelfOwnerRoomsPageProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
@@ -256,7 +257,7 @@ export function SelfOwnerRoomsPage({
           ))}
         </div>
       );
-    if (status === "error") return <WebState kind="error" />;
+    if (status === "error") return <WebState kind="error" onRetry={onRetry} />;
     if (!shown.length) return filtered ? <WebState kind="filtered" onClearFilters={clearAll} /> : <WebState kind="empty" {...emptyState} />;
     return (
       <ul className="awr-grid" aria-label={copy.title}>
@@ -424,6 +425,7 @@ export function SelfOwnerRoomsPage({
               }}
               onRowPress={(room) => setSelected(room.id)}
               rowLabel={(room) => room.title}
+              onRetry={onRetry}
               skeletonRows={8}
               testID="self-owner-rooms-table"
             />

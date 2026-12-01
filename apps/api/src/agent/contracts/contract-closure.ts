@@ -16,7 +16,8 @@ import { asIsoDate, isIsoDate } from "./lease-term";
 import { bangkokToday } from "../../billing/rent-schedule";
 import { DEAL_CANCELLATION_REASONS } from "./deal-cancellation";
 import { RESERVATION_FULFILLED_REASON } from "./reservation-fulfilment";
-import { requireRentRoomId } from "./contract-room";
+import { dealCreatorWhere, dealRoomRef, findDealRoom, requireDealRoomRef, roomColumnSql, roomWhere, sameDealRoom } from "../deal-room";
+import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
 
 const ENDED = ["cancelled", "expired", "terminated"];
 
@@ -62,22 +63,20 @@ async function billingSummary(manager: EntityManager, id: number, end: string): 
 }
 
 /** Parent lock serializes closure with billing issuance; lead/room order matches draft creation. */
-export async function closeLeaseContract(db: DataSource, agentId: number, id: number, input: unknown) {
+export async function closeLeaseContract(db: DataSource, agentId: DealActor | number, id: number, input: unknown) {
   const b = validateContractClosure(input);
-  const initial = await db.getRepository(LeaseContractEntity).findOneBy({ id, created_by_user_id: agentId });
+  const initial = await db.getRepository(LeaseContractEntity).findOneBy({ id, ...roomRowScope(agentId) });
   if (!initial) throw new NotFoundException("ไม่พบสัญญา");
   return db.transaction(async manager => {
     const lead = await manager.findOne(LeadEntity, {
-      where: { id: initial.lead_id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+      where: { id: initial.lead_id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
     });
-    const room = await manager.findOne(RentRoomEntity, {
-      where: { id: requireRentRoomId(initial), created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
-    });
+    const room = await findDealRoom(manager, agentId, requireDealRoomRef(initial), true);
     const c = await manager.findOne(LeaseContractEntity, {
-      where: { id, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
+      where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
     });
     if (!c || !lead || !room) throw new NotFoundException("ไม่พบสัญญา ผู้เช่า หรือห้องที่คุณมีสิทธิ์จัดการ");
-    if (c.lead_id !== initial.lead_id || c.rent_room_id !== initial.rent_room_id)
+    if (c.lead_id !== initial.lead_id || !sameDealRoom(dealRoomRef(c), dealRoomRef(initial)))
       throw new ConflictException("ข้อมูลสัญญาถูกเปลี่ยนแล้ว กรุณาเปิดใหม่");
     const template = await manager.findOneBy(AgreementTemplateEntity, { id: c.template_id });
     if (!template || !["lease", "renewal"].includes(template.form_kind))
@@ -123,7 +122,7 @@ export async function closeLeaseContract(db: DataSource, agentId: number, id: nu
     if (status !== "expired" && allocated)
       throw new ConflictException("ต้องจัดการเงินประกันที่อนุมัติยกยอดมาก่อนปิดสัญญานี้");
     await finishLeaseClosure(manager, c, lead, {
-      status, reasonId: reason.id, note: b.note || null, effectiveEndDate: b.effectiveEndDate, recordedBy: agentId,
+      status, reasonId: reason.id, note: b.note || null, effectiveEndDate: b.effectiveEndDate, recordedBy: userIdOf(agentId),
     });
     return billingSummary(manager, id, b.effectiveEndDate);
   });
@@ -162,18 +161,18 @@ async function releaseStay(manager: EntityManager, c: LeaseContractEntity, lead:
   const id = c.id;
   const remaining = manager.getRepository(LeaseContractEntity).createQueryBuilder("other")
     .leftJoin("other.template", "template")
-    .where("other.lead_id = :leadId AND other.rent_room_id = :roomId AND other.id <> :id",
-      { leadId: c.lead_id, roomId: c.rent_room_id, id })
+    .where(`other.lead_id = :leadId AND ${roomColumnSql(requireDealRoomRef(c), "other").sql} AND other.id <> :id`,
+      { leadId: c.lead_id, ...roomColumnSql(requireDealRoomRef(c), "other").params, id })
     .andWhere("other.status NOT IN (:...ended)", { ended: ENDED })
     .andWhere("template.form_kind IN ('lease', 'renewal')");
-  if (lead && !await remaining.getCount() && lead.rent_room_id === c.rent_room_id)
+  if (lead && !await remaining.getCount() && sameDealRoom(dealRoomRef(lead), dealRoomRef(c)))
     await manager.update(LeadEntity, { id: lead.id }, { booking_released_at: recorded });
   const sameOccupancy = await manager.getRepository(LeaseContractEntity).createQueryBuilder("other")
     .where("other.room_tenancy_id = :tenancyId AND other.id <> :id", { tenancyId: c.room_tenancy_id, id })
     .andWhere("other.status NOT IN (:...ended)", { ended: ENDED }).getCount();
   if (!sameOccupancy) {
-    const moved = await manager.update(RoomTenancyEntity, { id: c.room_tenancy_id, tenant_id: c.tenant_id, rent_room_id: c.rent_room_id,
-      created_by_user_id: c.created_by_user_id }, { status: "moved_out",
+    const moved = await manager.update(RoomTenancyEntity, { id: c.room_tenancy_id, tenant_id: c.tenant_id, ...roomWhere(requireDealRoomRef(c)),
+      ...dealCreatorWhere(c) }, { status: "moved_out",
         move_out_date: () => `GREATEST(move_out_date, '${moveOutDate}'::date)` });
     if (moved.affected !== 1)
       throw new ConflictException("ข้อมูลการเข้าพักไม่ตรงกับสัญญา กรุณาตรวจสอบก่อนปิดสัญญา");

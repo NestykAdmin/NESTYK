@@ -86,9 +86,10 @@ test('detail view by kind: lease and renewal', () => {
   assert.deepEqual(renewal.party, { name: 'ณัฐวุฒิ ใจดี', role: so.tenant, phone: '081-234-5601', initial: 'ณ' });
   assert.deepEqual(renewal.tiles.map(t => [t.label, t.value, t.note]), [
     [so.monthlyRent, '฿18,000', undefined],
-    [so.advanceRent, '฿18,000', interpolate(so.monthsCount, { n: 1 })],
+    // QA 1 Dec 2026 (Aof, item 4): a renewal has no advance rent, so no tile.
     [so.deposit, '฿36,000', interpolate(so.monthsCount, { n: 2 })],
   ]);
+  assert.ok(viewOf('c-r1-lease').tiles.some((t) => t.label === so.advanceRent), 'a lease keeps it');
   assert.equal(renewal.renewsFrom.id, 'c-r1-lease');
   assert.equal(renewal.renewsFrom.label, `${so.renewsFrom} ${so.kind.lease} · 2025-04-01 – 2026-03-31`);
   const ended = viewOf('c-r1-lease');
@@ -239,7 +240,7 @@ test('web room dialog: a contract opens its read-only detail with a back button'
   for (const value of [so.advanceRent, so.deposit, '18,000']) assert.ok(lease.includes(value), value);
   // Layout A: progress bar and money tiles; the renewed contract opens from its row.
   const renewal = roomDialog('r1', { initialContractId: 'c-r1', now });
-  assert.equal(renewal.filter(n => n?.props?.className === 'soc-tile').length, 3);
+  assert.equal(renewal.filter(n => n?.props?.className === 'soc-tile').length, 2, 'rent and deposit; no advance rent on a renewal (QA 1 Dec 2026)');
   const bar = renewal.find(n => n?.props?.role === 'progressbar');
   assert.equal(bar.props['aria-valuenow'], 8);
   assert.equal(bar.props['aria-valuemax'], 12);
@@ -348,7 +349,7 @@ test('phone room contracts: list newest first, a contract opens its detail with 
   assert.equal(typeof byTestId(detail, 'soc-back')[0].props.onPress, 'function');
   assert.equal(byTestId(detail, 'soc-document')[0].props.disabled, true);
   const renewalPhone = phoneRoom('r1', { initialContractId: 'c-r1', now });
-  assert.equal(byTestId(renewalPhone, 'soc-tile-').length, 3);
+  assert.equal(byTestId(renewalPhone, 'soc-tile-').length, 2, 'no advance rent on a renewal (QA 1 Dec 2026)');
   assert.equal(byTestId(renewalPhone, 'soc-progress').length, 1);
   assert.equal(typeof byTestId(renewalPhone, 'soc-renews-from')[0].props.onPress, 'function');
   const broker = texts(phoneRoom('r5', { initialContractId: 'c-r5-broker' })).join('|');
@@ -611,7 +612,7 @@ const incomeRowsOf = (t) => t.filter(n => n?.type === 'tr' && String(n.props['da
 test('income status filter: counts every state; a filter keeps only that state', () => {
   const rows = lib().selfOwnerRentForMonth(contracts(), 2026, 11, now);
   const counts = lib().countSelfOwnerRent(rows);
-  assert.deepEqual(lib().SELF_OWNER_RENT_FILTERS, ['all', 'overdue', 'due', 'paid']);
+  assert.deepEqual(lib().SELF_OWNER_RENT_FILTERS, ['all', 'overdue', 'awaiting_review', 'due', 'paid']);
   assert.equal(counts.all, rows.length);
   for (const state of ['paid', 'due', 'overdue']) {
     assert.equal(counts[state], rows.filter(r => r.state === state).length, state);
@@ -631,10 +632,11 @@ test('web income: status dropdown with counts narrows the rows; the summary stil
   const optionsOf = (t) => nodes(select(t).props.children).filter(n => n?.type === 'option');
   const tree = incomeWeb();
   assert.equal(select(tree).props.value, 'all');
-  assert.deepEqual(optionsOf(tree).map(o => o.props.value), ['all', 'overdue', 'due', 'paid']);
+  assert.deepEqual(optionsOf(tree).map(o => o.props.value), ['all', 'overdue', 'awaiting_review', 'due', 'paid']);
   assert.deepEqual(optionsOf(tree).map(label), [
     `${rooms.filterLabel}: ${rooms.filterAll} (${counts.all})`,
     `${inc.filterOverdue} (${counts.overdue})`,
+    `${inc.awaiting_review} (${counts.awaiting_review})`,
     `${inc.due} (${counts.due})`,
     `${inc.paid} (${counts.paid})`,
   ]);
@@ -660,11 +662,12 @@ test('phone income: status chips with counts narrow the cards; no match shows cl
   const counts = lib().countSelfOwnerRent(rows);
   const tree = incomePhone();
   const chips = byTestId(tree, 'soi-filter-');
-  assert.deepEqual(chips.map(c => c.props.testID), ['soi-filter-all', 'soi-filter-overdue', 'soi-filter-due', 'soi-filter-paid']);
-  assert.deepEqual(chips.map(c => c.props.accessibilityState.selected), [true, false, false, false]);
+  assert.deepEqual(chips.map(c => c.props.testID), ['soi-filter-all', 'soi-filter-overdue', 'soi-filter-awaiting_review', 'soi-filter-due', 'soi-filter-paid']);
+  assert.deepEqual(chips.map(c => c.props.accessibilityState.selected), [true, false, false, false, false]);
   assert.deepEqual(chips.map(c => texts(nodes(c.props.children))), [
     [rooms.filterAll, String(counts.all)],
     [inc.filterOverdue, String(counts.overdue)],
+    [inc.awaiting_review, String(counts.awaiting_review)],
     [inc.due, String(counts.due)],
     [inc.paid, String(counts.paid)],
   ]);
@@ -677,7 +680,7 @@ test('phone income: status chips with counts narrow the cards; no match shows cl
   assert.ok(!texts(none).includes(inc.empty));
   assert.equal(byTestId(none, 'soi-clear').length, 1);
   // While loading the chips show no counts.
-  assert.deepEqual(byTestId(incomePhone({ status: 'loading' }), 'soi-filter-').map(c => texts(nodes(c.props.children)).length), [1, 1, 1, 1]);
+  assert.deepEqual(byTestId(incomePhone({ status: 'loading' }), 'soi-filter-').map(c => texts(nodes(c.props.children)).length), [1, 1, 1, 1, 1]);
 });
 
 test('income filter copy: "overdue" without a day count, in every locale', () => {

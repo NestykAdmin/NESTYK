@@ -1,6 +1,7 @@
 import { Entity, Column, ManyToOne, JoinColumn, OneToMany, Check, Index } from "typeorm";
 import { SerialTimestampEntity } from './base.entity';
 import { RentRoomEntity } from './rent-room.entity';
+import { SelfOwnerRoomEntity } from './self-owner-room.entity';
 import { UserEntity } from './user.entity';
 import { MasterRoomTypeEntity } from './master-room-type.entity';
 import { MasterVisaTypeEntity } from './master-visa-type.entity';
@@ -25,6 +26,9 @@ export type LeadStatus = 'new' | 'inprogress' | 'lost' | 'booked';
 @Check("chk_leads_other_contacts_array", "(jsonb_typeof(other_contacts) = 'array'::text)")
 @Check("chk_leads_radius_km", "((radius_km IS NULL) OR (radius_km = ANY (ARRAY[1, 3, 5])))")
 @Check("chk_leads_status", "((status)::text = ANY ((ARRAY['new'::character varying, 'inprogress'::character varying, 'lost'::character varying, 'booked'::character varying])::text[]))")
+// C1 (Jom 30 Nov 2026): at most one room, agent or self owner (migration *_self_owner_deal_rooms.sql).
+@Check("chk_leads_one_room", "num_nonnulls(rent_room_id, self_owner_room_id) <= 1")
+@Index("uq_leads_one_booked_per_self_owner_room", ["self_owner_room_id"], { unique: true, where: "((status)::text = 'booked'::text) AND (booking_released_at IS NULL)" })
 @Entity({ name: 'leads' })
 export class LeadEntity extends SerialTimestampEntity {
   @Column({ type: 'int', nullable: true })
@@ -154,6 +158,15 @@ export class LeadEntity extends SerialTimestampEntity {
   @ManyToOne(() => RentRoomEntity, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: "rent_room_id", foreignKeyConstraintName: "leads_rent_room_id_fkey" })
   rent_room: RentRoomEntity | null;
+
+  /** C1: a self owner room instead of rent_room_id (NESTYK admin's deal), never both. */
+  @Index("idx_leads_self_owner_room_id")
+  @Column({ type: 'int', nullable: true })
+  self_owner_room_id: number | null;
+
+  @ManyToOne(() => SelfOwnerRoomEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: "self_owner_room_id", foreignKeyConstraintName: "leads_self_owner_room_id_fkey" })
+  self_owner_room: SelfOwnerRoomEntity | null;
 
   @ManyToOne(() => TenantEntity, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: "tenant_id", foreignKeyConstraintName: "fk_leads_tenant_id" })

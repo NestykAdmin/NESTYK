@@ -114,6 +114,16 @@ export function SelfOwnerRoomContractsDialog({
   // The separate sign page (option B, Jom 25 Nov 2026) and the contract file replace the detail in this dialog.
   const [mode, setMode] = useState<"detail" | "sign" | "document">(initialSigning ? "sign" : initialView ?? "detail");
   const setSigning = (on: boolean) => setMode(on ? "sign" : "detail");
+  // QA 1 Dec 2026 (Aof, item 3): Esc, a click outside, X or back asks first once the owner ticked or reached the pad.
+  const [signDirty, setSignDirty] = useState(false);
+  const [leaveAsk, setLeaveAsk] = useState<null | (() => void)>(null);
+  const leaveSigning = (then: () => void) => (signDirty ? setLeaveAsk(() => then) : then());
+  const confirmLeave = () => {
+    const then = leaveAsk;
+    setLeaveAsk(null);
+    setSignDirty(false);
+    then?.();
+  };
   const setSelectedId = (id: string | null) => {
     setMode("detail");
     setSelectedIdState(id);
@@ -147,14 +157,33 @@ export function SelfOwnerRoomContractsDialog({
   }
   if (open && mode === "sign") {
     return (
-      <WebDialog open size="lg" title={so.signAction} description={`${so.kind[open.kind]} · ${open.roomTitle}`} onClose={onClose} testID="self-owner-contract-sign">
+      <WebDialog open size="lg" title={so.signAction} description={`${so.kind[open.kind]} · ${open.roomTitle}`} onClose={() => leaveSigning(onClose)} testID="self-owner-contract-sign">
         <FadeIn key={screenKey} active={slide !== null}>
-          <button type="button" className="soc-back" data-testid="soc-back" onClick={() => setSigning(false)}>
+          <button type="button" className="soc-back" data-testid="soc-back" onClick={() => leaveSigning(() => setSigning(false))}>
             <MobileIcon name="chevron-left" size={16} color="currentColor" />
             {so.back}
           </button>
-          <SelfOwnerContractSignFlow key={open.id} contract={open} all={all} fmt={fmt} today={selfOwnerToday(now)} onSign={onSign} isDemoPreview={isDemoPreview} loadDocument={loadDocument} onDone={() => setSigning(false)} />
+          <SelfOwnerContractSignFlow key={open.id} contract={open} all={all} fmt={fmt} today={selfOwnerToday(now)} onSign={onSign} isDemoPreview={isDemoPreview} loadDocument={loadDocument} onDone={() => setSigning(false)} onDirtyChange={setSignDirty} />
         </FadeIn>
+        <WebDialog
+          open={leaveAsk !== null}
+          size="sm"
+          title={so.leaveSignTitle}
+          onClose={() => setLeaveAsk(null)}
+          testID="self-owner-contract-leave"
+          footer={
+            <>
+              <button type="button" className="awu-btn" data-testid="soc-leave-stay" onClick={() => setLeaveAsk(null)}>
+                {so.leaveSignStay}
+              </button>
+              <button type="button" className="awu-btn awu-btn-primary" data-testid="soc-leave-confirm" onClick={confirmLeave}>
+                {so.leaveSignConfirm}
+              </button>
+            </>
+          }
+        >
+          <p>{so.leaveSignBody}</p>
+        </WebDialog>
       </WebDialog>
     );
   }

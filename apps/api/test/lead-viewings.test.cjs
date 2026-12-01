@@ -24,6 +24,8 @@ function matches(row,where){
    if(want._type==='moreThan')return new Date(have)>new Date(v);
    if(want._type==='between')return new Date(have)>=new Date(v[0])&&new Date(have)<=new Date(v[1]);
    if(want._type==='not')return have!==v;
+   // C1 (Jom 30 Nov 2026): IsNull() for the agent-room scope (deal-scope.ts); a row without the column is an agent row.
+   if(want._type==='isNull')return have==null;
    throw new Error('operator '+want._type);
   }
   return have===want;
@@ -76,7 +78,7 @@ test('viewings HTTP API books, lists by lead and by range, and moves or closes a
  await touched(async()=>{created=await call('leads/5/viewings',{method:'POST',body:{rentRoomId:11,scheduledAt:when,note:'Lobby'}});});
  assert.equal(created.status,201);
  const v=await created.json();
- assert.deepEqual({...v,createdAt:undefined},{id:1,leadId:5,leadName:'May',rentRoomId:11,roomTitle:'The Line',roomNumber:'1208',scheduledAt:when,status:'scheduled',note:'Lobby',createdAt:undefined});
+ assert.deepEqual({...v,createdAt:undefined},{id:1,leadId:5,leadName:'May',rentRoomId:11,roomKind:'agent',roomTitle:'The Line',roomNumber:'1208',scheduledAt:when,status:'scheduled',note:'Lobby',createdAt:undefined});
  const dup=await call('leads/5/viewings',{method:'POST',body:{rentRoomId:11,scheduledAt:at(3*hour)}});assert.equal(dup.status,409);assert.equal((await dup.json()).code,'VIEWING_EXISTS');
  const other=await (await call('leads/5/viewings',{method:'POST',body:{rentRoomId:12,scheduledAt:at(hour)}})).json();
  assert.equal(other.roomTitle,'Loft');assert.equal(other.roomNumber,null);

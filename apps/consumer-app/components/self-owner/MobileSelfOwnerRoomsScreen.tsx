@@ -14,6 +14,7 @@ import {
 import { MobileSelfOwnerRoomCard } from './MobileSelfOwnerRoomCard';
 import { SelfOwnerRoomDetailModal } from './SelfOwnerRoomDetailModal';
 import type { SelfOwnerRoomsPageProps } from './SelfOwnerRoomsPage.types';
+import { MobileLoadError } from './MobileLoadError';
 
 const FILTERS: SelfOwnerRoomFilter[] = ['all', 'occupied', 'listed', 'unlisted'];
 const { subtle } = tokens.colors;
@@ -30,6 +31,7 @@ export function MobileSelfOwnerRoomsScreen({
   initialFilter = 'all',
   onAddListing,
   ownerContact,
+  onRetry,
 }: SelfOwnerRoomsPageProps) {
   const { t } = useLocale();
   const { theme } = useMobileTheme();
@@ -53,7 +55,7 @@ export function MobileSelfOwnerRoomsScreen({
   const ready = status === 'available' || status === 'demo';
 
   const list = () => {
-    if (status === 'error') return <Text style={[styles.small, { color: subtle.dangerFg }]}>{shared.sectionError}</Text>;
+    if (status === 'error') return <MobileLoadError onRetry={onRetry} retryTestID="sor-retry" />;
     if (status === 'loading') return <MobileSkeletonCards count={3} />;
     if (rooms.length === 0) return <Text style={small}>{shared.noRooms}</Text>;
     if (results.length === 0) {

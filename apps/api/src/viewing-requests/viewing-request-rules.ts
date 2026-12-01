@@ -37,12 +37,25 @@ const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
 export type Actor = { role: 'guest' | 'admin' | 'agent'; userId: number };
 
-export type RoomInfo = { id: number; agentUserId: number | null; isScout: boolean; title: string; number: string | null };
+export type RoomInfo = {
+  id: number;
+  agentUserId: number | null;
+  isScout: boolean;
+  title: string;
+  number: string | null;
+  /** Round B (Jom 30 Nov 2026): a self owner room ("so-<id>") has no agent; its owner may not ask to view it. */
+  kind?: 'agent' | 'self_owner';
+  ownerUserId?: number | null;
+  /** The self owner's own contact on the room, for admin to arrange the viewing (never shown to guests or agents). */
+  ownerContact?: { name: string; phone: string } | null;
+};
 
 /** A request row as the service sees it (columns of viewing_requests). */
 export type ViewingRequestRow = {
   id: number;
-  rent_room_id: number;
+  rent_room_id: number | null;
+  /** Round B: set instead of rent_room_id for a self owner room (exactly one of the two). */
+  self_owner_room_id?: number | null;
   requester_user_id: number;
   agent_user_id: number | null;
   status: ViewingRequestStatus;
@@ -63,6 +76,9 @@ export type ViewingRequestRecord = ViewingRequestRow & {
   updated_at: Date;
   room: RoomInfo | null;
   agent: { id: number; name: string; email: string } | null;
+  /** Round B: the admin who took the request (handled_by_user_id), when the store loads it. */
+  handled_by_user_id?: number | null;
+  handledByAdmin?: { id: number; name: string } | null;
 };
 
 export type Action =
@@ -75,10 +91,12 @@ export type Action =
   | { type: 'cancel' }
   | { type: 'close'; reason: string };
 
-export type Patch = Partial<Pick<ViewingRequestRecord, 'status' | 'agent_user_id' | 'handled_by' | 'scheduled_at' | 'close_reason' | 'cancelled_by'>>;
+export type Patch = Partial<Pick<ViewingRequestRecord, 'status' | 'agent_user_id' | 'handled_by' | 'scheduled_at' | 'close_reason' | 'cancelled_by' | 'handled_by_user_id'>>;
 
 export type NewViewingRequest = {
   roomId: number;
+  /** Round B: present (and only then) for a self owner room, "so-<id>". */
+  roomKind?: 'self_owner';
   preferredAt: Date;
   phone: string;
   message: string | null;
@@ -139,7 +157,10 @@ function preferredMoment(value: unknown, now: number): Date {
 export function validateCreate(input: unknown, now: number): NewViewingRequest {
   const body = asObject(input);
   const roomText = body.roomId;
-  if (typeof roomText !== 'string' || !/^[1-9]\d{0,9}$/.test(roomText) || Number(roomText) > MAX_INT) throw new BadRequestException('Invalid room id');
+  // Round B (Jom 30 Nov 2026): "so-<id>" is a self owner room; the agent rule is unchanged.
+  const selfOwner = typeof roomText === 'string' ? /^so-([1-9]\d{0,9})$/.exec(roomText) : null;
+  const roomDigits = selfOwner ? selfOwner[1] : roomText;
+  if (typeof roomDigits !== 'string' || !/^[1-9]\d{0,9}$/.test(roomDigits) || Number(roomDigits) > MAX_INT) throw new BadRequestException('Invalid room id');
 
   const preferredAt = preferredMoment(body.preferredAt, now);
 
@@ -152,7 +173,8 @@ export function validateCreate(input: unknown, now: number): NewViewingRequest {
     if (!E164_PATTERN.test(phone)) throw new BadRequestException('phone must be an international number like +66812345678');
   }
 
-  return { roomId: Number(roomText), preferredAt, phone, message: optionalText(body.message, 'message') };
+  const room = selfOwner ? { roomId: Number(roomDigits), roomKind: 'self_owner' as const } : { roomId: Number(roomDigits) };
+  return { ...room, preferredAt, phone, message: optionalText(body.message, 'message') };
 }
 
 export function validateSchedule(input: unknown, now: number): Date {
@@ -239,15 +261,22 @@ function contactOf(row: ViewingRequestRecord): ViewingRequestContact {
   return { name: row.contact_name, phone: row.contact_phone, email: row.contact_email ?? null };
 }
 
+/** The room's public id: "31", or "so-6" for a self owner room (round B). */
+export function publicRoomIdOf(row: Pick<ViewingRequestRow, 'rent_room_id' | 'self_owner_room_id'>): string {
+  return row.self_owner_room_id != null ? `so-${row.self_owner_room_id}` : String(row.rent_room_id);
+}
+
 function roomSummary(row: ViewingRequestRecord) {
-  return { id: row.rent_room_id, title: row.room?.title ?? `#${row.rent_room_id}`, number: row.room?.number ?? null };
+  const id = row.rent_room_id ?? row.self_owner_room_id ?? 0;
+  const publicId = publicRoomIdOf(row);
+  return { id, title: row.room?.title ?? `#${publicId}`, number: row.room?.number ?? null, publicId };
 }
 
 /** The guest's own view: never the agent, never admin's reasons or notes. */
 export function toGuestView(row: ViewingRequestRecord, card: PublicRoomCard | null): GuestViewingRequest {
   return {
     id: row.id,
-    roomId: String(row.rent_room_id),
+    roomId: publicRoomIdOf(row),
     room: card,
     status: row.status,
     preferredAt: new Date(row.preferred_at).toISOString(),
@@ -266,6 +295,8 @@ export function toAdminView(row: ViewingRequestRecord): AdminViewingRequest {
     agent: row.agent ?? null,
     status: row.status,
     handledBy: row.handled_by ?? null,
+    handledByAdmin: row.handledByAdmin ?? null,
+    ownerContact: row.room?.kind === 'self_owner' && row.room.ownerContact ? { ...row.room.ownerContact } : null,
     contact: contactOf(row),
     preferredAt: new Date(row.preferred_at).toISOString(),
     message: row.message ?? null,

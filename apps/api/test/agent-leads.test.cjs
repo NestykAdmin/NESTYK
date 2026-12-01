@@ -148,7 +148,7 @@ test('editing lead updates allowed fields, preserves booking links, and rejects 
   let writes = 0;
   const repository = {
     findOne: async ({where}) => where.id === row.id && where.created_by_user_id === row.created_by_user_id ? {...row} : null,
-    update: async (where, patch) => { assert.deepEqual(where, {id: 41, created_by_user_id: 7}); assert.equal(patch.status, undefined); assert.equal(patch.tenant_id, undefined); assert.equal(patch.created_by_user_id, undefined); Object.assign(row, patch); writes++; },
+    update: async (where, patch) => { assert.deepEqual(scoped(where), {id: 41, created_by_user_id: 7}); assert.equal(patch.status, undefined); assert.equal(patch.tenant_id, undefined); assert.equal(patch.created_by_user_id, undefined); Object.assign(row, patch); writes++; },
   };
   const service = new AgentLeadsService(withTx(repository, () => row), {}, {}, {});
   const updated = await service.update(7, 41, {name: 'After', budgetMin: 0, notes: '  Prefers LINE  ', status: 'new', tenant_id: null, created_by_user_id: 99});
@@ -236,3 +236,11 @@ test('given name and surname build the display name, and name-only clients are s
   const surname=await service.update(7,3,{lastName:'Rakdee'});
   assert.equal(surname.name,'Malee Rakdee'); assert.equal(row.first_name,'Malee');
 });
+
+// C1 (Jom 30 Nov 2026): agent lookups now also require an agent room (self_owner_room_id IS NULL, deal-scope.ts).
+// Checks that part and returns the rest, so the assertion keeps pinning what it pinned before.
+function scoped(where) {
+  assert.equal(where?.self_owner_room_id?._type, 'isNull', 'agent lookups require an agent room');
+  const { self_owner_room_id, ...rest } = where;
+  return rest;
+}

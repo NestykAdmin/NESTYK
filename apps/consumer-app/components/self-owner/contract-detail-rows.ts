@@ -97,7 +97,8 @@ export function contractDetailView(contract: SelfOwnerContract, all: SelfOwnerCo
     party: { ...party, role: so.tenant },
     tiles: [
       { label: so.monthlyRent, value: money(contract.monthlyRent) },
-      { label: so.advanceRent, value: money(contract.monthlyRent * contract.advanceRentMonths), note: interpolate(so.monthsCount, { n: contract.advanceRentMonths }) },
+      // QA 1 Dec 2026 (Aof, item 4): the renewal form has no advance rent (only the deposit carried), so no tile.
+      ...(contract.kind === "renewal" ? [] : [{ label: so.advanceRent, value: money(contract.monthlyRent * contract.advanceRentMonths), note: interpolate(so.monthsCount, { n: contract.advanceRentMonths }) }]),
       { label: so.deposit, value: money(contract.monthlyRent * contract.depositMonths), note: interpolate(so.monthsCount, { n: contract.depositMonths }) },
     ],
     extra: [],

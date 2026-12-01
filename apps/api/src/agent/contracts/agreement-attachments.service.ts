@@ -20,6 +20,7 @@ import { LeaseContractEntity } from "../../entities/lease-contract.entity";
 import { ContractDocumentStorageService } from "./contract-document-storage.service";
 import { CO_BROKE_REQUIREMENT, coBrokeRequired } from "./deal-offers.service";
 import { contractRoom, sameContractRoom } from "./contract-room";
+import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
 
 const subjects = ["tenant", "owner", "property", "representative"];
 /** True once the stamped reservation letter PDF has been written. */
@@ -96,13 +97,16 @@ export class AgreementAttachmentsService {
     private readonly storage: ContractDocumentStorageService,
   ) {}
   private async contract(
-    agentId: number,
+    agentId: DealActor | number,
     id: number,
     manager = this.db.manager,
     lock = false,
+    // The party path (uploadForParty) already checked the contract with contractForParty; it reloads by id and creator,
+    // because a self owner contract is not in any agent's scope (review fix, 30 Nov 2026).
+    forParty = false,
   ) {
     const c = await manager.findOne(LeaseContractEntity, {
-      where: { id, created_by_user_id: agentId },
+      where: forParty ? { id, created_by_user_id: userIdOf(agentId) } : { id, ...roomRowScope(agentId) },
       ...(lock ? { lock: { mode: "pessimistic_write" as const } } : {}),
     });
     if (!c) throw new NotFoundException("ไม่พบสัญญา");
@@ -142,7 +146,7 @@ export class AgreementAttachmentsService {
     };
   }
   async list(
-    agentId: number,
+    agentId: DealActor | number,
     id: number,
   ): Promise<AgreementAttachmentChecklist> {
     return this.checklist(await this.contract(agentId, id), agentId);
@@ -197,7 +201,7 @@ export class AgreementAttachmentsService {
   }
   private async checklist(
     c: LeaseContractEntity,
-    agentId?: number,
+    agentId?: DealActor | number,
   ): Promise<AgreementAttachmentChecklist> {
     const [docs, requirements, types] = await Promise.all([
       this.rows(c.id),
@@ -265,35 +269,36 @@ export class AgreementAttachmentsService {
       await this.rows(c.id),
     );
   }
-  async url(agentId: number, id: number, documentId: number) {
-    await this.contract(agentId, id);
+  async url(agentId: DealActor | number, id: number, documentId: number) {
+    const c = await this.contract(agentId, id);
     const d = await this.db.manager.findOneBy(AgreementDocumentEntity, {
       id: documentId,
       agreement_id: id,
     });
     if (!d || d.removed_at) throw new NotFoundException("ไม่พบเอกสาร");
-    this.assertPath(d, agentId);
+    this.assertPath(d, c.created_by_user_id);
     const signed = await this.storage.signPaths([d.file_path]);
     const url = signed.get(d.file_path);
     if (!url)
       throw new BadRequestException("ไม่สามารถเปิดเอกสารได้ กรุณาลองอีกครั้ง");
     return { url };
   }
-  private assertPath(d: AgreementDocumentEntity, agentId: number) {
-    if (!d.file_path.startsWith(`${agentId}/${d.agreement_id}/attachments/`))
+  // Files live under the contract creator's folder (the admin who made a self owner contract).
+  private assertPath(d: AgreementDocumentEntity, creatorId: number) {
+    if (!d.file_path.startsWith(`${creatorId}/${d.agreement_id}/attachments/`))
       throw new BadRequestException("ไฟล์ไม่ตรงกับสัญญา");
   }
   private async insert(
-    agentId: number,
+    agentId: DealActor | number,
     id: number,
     input: ReturnType<typeof validateAttachmentInput>,
     file: { path: string; mimeType: string; size: number },
     name: string,
     source: AgreementDocumentEntity | null,
-    uploaderId = agentId,
+    uploaderId: number = userIdOf(agentId),
   ) {
     return this.db.transaction(async (manager) => {
-      const c = await this.contract(agentId, id, manager, true);
+      const c = await this.contract(agentId, id, manager, true, uploaderId !== userIdOf(agentId));
       this.mutable(c);
       const type = await manager.findOneBy(MasterDocumentTypeEntity, {
         code: input.documentTypeCode,
@@ -342,14 +347,15 @@ export class AgreementAttachmentsService {
     });
   }
   async upload(
-    agentId: number,
+    agentId: DealActor | number,
     id: number,
     input: unknown,
     file: { buffer: Buffer; size: number; originalname?: string } | undefined,
   ) {
     const b = validateAttachmentInput(input);
-    this.mutable(await this.contract(agentId, id));
-    const stored = await this.storage.uploadAttachment(agentId, id, file);
+    const c = await this.contract(agentId, id);
+    this.mutable(c);
+    const stored = await this.storage.uploadAttachment(c.created_by_user_id, id, file);
     try {
       await this.insert(
         agentId,
@@ -365,7 +371,7 @@ export class AgreementAttachmentsService {
     }
     return this.list(agentId, id);
   }
-  async remove(agentId: number, id: number, documentId: number) {
+  async remove(agentId: DealActor | number, id: number, documentId: number) {
     await this.db.transaction(async (manager) => {
       const c = await this.contract(agentId, id, manager, true);
       this.mutable(c);
@@ -390,7 +396,7 @@ export class AgreementAttachmentsService {
     return this.list(agentId, id);
   }
   async review(
-    agentId: number,
+    agentId: DealActor | number,
     id: number,
     documentId: number,
     input: unknown,
@@ -423,7 +429,7 @@ export class AgreementAttachmentsService {
         { id: d.id },
         {
           review_status: b.status as "accepted" | "rejected",
-          reviewed_by_user_id: agentId,
+          reviewed_by_user_id: userIdOf(agentId),
           reviewed_at: new Date(),
           review_note: typeof b.note === "string" ? b.note.trim() : null,
         },
@@ -431,7 +437,7 @@ export class AgreementAttachmentsService {
     });
     return this.list(agentId, id);
   }
-  async reuse(agentId: number, id: number, input: unknown) {
+  async reuse(agentId: DealActor | number, id: number, input: unknown) {
     const b = input as {
       sourceDocumentId?: unknown;
       confirmedCurrent?: unknown;
@@ -459,9 +465,9 @@ export class AgreementAttachmentsService {
     );
     if (!source)
       throw new NotFoundException("ไม่พบเอกสารเดิมฉบับปัจจุบัน");
-    this.assertPath(source, agentId);
+    this.assertPath(source, previous.created_by_user_id);
     const buffer = await this.storage.download(source.file_path);
-    const stored = await this.storage.uploadAttachment(agentId, id, {
+    const stored = await this.storage.uploadAttachment(c.created_by_user_id, id, {
       buffer,
       size: buffer.length,
     });

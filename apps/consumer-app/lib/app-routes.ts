@@ -339,6 +339,10 @@ const ROUTE_PAGES: Record<UserRole, RoutePage[]> = {
   admin: [
     { path: [], state: { tab: 'dashboard' } },
     { path: ['viewing-requests'], state: { tab: 'viewingRequests' } },
+    // C2.4: NESTYK's deals of self owner rooms on the agent's pages (leads, tenants with their contracts).
+    { path: ['deals'], state: { tab: 'listingLead' } },
+    { path: ['tenants'], state: { tab: 'clients' } },
+    { path: ['tenants', 'new'], state: { tab: 'clients', creatingTenant: true } },
     { path: ['settings'], state: { tab: 'dashboard', settings: 'profile' } },
     { path: ['settings', 'security'], state: { tab: 'dashboard', settings: 'security' } },
     { path: ['settings', 'display'], state: { tab: 'dashboard', settings: 'display' } },

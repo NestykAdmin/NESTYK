@@ -11,6 +11,8 @@ import { reservationInvoice } from "./reservation-invoice";
 import { leaseAgreementSnapshot } from "./lease-agreement";
 import { leaseTermEnd } from "./lease-term";
 import { offerLeaseFields, offerReservationFields, plainAmount, type DealOfferRow } from "./deal-offers.service";
+import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
+import { requireDealRoomRef, roomWhere } from "../deal-room";
 
 /**
  * D2 round 2 (AC-2.4, Aof 26 Oct 2026): when a confirmed offer changes, the documents of the deal that nobody has
@@ -23,7 +25,7 @@ import { offerLeaseFields, offerReservationFields, plainAmount, type DealOfferRo
  */
 export const OFFER_LEASE_SIGNED = "OFFER_LEASE_SIGNED";
 export const OFFER_DOCUMENT_SIGNING = "OFFER_DOCUMENT_SIGNING";
-export type OfferOfDeal = DealOfferRow & { lead_id: number; rent_room_id: number };
+export type OfferOfDeal = DealOfferRow & { lead_id: number; rent_room_id: number | null; self_owner_room_id?: number | null };
 /** Files written inside the transaction (removed if it fails) and files they replace (removed after it commits). */
 export type DraftFiles = { uploaded: string[]; replaced: string[] };
 type Storage = Pick<ContractDocumentStorageService, "upload"> | undefined;
@@ -49,7 +51,7 @@ function revokeInvites(manager: EntityManager, id: number) {
  * The reservation letter, its numbers and (when not paid yet) its invoice take the offer's terms. The invoice keeps
  * its number and date. Used after a change of the offer and after a returned slip (the tenant then pays the new amount).
  */
-export async function refreshReservationDraft(manager: EntityManager, documents: Storage, agentId: number,
+export async function refreshReservationDraft(manager: EntityManager, documents: Storage, agentId: DealActor | number,
   c: LeaseContractEntity, offer: DealOfferRow, files: DraftFiles) {
   const paid = paidReservationAmount(c);
   const letter = c.data?.reservationLetter as ReservationLetterInput | undefined;
@@ -80,7 +82,7 @@ export async function refreshReservationDraft(manager: EntityManager, documents:
     if (!documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสารใบแจ้งหนี้ค่าจอง");
     const invoice = reservationInvoice({ ...c, ...patch, data: { ...data, financialDocuments: financial } } as LeaseContractEntity);
     const pdf = await createFinancialPdf("invoice", invoice);
-    const stored = await documents.upload(agentId, c.id, "invoice", { buffer: pdf, size: pdf.length });
+    const stored = await documents.upload(userIdOf(agentId), c.id, "invoice", { buffer: pdf, size: pdf.length });
     files.uploaded.push(stored.path);
     files.replaced.push(c.invoice_url);
     patch.invoice_url = stored.path;
@@ -113,10 +115,10 @@ async function refreshLeaseDraft(manager: EntityManager, c: LeaseContractEntity,
  * Applies a changed offer to the open reservation letters and leases of its deal (the agent's, for the same lead and
  * room). The deal's agreements are locked first and all checks run before anything is written.
  */
-export async function refreshDealDrafts(manager: EntityManager, documents: Storage, agentId: number,
+export async function refreshDealDrafts(manager: EntityManager, documents: Storage, agentId: DealActor | number,
   offer: OfferOfDeal, files: DraftFiles) {
   const locked = await manager.find(LeaseContractEntity, {
-    where: { created_by_user_id: agentId, lead_id: offer.lead_id, rent_room_id: offer.rent_room_id },
+    where: { ...roomRowScope(agentId), lead_id: offer.lead_id, ...roomWhere(requireDealRoomRef(offer)) },
     order: { id: "ASC" },
     lock: { mode: "pessimistic_write" },
   });
@@ -125,7 +127,7 @@ export async function refreshDealDrafts(manager: EntityManager, documents: Stora
   const rows = (await manager.find(LeaseContractEntity, {
     where: { id: In(locked.map((row) => row.id)) },
     // The tenant and the room are read too: a rebuilt booking invoice falls back to them (as saving the draft does).
-    relations: { template: true, agreement_type: true, tenant: true, rent_room: { property: true } },
+    relations: { template: true, agreement_type: true, tenant: true, rent_room: { property: true }, self_owner_room: { property: true } },
     order: { id: "ASC" },
   })).filter((c) => !CLOSED_CONTRACT.includes(c.status));
   for (const c of rows) {

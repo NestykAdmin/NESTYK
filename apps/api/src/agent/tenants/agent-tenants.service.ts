@@ -18,6 +18,9 @@ import { LeadViewingEntity } from "../../entities/lead-viewing.entity";
 import { AgentContractsService, brokerAppointmentKey } from "../contracts/agent-contracts.service";
 import { DealOfferEntity } from "../../entities/deal-offer.entity";
 import { OFFER_NOT_CONFIRMED, closeOffersOfBookedRoom } from "../contracts/deal-offers.service";
+import { isNestyk, roomRowScope, roomRowScopeSql, tenantScopeSql, userIdOf, type DealActor } from "../deal-scope";
+import { actorRoomRef, assertLeadRoom, dealRoomRef, findDealRoom, roomColumns, roomWhere } from "../deal-room";
+import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
 
 const ROOM_ALREADY_BOOKED = "ห้องนี้มีผู้จองแล้ว";
 export const TENANT_EMAIL_LOCKED =
@@ -143,21 +146,26 @@ export class AgentTenantsService {
     private readonly db: DataSource,
     private readonly contracts: AgentContractsService,
   ) {}
-  private query(agentId: number) {
+  private query(agentId: DealActor | number) {
     return this.db
       .getRepository(TenantEntity)
       .createQueryBuilder("tenant")
       .leftJoinAndSelect("tenant.lead", "lead")
       .leftJoinAndSelect("lead.rent_room", "room")
       .leftJoinAndSelect("room.property", "property")
-      .where("tenant.created_by_user_id = :agentId", { agentId });
+      .leftJoinAndSelect("lead.self_owner_room", "soRoom")
+      .leftJoinAndSelect("soRoom.property", "soProperty")
+      .where(tenantScopeSql(agentId, "tenant").sql, tenantScopeSql(agentId, "tenant").params);
   }
   private serialize(
     t: TenantEntity,
     contracts: AgentTenant["contracts"],
     appointments: Set<string> = new Set(),
   ): AgentTenant {
-    const property = t.lead?.rent_room?.property;
+    // C2.2: a NESTYK tenant's room is the self owner room of its lead.
+    const soRoom = t.lead?.self_owner_room;
+    const property = soRoom ? soRoom.property : t.lead?.rent_room?.property;
+    const ref = t.lead ? dealRoomRef(t.lead) : null;
     const fullAddress = property
       ? [
           property.address,
@@ -179,21 +187,21 @@ export class AgentTenantsService {
       phone: t.phone,
       email: t.email,
       hasAccount: t.user_id != null,
-      brokerAppointmentReady: t.lead?.rent_room_id != null && appointments.has(brokerAppointmentKey(t.lead.rent_room_id, t.id)),
+      brokerAppointmentReady: ref != null && appointments.has(brokerAppointmentKey(ref.id, t.id)),
       note: t.note,
       identityNumber: t.identity_number ?? null,
       nationality: t.nationality ?? null,
       createdAt: t.created_at.toISOString(),
       property:
         property?.name ||
-        t.lead?.rent_room?.listing_title ||
+        (soRoom ? soRoom.room_name : t.lead?.rent_room?.listing_title) ||
         "ยังไม่ระบุห้อง",
-      room: t.lead?.rent_room?.room_id || null,
+      room: (soRoom ? soRoom.room_number : t.lead?.rent_room?.room_id) || null,
       fullAddress,
       contracts: contracts.filter((c) => c.tenantId === t.id),
     };
   }
-  async list(agentId: number) {
+  async list(agentId: DealActor | number) {
     const [tenants, contracts, appointments] = await Promise.all([
       this.query(agentId).orderBy("tenant.id", "DESC").getMany(),
       this.contracts.list(agentId),
@@ -201,23 +209,23 @@ export class AgentTenantsService {
     ]);
     return tenants.map((t) => this.serialize(t, contracts, appointments));
   }
-  async view(agentId: number, id: number) {
+  async view(agentId: DealActor | number, id: number) {
     const tenant = await this.query(agentId)
       .andWhere("tenant.id = :id", { id })
       .getOne();
     if (!tenant) throw new NotFoundException("ไม่พบผู้เช่า");
-    const roomId = tenant.lead?.rent_room_id;
+    const roomId = tenant.lead ? dealRoomRef(tenant.lead)?.id : null;
     const [contracts, appointments] = await Promise.all([
       this.contracts.list(agentId),
       this.contracts.activeBrokerAppointments(agentId, { roomIds: roomId != null ? [roomId] : [], tenantIds: [tenant.id] }),
     ]);
     return this.serialize(tenant, contracts, appointments);
   }
-  async leadOptions(agentId: number, q = "") {
+  async leadOptions(agentId: DealActor | number, q = "") {
     const leads = await this.db
       .getRepository(LeadEntity)
       .createQueryBuilder("lead")
-      .where("lead.created_by_user_id = :agentId", { agentId })
+      .where(roomRowScopeSql(agentId, "lead").sql, roomRowScopeSql(agentId, "lead").params)
       .andWhere("lead.tenant_id IS NULL")
       .andWhere("lead.status != :lost", { lost: "lost" })
       .andWhere("(lead.name ILIKE :q OR lead.first_name ILIKE :q OR lead.last_name ILIKE :q OR lead.phone ILIKE :q)", {
@@ -237,16 +245,17 @@ export class AgentTenantsService {
     }));
   }
   async roomOptions(
-    agentId: number,
+    agentId: DealActor | number,
     q = "",
     options: { leadId?: number; roomId?: number } = {},
   ) {
     const search = String(q).slice(0, 255);
+    if (isNestyk(agentId)) return this.selfOwnerRoomOptions(agentId, search, options);
     const latest = await this.db
       .getRepository(RentRoomEntity)
       .createQueryBuilder("room")
       .leftJoinAndSelect("room.property", "property")
-      .where("room.created_by_user_id = :agentId", { agentId })
+      .where("room.created_by_user_id = :agentId", { agentId: userIdOf(agentId) })
       .andWhere(
         "(property.name ILIKE :q OR room.room_id ILIKE :q OR room.listing_title ILIKE :q)",
         { q: `%${search}%` },
@@ -281,22 +290,56 @@ export class AgentTenantsService {
       bookedBy: bookedBy.get(r.id) ?? null,
     }));
   }
+  /**
+   * C2.2: NESTYK's room picker lists self owner rooms; a lead's picker has only the room the lead was opened for.
+   * `bookedBy` names the booked lead whichever admin made it (the deals are NESTYK's, not one admin's).
+   */
+  private async selfOwnerRoomOptions(actor: DealActor | number, search: string, options: { leadId?: number; roomId?: number }) {
+    const lead = options.leadId
+      ? await this.db.getRepository(LeadEntity).findOne({ select: { id: true, self_owner_room_id: true }, where: { id: options.leadId, ...roomRowScope(actor) } })
+      : null;
+    const qb = this.db.getRepository(SelfOwnerRoomEntity).createQueryBuilder("room")
+      .leftJoinAndSelect("room.property", "property")
+      .where("(property.name ILIKE :q OR room.room_number ILIKE :q OR room.room_name ILIKE :q)", { q: `%${search}%` });
+    if (options.leadId) qb.andWhere("room.id = :leadRoom", { leadRoom: lead?.self_owner_room_id ?? 0 });
+    const rooms = await qb.orderBy("room.id", "DESC").take(30).getMany();
+    const ids = rooms.map((r) => r.id);
+    const booked = ids.length
+      ? await this.db.getRepository(LeadEntity).find({
+          select: { id: true, name: true, self_owner_room_id: true },
+          where: { self_owner_room_id: In(ids), status: "booked", booking_released_at: IsNull() },
+        })
+      : [];
+    const viewed = lead
+      ? new Set((await this.db.getRepository(LeadViewingEntity).find({
+          select: { id: true, self_owner_room_id: true },
+          where: { lead_id: lead.id, status: Not("cancelled") },
+        })).map((v) => v.self_owner_room_id))
+      : new Set<number | null>();
+    return rooms.map((r) => ({
+      id: r.id,
+      property: r.property?.name || r.room_name || "ไม่ระบุโครงการ",
+      room: r.room_number,
+      viewed: viewed.has(r.id),
+      bookedBy: booked.find((l) => l.self_owner_room_id === r.id)?.name ?? null,
+    }));
+  }
   /** Rooms this lead has a viewing of that was not cancelled. */
-  private async viewedRoomIds(agentId: number, leadId: number) {
+  private async viewedRoomIds(agentId: DealActor | number, leadId: number) {
     const viewings = await this.db.getRepository(LeadViewingEntity).find({
       where: {
         lead_id: leadId,
-        created_by_user_id: agentId,
+        ...roomRowScope(agentId),
         status: Not("cancelled"),
       },
       select: { id: true, rent_room_id: true },
     });
-    return [...new Set(viewings.map((v) => v.rent_room_id))];
+    return [...new Set(viewings.map((v) => v.rent_room_id).filter((id): id is number => id !== null))];
   }
-  private async roomsById(agentId: number, ids: number[], search: string) {
+  private async roomsById(agentId: DealActor | number, ids: number[], search: string) {
     if (!ids.length) return [];
     const rooms = await this.db.getRepository(RentRoomEntity).find({
-      where: { id: In(ids), created_by_user_id: agentId },
+      where: { id: In(ids), created_by_user_id: userIdOf(agentId) },
       relations: { property: true },
       order: { id: "DESC" },
     });
@@ -309,7 +352,7 @@ export class AgentTenantsService {
     );
   }
   /** Room id → name of the agent's lead that booked it. */
-  private async bookedLeadNames(agentId: number, roomIds: number[]) {
+  private async bookedLeadNames(agentId: DealActor | number, roomIds: number[]) {
     const names = new Map<number, string>();
     if (!roomIds.length) return names;
     const leads = await this.db.getRepository(LeadEntity).find({
@@ -317,7 +360,7 @@ export class AgentTenantsService {
         rent_room_id: In(roomIds),
         status: "booked",
         booking_released_at: IsNull(),
-        created_by_user_id: agentId,
+        created_by_user_id: userIdOf(agentId),
       },
       select: { id: true, name: true, rent_room_id: true },
     });
@@ -325,7 +368,7 @@ export class AgentTenantsService {
       if (lead.rent_room_id != null) names.set(lead.rent_room_id, lead.name);
     return names;
   }
-  async create(agentId: number, input: unknown) {
+  async create(agentId: DealActor | number, input: unknown) {
     const b = validateTenant(input);
     const id = await this.promote(agentId, b).catch((error: unknown) => {
       if (isRoomAlreadyBookedError(error))
@@ -338,10 +381,10 @@ export class AgentTenantsService {
     return this.view(agentId, id);
   }
   /** The tenant row and the lead's move to `booked`, in one transaction. */
-  private promote(agentId: number, b: CreateAgentTenant): Promise<number> {
+  private promote(agentId: DealActor | number, b: CreateAgentTenant): Promise<number> {
     return this.db.transaction(async (manager) => {
       const lead = await manager.findOne(LeadEntity, {
-        where: { id: b.leadId, created_by_user_id: agentId },
+        where: { id: b.leadId, ...roomRowScope(agentId) },
         lock: { mode: "pessimistic_write" },
       });
       if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
@@ -354,28 +397,28 @@ export class AgentTenantsService {
         throw new ConflictException(
           "Lead ที่ปิดเป็นไม่สำเร็จยังไม่สามารถสร้างผู้เช่าได้",
         );
+      // C2.2: NESTYK books the self owner room its lead was opened for.
+      const ref = actorRoomRef(agentId, b.rentRoomId);
+      assertLeadRoom(lead, ref);
       // Locked, so two bookings of one room queue up here and the second sees the first below.
-      const room = await manager.findOne(RentRoomEntity, {
-        where: { id: b.rentRoomId, created_by_user_id: agentId },
-        lock: { mode: "pessimistic_write" },
-      });
+      const room = await findDealRoom(manager, agentId, ref, true);
       if (!room) throw new NotFoundException("ไม่พบห้องที่คุณมีสิทธิ์จัดการ");
       // One booked lead per room: say so here, before the unique index does.
       const taken = await manager.findOne(LeadEntity, {
-        where: { rent_room_id: room.id, status: "booked", booking_released_at: IsNull() },
+        where: { ...roomWhere(ref), status: "booked", booking_released_at: IsNull() },
       });
       if (taken && taken.id !== lead.id)
         throw new ConflictException({
           code: "ROOM_ALREADY_BOOKED",
           message:
-            taken.created_by_user_id === agentId
+            taken.created_by_user_id === userIdOf(agentId)
               ? `${ROOM_ALREADY_BOOKED} (${taken.name})`
               : ROOM_ALREADY_BOOKED,
         });
       // D2 (AC-2.4, Aof 22 Oct 2026): a new booking needs the offer the landlord confirmed for this lead and room.
       // Locked after the lead and the room, so a cancel or a landlord confirmation waits for this booking.
       const offer = await manager.findOne(DealOfferEntity, {
-        where: { lead_id: lead.id, rent_room_id: room.id, status: "confirmed" },
+        where: { lead_id: lead.id, ...roomWhere(ref), status: "confirmed" },
         lock: { mode: "pessimistic_write" },
       });
       if (!offer)
@@ -386,7 +429,7 @@ export class AgentTenantsService {
         TenantEntity,
         manager.create(TenantEntity, {
           lead_id: lead.id,
-          created_by_user_id: agentId,
+          created_by_user_id: userIdOf(agentId),
           name: b.name,
           first_name: b.firstName,
           last_name: b.lastName,
@@ -398,16 +441,16 @@ export class AgentTenantsService {
         }),
       );
       lead.tenant_id = tenant.id;
-      lead.rent_room_id = room.id;
+      Object.assign(lead, roomColumns(ref));
       lead.status = "booked";
       lead.booking_released_at = null;
       await manager.save(LeadEntity, lead);
       // AC-3.1: the other leads' open offers for this room close as "room taken".
-      await closeOffersOfBookedRoom(manager, room.id, lead.id, new Date());
+      await closeOffersOfBookedRoom(manager, ref, lead.id, new Date());
       return tenant.id;
     });
   }
-  async update(agentId: number, id: number, input: unknown) {
+  async update(agentId: DealActor | number, id: number, input: unknown) {
     const b = validateTenantProfile(input);
     const tenant = await this.query(agentId)
       .andWhere("tenant.id = :id", { id })

@@ -18,6 +18,20 @@ export async function listAdminEndedViewingRequests(): Promise<AdminViewingReque
   return lists.flat();
 }
 
+/**
+ * C2.4: "สร้างดีล" on a self owner room request the admins took: NESTYK's lead with the requester's contact
+ * (POST /admin/self-owner/leads/from-viewing-request/:id; the open lead of that room and phone when one exists).
+ */
+export function createDealFromViewingRequest(id: number): Promise<import('@nestyk/types').AgentLead> {
+  return apiPost(`/admin/self-owner/leads/from-viewing-request/${id}`, {});
+}
+
+/** The statuses "สร้างดีล" shows for, with the request taken by an admin (the API refuses the rest). */
+export function canCreateDeal(request: { status: string; handledBy: string | null; room: { publicId?: string | null } }): boolean {
+  return request.handledBy === 'admin' && ['admin_handling', 'scheduled', 'viewed'].includes(request.status)
+    && !!request.room.publicId?.startsWith('so-');
+}
+
 export function getAdminViewingRequest(id: number): Promise<AdminViewingRequestDetail> {
   return apiGet(`/admin/viewing-requests/${id}`);
 }

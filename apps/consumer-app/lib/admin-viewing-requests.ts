@@ -85,7 +85,7 @@ const digits = (value: string) => value.replace(/\D/g, '');
 function matches(request: AdminViewingRequest, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const text = [request.contact.name, request.contact.phone, request.contact.email ?? '', request.room.title, request.room.number ?? '', requestCode(request.id)]
+  const text = [request.contact.name, request.contact.phone, request.contact.email ?? '', request.room.title, request.room.number ?? '', request.room.publicId ?? '', requestCode(request.id)]
     .join(' ')
     .toLowerCase();
   if (text.includes(q)) return true;

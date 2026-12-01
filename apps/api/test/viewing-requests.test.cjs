@@ -340,3 +340,161 @@ test('the module is registered and every entity is known to the schema check', (
   assert.match(entities, /ViewingRequestEntity,/);
   assert.match(entities, /ViewingRequestEventEntity,/);
 });
+
+// ---- Round B (Jom 30 Nov 2026): self owner rooms "so-<id>" and the admin who took the request ----
+const soRoom = { id: 6, agentUserId: null, isScout: false, title: 'The Line Asoke', number: '12/345', kind: 'self_owner', ownerUserId: 900 };
+
+/** fakeStore with self owner rooms too (same contract as ViewingRequestsStore). */
+function fakeStoreB({ selfOwnerRooms = [soRoom], admins = { 1: 'Admin One', 2: 'Admin Two' } } = {}) {
+  const store = fakeStore();
+  const roomOf = (r) => (r.self_owner_room_id != null ? selfOwnerRooms.find((x) => x.id === r.self_owner_room_id) ?? null : null);
+  const fullOf = store.get.bind(store);
+  const withB = (r) => r && ({ ...r, room: r.self_owner_room_id != null ? roomOf(store.rows.find((x) => x.id === r.id)) : r.room,
+    handledByAdmin: store.rows.find((x) => x.id === r.id)?.handled_by_user_id != null
+      ? { id: store.rows.find((x) => x.id === r.id).handled_by_user_id, name: admins[store.rows.find((x) => x.id === r.id).handled_by_user_id] } : null });
+  store.selfOwnerRoomInfo = async (id) => selfOwnerRooms.find((r) => r.id === id) ?? null;
+  store.findOpenSelfOwnerId = async (userId, roomId) => store.rows.find((r) => r.requester_user_id === userId && r.self_owner_room_id === roomId && R.OPEN_STATUSES.includes(r.status))?.id ?? null;
+  store.get = async (id) => withB(await fullOf(id));
+  const list = store.list.bind(store);
+  store.list = async (filter) => (await list(filter)).map(withB);
+  const mutate = store.mutate.bind(store);
+  store.mutate = async (id, change) => {
+    const r = store.rows.find((x) => x.id === id);
+    if (r && r.self_owner_room_id != null) {
+      const { patch, event } = change({ ...r, room: roomOf(r), agent: null }, roomOf(r));
+      Object.assign(r, patch);
+      store.log.push({ request_id: id, actor_user_id: event.actorUserId, from_status: event.from, to_status: event.to, note: event.note });
+      return;
+    }
+    return mutate(id, change);
+  };
+  return store;
+}
+
+function fakeRoomsB(publicRefs = ['31', '32', 'so-6']) {
+  return {
+    ...fakeRooms(publicRefs.filter((ref) => /^\d+$/.test(ref)).map(Number)),
+    async publicRefsAmong(refs) { return refs.filter((ref) => publicRefs.includes(ref)); },
+    async cardsForRefs(refs) { return refs.filter((ref) => publicRefs.includes(ref)).map((ref) => ({ id: ref })); },
+  };
+}
+
+test('room id: "so-<id>" is a self owner room; the agent shape stays as it was', () => {
+  const at = '2026-11-24T14:30:00+07:00';
+  assert.deepEqual(R.validateCreate({ roomId: 'so-6', preferredAt: at, phone: '0812345678' }, NOW),
+    { roomId: 6, roomKind: 'self_owner', preferredAt: new Date('2026-11-24T07:30:00.000Z'), phone: '0812345678', message: null });
+  for (const roomId of ['so-', 'so-0', 'SO-6', 'so-6x', 'so-2147483648', ' so-6']) {
+    assert.throws(() => R.validateCreate({ roomId, preferredAt: at, phone: '0812345678' }, NOW), BadRequestException, roomId);
+  }
+});
+
+test('create so- room: public check by public id, the row points at the self owner room, the guest sees "so-6"', async () => {
+  const store = fakeStoreB();
+  const service = new ViewingRequestsService(store, fakeRoomsB(), () => NOW);
+  const created = await service.create(me, body({ roomId: 'so-6' }));
+  assert.equal(created.roomId, 'so-6');
+  assert.deepEqual(created.room, { id: 'so-6' });
+  assert.equal(store.rows[0].self_owner_room_id, 6);
+  assert.equal(store.rows[0].rent_room_id ?? null, null);
+  assert.deepEqual((await service.listMine(50)).map((r) => [r.roomId, r.room?.id ?? null]), [['so-6', 'so-6']]);
+  await assert.rejects(service.create(me, body({ roomId: 'so-6' })), conflict('REQUEST_EXISTS'));
+  await assert.rejects(service.create(me, body({ roomId: 'so-9' })), NotFoundException);
+  await assert.rejects(new ViewingRequestsService(fakeStoreB(), fakeRoomsB(['31']), () => NOW).create(me, body({ roomId: 'so-6' })), NotFoundException);
+});
+
+test('same number: room 6 of an agent and room so-6 are two open requests', async () => {
+  const store = fakeStoreB();
+  const service = new ViewingRequestsService(store, fakeRoomsB(['31', 'so-31']), () => NOW);
+  await service.create(me, body({ roomId: '31' }));
+  store.selfOwnerRoomInfo = async (id) => ({ ...soRoom, id });
+  await service.create(me, body({ roomId: 'so-31' }));
+  assert.deepEqual((await service.listMine(50)).map((r) => r.roomId).sort(), ['31', 'so-31']);
+});
+
+test('the owner of a self owner room gets OWN_ROOM; forwarding has no agent', async () => {
+  const store = fakeStoreB();
+  const service = new ViewingRequestsService(store, fakeRoomsB(), () => NOW);
+  await assert.rejects(service.create({ ...me, id: 900 }, body({ roomId: 'so-6' })), conflict('OWN_ROOM'));
+  const { id } = await service.create(me, body({ roomId: 'so-6' }));
+  await assert.rejects(service.adminAct(1, id, 'forward', {}), conflict('NO_AGENT'));
+  const view = (await service.adminList('open'))[0];
+  assert.equal(view.isAgentRoom, false);
+  assert.equal(view.room.publicId, 'so-6');
+  assert.equal(view.room.title, 'The Line Asoke');
+});
+
+test('take records the admin; later admins do not change it', async () => {
+  const store = fakeStoreB();
+  const service = new ViewingRequestsService(store, fakeRoomsB(), () => NOW);
+  const { id } = await service.create(me, body({ roomId: 'so-6' }));
+  await service.adminAct(1, id, 'take', {});
+  assert.equal(store.rows[0].handled_by_user_id, 1);
+  await assert.rejects(service.adminAct(2, id, 'take', {}), conflict('WRONG_STATUS'));
+  await service.adminAct(2, id, 'schedule', { scheduledAt: iso(5 * HOUR) });
+  assert.equal(store.rows[0].handled_by_user_id, 1);
+  const detail = await service.adminGet(id);
+  assert.deepEqual(detail.handledByAdmin, { id: 1, name: 'Admin One' });
+});
+
+test('a request the agent handed back: the first admin who acts on it becomes its admin', async () => {
+  const store = fakeStoreB();
+  const service = new ViewingRequestsService(store, fakeRoomsB(), () => NOW);
+  const { id } = await service.create(me, body({ roomId: '31' }));
+  await service.adminAct(1, id, 'forward', {});
+  await service.agentAct(7, id, 'hand-to-admin', {});
+  assert.equal(store.rows[0].handled_by_user_id ?? null, null, 'nobody took it yet');
+  assert.equal((await service.adminGet(id)).handledByAdmin, null);
+  await service.adminAct(2, id, 'schedule', { scheduledAt: iso(5 * HOUR) });
+  assert.equal(store.rows[0].handled_by_user_id, 2);
+  // An agent's own request never gets an admin, even when admin closes it.
+  const other = await service.create({ ...me, id: 51 }, body({ roomId: '31' }));
+  await service.adminAct(1, other.id, 'forward', {});
+  await service.agentAct(7, other.id, 'handle', {});
+  await service.adminAct(1, other.id, 'close', { reason: 'rented' });
+  assert.equal(store.rows[1].handled_by_user_id ?? null, null);
+});
+
+test('room gone: a request whose self owner room is missing still lists, titled #so-<id>', () => {
+  const view = R.toAdminView({
+    ...row({ rent_room_id: null, self_owner_room_id: 6 }), contact_name: 'x', contact_phone: '1', contact_email: null,
+    preferred_at: new Date(NOW), message: null, close_reason: null, cancelled_by: null, owner_notified_at: null,
+    created_at: new Date(NOW), updated_at: new Date(NOW), room: null, agent: null,
+  });
+  assert.equal(view.room.title, '#so-6');
+  assert.equal(view.room.publicId, 'so-6');
+  assert.equal(R.toGuestView({ ...row({ rent_room_id: null, self_owner_room_id: 6 }), preferred_at: new Date(NOW), created_at: new Date(NOW), updated_at: new Date(NOW) }, null).roomId, 'so-6');
+});
+
+test('round B fix: admin sees the self owner\'s contact to arrange the viewing; guests and agents never do', () => {
+  const record = {
+    ...row({ rent_room_id: null, self_owner_room_id: 6 }), contact_name: 'Mint', contact_phone: '0812345678', contact_email: null,
+    preferred_at: new Date(NOW), message: null, close_reason: null, cancelled_by: null, owner_notified_at: null,
+    created_at: new Date(NOW), updated_at: new Date(NOW), agent: null,
+    room: { ...soRoom, ownerContact: { name: 'Owner Nok', phone: '0899999999' } },
+  };
+  assert.deepEqual(R.toAdminView(record).ownerContact, { name: 'Owner Nok', phone: '0899999999' });
+  assert.equal(R.toAdminView({ ...record, room: { ...soRoom } }).ownerContact, null);
+  assert.equal(R.toAdminView({ ...record, rent_room_id: 31, self_owner_room_id: null, room: agentRoom }).ownerContact, null);
+  for (const view of [R.toGuestView(record, null), R.toAgentView(record)]) {
+    assert.equal(JSON.stringify(view).includes('0899999999'), false);
+    assert.equal(JSON.stringify(view).includes('Owner Nok'), false);
+  }
+});
+
+test('my requests: a room that is no longer public shows no card (agent rooms and so- rooms alike)', async () => {
+  const store = fakeStoreB();
+  let open = ['31', 'so-6'];
+  // Like the real PublicRoomsService: cardsFor / cardsForRefs give a card for any id they are handed.
+  const rooms = {
+    async publicIdsAmong(ids) { return ids.filter((id) => open.includes(String(id))); },
+    async cardsFor(ids) { return ids.map((id) => ({ id: String(id) })); },
+    async publicRefsAmong(refs) { return refs.filter((ref) => open.includes(ref)); },
+    async cardsForRefs(refs) { return refs.map((id) => ({ id })); },
+  };
+  const service = new ViewingRequestsService(store, rooms, () => NOW);
+  await service.create(me, body({ roomId: '31' }));
+  await service.create(me, body({ roomId: 'so-6' }));
+  assert.deepEqual((await service.listMine(50)).map((r) => [r.roomId, r.room?.id ?? null]).sort(), [['31', '31'], ['so-6', 'so-6']]);
+  open = [];
+  assert.deepEqual((await service.listMine(50)).map((r) => [r.roomId, r.room]).sort(), [['31', null], ['so-6', null]]);
+});
