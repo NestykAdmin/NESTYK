@@ -637,6 +637,29 @@ test('D1: the broker appointment lookup builds valid SQL with the real entities'
   assert.deepEqual(built[1][1].slice(2), [3, 2]);
 });
 
+test('C2 fix: NESTYK reads the contracts of self owner rooms; an agent still reads only its agent room contracts', async () => {
+  // The contract reads (list, view, sign, PDFs, draft save) all go through query(). For NESTYK it asked for
+  // self_owner_room_id IS NOT NULL and IS NULL at once, so an admin found no contract, even one just saved.
+  const fs = require('node:fs'); const path = require('node:path'); const { DataSource } = require('typeorm');
+  const { nestykActor } = require('../src/agent/deal-scope.ts');
+  const dir = path.join(__dirname, '../src/entities');
+  const entities = fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))
+    .flatMap((f) => Object.values(require(path.join(dir, f))).filter((v) => typeof v === 'function'));
+  const ds = new DataSource({ type: 'postgres', entities });
+  await ds.buildMetadatas();
+  const service = new AgentContractsService({ getRepository: (entity) => ds.getRepository(entity) });
+  const sqlOf = (actor) => service['query'](actor).andWhere('c.id = :id', { id: 1 }).getQueryAndParameters()[0];
+  const where = (sql) => sql.slice(sql.indexOf(' WHERE '));
+  const nestyk = sqlOf(nestykActor(900));
+  assert.match(where(nestyk), /"c"\."self_owner_room_id" IS NOT NULL/);
+  assert.doesNotMatch(where(nestyk), /"c"\."self_owner_room_id" IS NULL/, 'NESTYK must not also require an agent room');
+  assert.match(nestyk, /LEFT JOIN "self_owner_rooms" "selfOwnerRoom"/, 'the self owner room, for the contract labels');
+  assert.match(nestyk, /LEFT JOIN "properties" "selfOwnerProperty"/);
+  const agent = sqlOf(7);
+  assert.match(where(agent), /"c"\."self_owner_room_id" IS NULL/, 'an agent still never reads a self owner contract');
+  assert.doesNotMatch(agent, /"self_owner_rooms"/, 'the agent query is unchanged');
+});
+
 test('D1: contract candidates say which booked tenants can start a reservation letter', async () => {
   const leads = [{ id: 1, tenant: { id: 2, name: 'A' }, rent_room: { id: 3, room_id: '301', property: { name: 'P' } } },
     { id: 4, tenant: { id: 5, name: 'B' }, rent_room: { id: 6, room_id: '601', property: null, listing_title: 'L' } }];

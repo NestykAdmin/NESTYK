@@ -488,7 +488,7 @@ export class AgentContractsService {
     @Optional() private readonly attachments?: AgreementAttachmentsService,
   ) {}
   private query(agentId: DealActor | number) {
-    return this.db
+    const qb = this.db
       .getRepository(LeaseContractEntity)
       .createQueryBuilder("c")
       .leftJoinAndSelect("c.rent_room", "room")
@@ -497,8 +497,13 @@ export class AgentContractsService {
       .leftJoinAndSelect("c.template", "template")
       .leftJoinAndSelect("c.tenant", "tenant")
       .leftJoinAndSelect("c.end_reason", "endReason")
-      .where(roomRowScopeSql(agentId, "c").sql, roomRowScopeSql(agentId, "c").params)
-      .andWhere(AGENT_ROOM_ONLY);
+      .where(roomRowScopeSql(agentId, "c").sql, roomRowScopeSql(agentId, "c").params);
+    // C2 fix: NESTYK (admins) reads the contracts of self owner rooms, with the room for their labels; an agent keeps
+    // agent rooms only. Adding AGENT_ROOM_ONLY for NESTYK too asked for IS NOT NULL and IS NULL at once (no row ever).
+    if (!isNestyk(agentId)) return qb.andWhere(AGENT_ROOM_ONLY);
+    return qb
+      .leftJoinAndSelect("c.self_owner_room", "selfOwnerRoom")
+      .leftJoinAndSelect("selfOwnerRoom.property", "selfOwnerProperty");
   }
   /**
    * D1 (AC-3.2): which room + tenant pairs of this agent have a valid broker appointment: generated
