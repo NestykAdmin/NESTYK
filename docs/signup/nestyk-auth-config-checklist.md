@@ -163,7 +163,7 @@ Body:
 
 ## 2. Railway → API service → Variables (environment SIT)
 
-`railway.json` ตั้ง `NODE_ENV=production` ในคำสั่ง start ให้แล้ว ไม่ต้องตั้งเอง
+คำสั่ง start ของ service ตั้ง `NODE_ENV=production` ให้แล้ว ไม่ต้องตั้งเป็นตัวแปร (Railway ไม่อ่าน `railway.json` แล้ว ค่า build / start / pre-deploy ต้องตั้งในหน้า Settings ของ service ตาม `docs/deploy/railway-service-settings.md`)
 
 ### 2.1 ต้องมี
 
@@ -210,7 +210,7 @@ Body:
 
 ## 4. ฐานข้อมูล
 
-- **migration รันเองตอน deploy** (`railway.json` → `preDeployCommand` = `db-push.cjs`) ไปที่ `DATABASE_URL` ของ SIT
+- **migration รันเองตอน deploy** (Railway → service → Settings → Deploy → Pre-deploy command = `node apps/api/scripts/db-push.cjs`) ไปที่ `DATABASE_URL` ของ SIT · ต้องตั้งเองตอนสร้าง service ใหม่
   - `20261103110000_reservation_fulfilled.sql` จะเพิ่มเหตุผล "ใช้แล้ว: ทำสัญญาเช่าแล้ว" และ**ปิดหนังสือจองเก่าที่เริ่มเช่าไปแล้วใน DB นั้นทันที**
   - ถ้า migration ล้ม การ deploy ล้มทั้งรอบ ลองรัน `npm run db:push -w @nestyk/api -- --check` กับ DB ของ SIT ก่อน
 - **ต้องมี master data** โดยเฉพาะ `master_roles` (`guest`, `agent`) ไม่อย่างนั้นสมัครแล้ว sync ไม่ผ่าน ("Missing registration roles") ถ้า DB ใหม่ให้รัน `npm run db:seed -w @nestyk/api -- masters`

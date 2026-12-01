@@ -11,7 +11,7 @@
 
 ## ลำดับขั้นตอนเวลาขึ้นฐานข้อมูล
 
-**Supabase dev: Railway รันให้เองทุกครั้งที่ deploy** (`railway.json` ช่อง `preDeployCommand`) ดูข้อ 10 ขั้นตอนข้างล่างใช้กับฐานข้อมูลในเครื่อง และใช้ลองไฟล์ใหม่ก่อน push
+**Supabase dev / SIT / prod: Railway รันให้เองทุกครั้งที่ deploy** (ช่อง Pre-deploy command ในหน้า Settings ของ service · `railway.json` ไม่ถูกอ่านแล้ว) ดูข้อ 10 ขั้นตอนข้างล่างใช้กับฐานข้อมูลในเครื่อง และใช้ลองไฟล์ใหม่ก่อน push
 
 1. `npm run db:push -w @nestyk/api -- --check` สั่งรันจริงแล้วย้อนกลับ เพื่อดูว่าทุกไฟล์รันผ่าน
 2. `npm run db:push -w @nestyk/api` สั่งรันจริง
@@ -58,8 +58,10 @@ SELECT pg_catalog.setval('public.master_xxx_id_seq', (SELECT max(id) FROM public
 - คำว่า `owner` ที่เป็น "ฝ่ายผู้ให้เช่าในสัญญา" (`party`, `subject`, คอลัมน์ `owner_*`, ชนิด `ContractParty`) ใช้ต่อได้ตามปกติ ไม่ใช่ role
 - role ใหม่ต้องเพิ่มใน `MASTER_ROLE_NAMES` (`apps/api/src/entities/master-role.entity.ts`) และใส่ id ตายตัวใน migration ตามข้อ 5 ถ้าโค้ดยังไม่รู้จัก role นั้น API จะแค่เตือนใน log
 
-**10. push เข้า `develop` = รัน migration บน Supabase dev ทันที**
-`railway.json` สั่งให้ Railway รัน `node apps/api/scripts/db-push.cjs` หลัง build เสร็จ ก่อนเปิด API ตัวใหม่ ไม่มีขั้นยืนยันก่อน
+**10. push เข้า `develop` / `sit` / `main` = รัน migration บน Supabase ของ env นั้นทันที**
+Railway รัน `node apps/api/scripts/db-push.cjs` หลัง build เสร็จ ก่อนเปิด API ตัวใหม่ ไม่มีขั้นยืนยันก่อน คำสั่งนี้ตั้งไว้ที่ Railway → service → Settings → Deploy → **Pre-deploy command** ของแต่ละ environment (ค่าทั้งชุดอยู่ใน `docs/deploy/railway-service-settings.md`)
+- ตั้งแต่ Railway เลิกใช้ config-as-code (`railway.json` / `railway.toml`) ค่าในไฟล์ `railway.json` **ไม่มีผลแล้ว** สร้าง environment หรือ service ใหม่ต้องตั้งค่าในหน้า Settings เอง ถ้าลืม pre-deploy migration จะไม่รันและ API จะขึ้น `SchemaDrift` (เจอจริงบน dev 1 ธ.ค. 2026)
+- เช็กว่ารันจริงได้ที่ Deploy Logs ต้องเห็น `Applied <ไฟล์>` / `Committed N migration(s).` หรือ `No pending migrations.` ถ้าไม่มีบรรทัดพวกนี้ แปลว่า pre-deploy ไม่ได้ตั้ง
 - ก่อน merge ไฟล์ใน `supabase/migrations` ต้องรัน `db:push -- --check` กับฐานข้อมูลในเครื่องให้ผ่าน และให้อีกคนรีวิว
 - ถ้า migration พัง Railway จะหยุด deploy ตัวนั้น (ไม่ลองซ้ำ) API ตัวเดิมยังเปิดอยู่ และฐานข้อมูลไม่เปลี่ยนเพราะทุกไฟล์รันใน transaction เดียว ดู error ได้ที่ Deploy Logs ช่วง pre-deploy
 - **rollback บน Railway ไม่ได้ย้อนฐานข้อมูล** ถ้าย้อนไปโค้ดที่เก่ากว่า migration ล่าสุด โค้ดนั้นต้องยังทำงานกับฐานข้อมูลใหม่ได้ ถ้าไม่ได้ ให้แก้ด้วย migration ใหม่แทนการ rollback
@@ -98,6 +100,7 @@ baseline ตั้ง `search_path` เป็นค่าว่างระห�
 
 | วันที่ | ไฟล์ | เรื่อง |
 |---|---|---|
+| 2026-12-01 | Railway service settings | Railway เลิกอ่าน `railway.json` ย้ายค่า build / start / pre-deploy / healthcheck ไปตั้งที่ service ของ SIT และ prod โดยตรง (dev ไม่มี pre-deploy มาตั้งแต่ไม่ทราบวัน ทำให้ migration ค้าง 5 ไฟล์ตั้งแต่ `20261120081500_self_owner_rooms` · ตั้งให้แล้ว 1 ธ.ค. และรันครบแล้ว) ดู `docs/deploy/railway-service-settings.md` |
 | 2026-11-26 | `20261126100000_self_owner_contracts.sql` | สัญญาเช่าของ self owner: `lease_contracts` และ `room_tenancies` ชี้ไปที่ห้องของ agent (`rent_rooms`) หรือห้อง self owner (`self_owner_rooms`) อย่างใดอย่างหนึ่งเท่านั้น · `rent_room_id` เป็น NULL ได้ เพิ่ม `self_owner_room_id` (FK → `self_owner_rooms` RESTRICT, index) และ CHECK `chk_lease_contracts_one_room` / `chk_room_tenancies_one_room` (`num_nonnulls(...) = 1`) · partial unique index `uq_room_tenancies_one_active_per_self_owner_room` (1 stay ที่ active ต่อห้อง) · แก้ trigger function `protect_deposit_contract_link()` (เทียบ `self_owner_room_id` ด้วย) และ `validate_deposit_transfer()` (เทียบห้องด้วย `IS DISTINCT FROM` ทั้งสองคอลัมน์) โดยคัดลอก body จาก baseline แก้เฉพาะบรรทัดนั้น · แถวเดิมมี `rent_room_id` ทุกแถว CHECK ผ่าน ไม่ต้อง backfill · วิธีย้อนอยู่หัวไฟล์ |
 | 2026-11-23 | `20261123094500_viewing_requests_preferred_at.sql` | คำร้องนัดดูห้อง แบบฟอร์ม E: `viewing_requests` เปลี่ยน `preferred_dates` + `preferred_slot` เป็น `preferred_at timestamptz` ช่องเดียว + CHECK `chk_viewing_requests_preferred_at` (เวลาไทย 08:00–20:00 ที่ :00/:30) · แถวเดิม (มีเฉพาะ DB ในเครื่อง/branch) แปลงจากวันแรก + เวลาเริ่มของช่วงเดิม · ลบคอลัมน์ในรอบเดียว เป็นข้อยกเว้นข้อ 2.6 ที่ Mos อนุมัติ เพราะตารางยังไม่เคยขึ้น develop/prod · วิธีย้อนอยู่หัวไฟล์ |
 | 2026-11-23 | `20261123040000_viewing_requests.sql` | คำร้องนัดดูห้องของ guest: ตารางใหม่ `viewing_requests` (`rent_room_id` → `rent_rooms`, `requester_user_id` / `agent_user_id` → `users`) + `viewing_request_events` · partial unique index คำร้องที่เปิดอยู่ 1 รายการต่อห้องต่อบัญชี · เปิด RLS ทั้ง 2 ตาราง · วิธีย้อนอยู่หัวไฟล์ |
@@ -120,6 +123,6 @@ baseline ตั้ง `search_path` เป็นค่าว่างระห�
 | 2026-10-21 | `20261021130000_deposit_invoices.sql` | ใบแจ้งหนี้เงินประกัน (D10): `agent_invoices` เพิ่ม `invoice_kind` (`general`/`deposit`), `lease_contract_id`, `issuer_party`, `amount`, `due_date`, `slip_submitted_at` ใบเดิมทั้งหมดเป็น `general` ในนามนายหน้าตามเดิม ใบ `deposit` ต้องผูกสัญญา ออกในนามผู้ให้เช่า ยอดมากกว่า 0 และมีได้ 1 ใบต่อสัญญา (`uq_agent_invoices_one_deposit`) |
 | 2026-10-21 | `20261021120000_agreement_signatures.sql` | ตารางบันทึกการลงนาม `agreement_signatures` (D17: ใครกด ช่องทาง ลิงก์ และ D9: พยาน) คัดลอกลายเซ็นเดิมเป็นช่องทาง `legacy` คอลัมน์ลายเซ็นเดิมใน `lease_contracts` ยังอยู่และยังถูกเขียน จนกว่าจะมีไฟล์ cleanup รอบที่ 2 |
 | 2026-10-19 | `20261019100000_link_qa_accounts.sql` | ผูกบัญชีเทส `qa-<role>@nestyk.test` ที่สร้างไว้ใน Supabase Authentication กับชื่อ เบอร์ และ role (ไม่สร้างบัญชี ไม่มีรหัสผ่าน ถ้าไม่มีบัญชีพวกนี้จะไม่ทำอะไร) |
-| 2026-10-16 | `railway.json` | ให้ Railway รัน `db-push` ก่อน deploy ทุกครั้ง (ข้อ 10) |
+| 2026-10-16 | `railway.json` | ให้ Railway รัน `db-push` ก่อน deploy ทุกครั้ง (ข้อ 10) · ไม่มีผลแล้วตั้งแต่ Railway เลิกใช้ config-as-code ดูแถว 2026-12-01 |
 | 2026-10-16 | `20261016100000_rename_owner_role_to_landlord.sql`, `seed/masters.sql` | เปลี่ยน role `owner` → `landlord` (id 2 เดิม) และ `setval` ของ `master_roles_id_seq` ใช้ `max(id)` ดู `docs/ROLE-CHANGE-PLAN.md` |
 | 2026-10-15 | `20261014120000_contract_closure.sql`, `seed/masters.sql` | ย้าย contract-closure จากโฟลเดอร์เก่ามาโฟลเดอร์ใหม่ (คอลัมน์ `leads.booking_released_at`, index `uq_leads_one_booked_per_room` แบบใหม่, เหตุผลจบสัญญา `before_start_cancelled` id 8) และแก้ `setval` ใน seed ให้ใช้ `max(id)` |
