@@ -33,6 +33,8 @@ function harness(file, exportName, props, api) {
   const deps = {
     react: hooked,
     'react-native': { View: 'section', Text: 'span', ActivityIndicator: 'progress' },
+    // Desktop two-column terms (Jom 1 Dec 2026): host stand-ins; the phone layout is the same fields in order.
+    './DesktopFieldGrid': { DesktopFieldGrid: 'field-grid', DesktopGridField: 'grid-field' },
     '@nestyk/ui/native': { tokens: { colors: { brand: { 500: '#ff0' }, danger: '#c00' }, typography: { native: {} } }, useMobileTheme: () => ({ theme: {} }), MobileButton: 'button', MobileInput: 'input' },
     '@nestyk/i18n': { ...i18nMock({ common: { errorGeneric: 'เกิดข้อผิดพลาด' } }), localizedError },
     '../lib/deal-offer': rules,

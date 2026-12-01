@@ -936,6 +936,7 @@ export function AgentLeadDetailBody({
 
       <LeadViewingsSection
         lead={lead}
+        adminWeb={nestykDeal}
         viewings={viewings}
         matches={matches}
         onOpenMatch={onOpenMatch}

@@ -33,14 +33,24 @@ const EMPTY_FORM: TenantProfileForm = {
  * lead opens its rooms and a click on a room opens "Confirm booking" on the page, as taps do in the app.
  * Same API, profile rules, offer section and words as the app's TenantForm + ReserveRoomSheet.
  */
-export function AgentTenantCreatePage({ onBusy, backRef, onCreated, onDone }: AgentTenantCreatePageProps) {
+export function AgentTenantCreatePage({
+  initialLead,
+  initialRoom,
+  lockSelection,
+  onBusy,
+  backRef,
+  onCreated,
+  onDone,
+}: AgentTenantCreatePageProps) {
   const { t, locale } = useLocale();
   const c = t.agent.tenants;
   const web = c.webCreate;
   const viewing = t.agent.leads.viewing;
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [lead, setLead] = useState<TenantLeadOption | null>(null);
-  const [room, setRoom] = useState<TenantRoomOption | null>(null);
+  const hasInitialSelection = !!initialLead && !!initialRoom;
+  const selectionLocked = hasInitialSelection && lockSelection;
+  const [step, setStep] = useState<1 | 2 | 3>(hasInitialSelection ? 3 : 1);
+  const [lead, setLead] = useState<TenantLeadOption | null>(hasInitialSelection ? initialLead : null);
+  const [room, setRoom] = useState<TenantRoomOption | null>(hasInitialSelection ? initialRoom : null);
   const [leads, setLeads] = useState<TenantLeadOption[]>([]);
   const [rooms, setRooms] = useState<TenantRoomOption[]>([]);
   const [search, setSearch] = useState("");
@@ -48,7 +58,7 @@ export function AgentTenantCreatePage({ onBusy, backRef, onCreated, onDone }: Ag
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<TenantProfileForm>(EMPTY_FORM);
+  const [form, setForm] = useState<TenantProfileForm>(() => hasInitialSelection ? tenantProfileFromLead(initialLead) : EMPTY_FORM);
   const [issues, setIssues] = useState<Partial<Record<TenantProfileField, TenantProfileIssue>>>({});
   const [editing, setEditing] = useState(false);
   const [offerConfirmed, setOfferConfirmed] = useState(false);
@@ -118,13 +128,14 @@ export function AgentTenantCreatePage({ onBusy, backRef, onCreated, onDone }: Ag
         return true;
       }
       if (step <= 1) return false;
+      if (selectionLocked) return false;
       setStep(step === 3 ? 2 : 1);
       return true;
     };
     return () => {
       backRef.current = null;
     };
-  }, [backRef, step, booked, onDone]);
+  }, [backRef, step, booked, onDone, selectionLocked]);
 
   // After a failed check, go to the first field with a problem (the sheet does the same).
   useEffect(() => {
@@ -243,13 +254,18 @@ export function AgentTenantCreatePage({ onBusy, backRef, onCreated, onDone }: Ag
     }
   };
 
+  const CompletedStep = selectionLocked ? "span" : "button";
   const stepItem = (n: 1 | 2 | 3, label: string, sub: string, value: string | null, go: () => void) => {
     const done = step > n && value;
     const current = step === n;
     return (
       <li className={done ? "is-done" : undefined} key={n}>
         {done ? (
-          <button type="button" className="awtc-step awtc-step-done" onClick={go} disabled={busy} data-testid={`tenantCreate.step${n}`}>
+          <CompletedStep
+            className={selectionLocked ? "awtc-step" : "awtc-step awtc-step-done"}
+            {...(selectionLocked ? {} : { type: "button" as const, onClick: go, disabled: busy })}
+            data-testid={`tenantCreate.step${n}`}
+          >
             <span className="awtc-step-n" aria-hidden="true">
               <MobileIcon name="check" size={15} color="currentColor" />
             </span>
@@ -257,8 +273,8 @@ export function AgentTenantCreatePage({ onBusy, backRef, onCreated, onDone }: Ag
               <small>{label}</small>
               <b>{value}</b>
             </span>
-            <span className="awtc-step-change">{web.change}</span>
-          </button>
+            {!selectionLocked ? <span className="awtc-step-change">{web.change}</span> : null}
+          </CompletedStep>
         ) : (
           <span className={`awtc-step${current ? " is-current" : ""}`} aria-current={current ? "step" : undefined}>
             <span className="awtc-step-n" aria-hidden="true">{n}</span>

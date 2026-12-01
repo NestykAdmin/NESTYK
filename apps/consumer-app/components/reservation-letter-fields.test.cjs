@@ -11,6 +11,10 @@ const loadTs = (file) => { const out = { exports: {} }; new Function('require', 
 const source = fs.readFileSync(path.join(__dirname, 'ReservationLetterFields.tsx'), 'utf8');
 const mockRequire = name => {
   if (name === 'react') return React;
+  if (name === './DesktopFieldGrid') {
+    const PassThrough = ({ children }) => children;
+    return { DesktopFieldGrid: PassThrough, DesktopGridField: PassThrough };
+  }
   if (name === 'react-native') return { View: 'section', Text: 'span', Pressable: ({ children, accessibilityRole, accessibilityState, disabled }) => React.createElement('div', { role: accessibilityRole, 'aria-checked': accessibilityState?.checked, 'aria-disabled': accessibilityState?.disabled, 'data-disabled': disabled ? 'yes' : 'no' }, children) };
   if (name === '@nestyk/ui/native') return {
     useMobileTheme: () => ({ theme: {} }),

@@ -1,4 +1,4 @@
-import { Controller, Optional, Param, Post, UseGuards } from "@nestjs/common";
+import { Controller, Get, Optional, Param, Post, UseGuards } from "@nestjs/common";
 import { AuthRequestUser, CurrentUser } from "../auth/decorators/current-user.decorator";
 import { DatabaseIdPipe } from "../common/database-id.pipe";
 import { AuthGuard } from "../auth/guards/auth.guard";
@@ -17,6 +17,7 @@ import { AgentLeadsController } from "./leads/agent-leads.controller";
 import { AgentLeadsService } from "./leads/agent-leads.service";
 import { LeadViewingsController } from "./leads/lead-viewings.controller";
 import { LeadViewingsService } from "./leads/lead-viewings.service";
+import { SelfOwnerDealOverviewService } from "./leads/self-owner-deal-overview";
 import { AgentTenantsController } from "./tenants/agent-tenants.controller";
 import { AgentTenantsService } from "./tenants/agent-tenants.service";
 
@@ -73,10 +74,17 @@ export class AdminSelfOwnerAttachmentsController extends AgreementAttachmentsCon
 @Roles("admin")
 export class AdminSelfOwnerLeadsController extends AgentLeadsController {
   private readonly nestykLeads: AgentLeadsService;
-  constructor(leads: AgentLeadsService) {
+  constructor(leads: AgentLeadsService, @Optional() private readonly dealOverview?: SelfOwnerDealOverviewService) {
     const nestyk = nestykServices(leads);
     super(nestyk);
     this.nestykLeads = nestyk;
+  }
+
+  /** The admin's deal page (C2, Jom 1 Dec 2026): room, people, documents and which flow step is next. */
+  @Get(":id/overview")
+  overview(@Param("id", DatabaseIdPipe) id: number) {
+    if (!this.dealOverview) throw new Error("SelfOwnerDealOverviewService is not provided");
+    return this.dealOverview.overview(id);
   }
 
   /** The "สร้างดีล" button of a viewing request the admins took (C2.3). Declared before `:id` routes of the parent. */

@@ -282,6 +282,9 @@ export class AgentLeadsService {
     const limit = Math.max(1, Math.min(50, Math.floor(Number(query.limit) || 20)));
     const qb = this.leads.createQueryBuilder('lead').leftJoinAndSelect('lead.desired_room_type', 'roomType')
       .leftJoinAndSelect('lead.visa_type', 'visaType')
+      // C2 (admin web): the deals list names the self owner room of each NESTYK deal.
+      .leftJoinAndSelect('lead.self_owner_room', 'selfOwnerRoom')
+      .leftJoinAndSelect('selfOwnerRoom.property', 'selfOwnerProperty')
       .where(roomRowScopeSql(agentId, 'lead').sql, roomRowScopeSql(agentId, 'lead').params);
     if (province) qb.andWhere('lead.province = :province', { province });
     if (locations.length) qb.andWhere(query.includeUnspecified === 'true'
@@ -396,7 +399,7 @@ export class AgentLeadsService {
   }
 
   private async requireLead(agentId: DealActor | number, id: number) {
-    const row = await this.leads.findOne({ where: { id, ...roomRowScope(agentId) }, relations: { desired_room_type: true, visa_type: true, pins: true } });
+    const row = await this.leads.findOne({ where: { id, ...roomRowScope(agentId) }, relations: { desired_room_type: true, visa_type: true, pins: true, self_owner_room: { property: true } } });
     if (!row) throw new NotFoundException('Lead not found');
     return row;
   }
@@ -514,7 +517,7 @@ function applyLeadSort(qb: SelectQueryBuilder<LeadEntity>, sort: AgentLeadsSort)
   qb.orderBy('lead.created_at', 'DESC').addOrderBy('lead.id', 'DESC');
 }
 
-function toLead(row: LeadEntity) {
+export function toLead(row: LeadEntity) {
   const pins: LeadPin[] = [...(row.pins ?? [])].sort((a, b) => a.rank - b.rank).map((pin) => ({
     rank: pin.rank, placeId: pin.place_id ?? null, name: pin.name,
     latitude: Number(pin.latitude), longitude: Number(pin.longitude), province: pin.province, district: pin.district ?? null,
@@ -537,5 +540,13 @@ function toLead(row: LeadEntity) {
     // Set by booking (POST /agent/tenants): the tenant made from this lead and the room it took.
     tenantId: row.tenant_id ?? null, rentRoomId: row.rent_room_id ?? null,
     selfOwnerRoomId: row.self_owner_room_id ?? null,
+    // Loaded by list and view only (other callers leave it null).
+    selfOwnerRoom: row.self_owner_room
+      ? {
+          project: row.self_owner_room.property?.name || row.self_owner_room.room_name || '',
+          title: row.self_owner_room.room_name || null,
+          roomNumber: row.self_owner_room.room_number ?? null,
+        }
+      : null,
   };
 }

@@ -11,6 +11,7 @@ import {
   createCommissionConfirmation,
   getNextCommissionNumber,
 } from "../lib/agent-contracts-api";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type Field = keyof CommissionConfirmationInput;
 
@@ -226,52 +227,59 @@ export function CommissionConfirmationForm({
           {shared.retry}
         </MobileButton>
       ) : (
-        ORDER.map((key) => (
-          <MobileInput
-            key={key}
-            label={fieldLabel(key)}
-            required={!OPTIONAL.has(key)}
-            value={form[key]}
-            editable={!busy && key !== "documentNo"}
-            maxLength={key === "propertyAddress" || key === "bankAccount" ? 180 : 80}
-            multiline={key === "propertyAddress" || key === "bankAccount"}
-            placeholder={
-              key === "issueDate" || key.endsWith("Date") || key.startsWith("lease")
-                ? key === "leasePeriod"
-                  ? shared.optional
-                  : shared.dateHint
-                : OPTIONAL.has(key)
-                  ? shared.optional
-                  : ""
-            }
-            keyboardType={
-              key === "monthlyRent" || key === "agreedCommission"
-                ? "decimal-pad"
-                : "default"
-            }
-            onChangeText={(value) =>
-              setForm((current) => {
-                const next = { ...current, [key]: value };
-                if (key === "landlordFirstName" || key === "landlordLastName") {
-                  const full = [next.landlordFirstName, next.landlordLastName]
-                    .map((part) => part.trim())
-                    .filter(Boolean)
-                    .join(" ");
-                  next.landlordName = full;
-                  if (!current.landlordSignName || current.landlordSignName === current.landlordName)
-                    next.landlordSignName = full;
+        <DesktopFieldGrid>
+          {ORDER.map((key) => (
+            <DesktopGridField
+              key={key}
+              full={key === "propertyAddress" || key === "bankAccount"}
+              startRow={key === "agentNationality" || key === "leaseStart"}
+            >
+              <MobileInput
+                label={fieldLabel(key)}
+                required={!OPTIONAL.has(key)}
+                value={form[key]}
+                editable={!busy && key !== "documentNo"}
+                maxLength={key === "propertyAddress" || key === "bankAccount" ? 180 : 80}
+                multiline={key === "propertyAddress" || key === "bankAccount"}
+                placeholder={
+                  key === "issueDate" || key.endsWith("Date") || key.startsWith("lease")
+                    ? key === "leasePeriod"
+                      ? shared.optional
+                      : shared.dateHint
+                    : OPTIONAL.has(key)
+                      ? shared.optional
+                      : ""
                 }
-                if (key === "tenantFirstName" || key === "tenantLastName") {
-                  next.tenantName = [next.tenantFirstName, next.tenantLastName]
-                    .map((part) => part.trim())
-                    .filter(Boolean)
-                    .join(" ");
+                keyboardType={
+                  key === "monthlyRent" || key === "agreedCommission"
+                    ? "decimal-pad"
+                    : "default"
                 }
-                return next;
-              })
-            }
-          />
-        ))
+                onChangeText={(value) =>
+                  setForm((current) => {
+                    const next = { ...current, [key]: value };
+                    if (key === "landlordFirstName" || key === "landlordLastName") {
+                      const full = [next.landlordFirstName, next.landlordLastName]
+                        .map((part) => part.trim())
+                        .filter(Boolean)
+                        .join(" ");
+                      next.landlordName = full;
+                      if (!current.landlordSignName || current.landlordSignName === current.landlordName)
+                        next.landlordSignName = full;
+                    }
+                    if (key === "tenantFirstName" || key === "tenantLastName") {
+                      next.tenantName = [next.tenantFirstName, next.tenantLastName]
+                        .map((part) => part.trim())
+                        .filter(Boolean)
+                        .join(" ");
+                    }
+                    return next;
+                  })
+                }
+              />
+            </DesktopGridField>
+          ))}
+        </DesktopFieldGrid>
       )}
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: "#DC2626", lineHeight: 24 }}>

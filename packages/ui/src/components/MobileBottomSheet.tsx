@@ -20,6 +20,7 @@ import Animated, {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMobileTheme } from '../theme/ThemeContext';
+import { useDesktopLayout } from './DesktopLayout';
 import { tokens } from '../theme/tokens';
 
 const SHEET_EASE = Easing.out(Easing.cubic);
@@ -38,6 +39,8 @@ export interface MobileBottomSheetProps {
   closeOnBackdropPress?: boolean;
   testID?: string;
   avoidKeyboard?: boolean;
+  /** Desktop shells only (DesktopLayout): the dialog's max width, default 560 (a document viewer wants more). */
+  dialogWidth?: number;
 }
 
 /**
@@ -54,11 +57,14 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   closeOnBackdropPress = true,
   testID,
   avoidKeyboard = false,
+  dialogWidth = 560,
 }) => {
   const { theme } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const hiddenY = Math.min(windowHeight * 0.7, 640);
+  // Desktop shells (DesktopLayout): a centred dialog that fades and rises a little, no drag handle.
+  const dialog = useDesktopLayout() && Platform.OS === 'web';
+  const hiddenY = dialog ? 16 : Math.min(windowHeight * 0.7, 640);
 
   const [mounted, setMounted] = useState(false);
   const scrimOpacity = useSharedValue(0);
@@ -81,13 +87,13 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     if (!mounted) return;
     scrimOpacity.value = withTiming(0, { duration: 180 });
     translateY.value = withTiming(
-      Math.max(hiddenY, sheetHeight.value, translateY.value),
+      dialog ? hiddenY : Math.max(hiddenY, sheetHeight.value, translateY.value),
       { duration: 240, easing: SHEET_EASE },
       (finished) => {
         if (finished) runOnJS(finishUnmount)();
       },
     );
-  }, [visible, mounted, hiddenY, scrimOpacity, translateY, sheetHeight, finishUnmount]);
+  }, [visible, mounted, dialog, hiddenY, scrimOpacity, translateY, sheetHeight, finishUnmount]);
 
   useEffect(() => {
     if (!mounted || Platform.OS !== 'android') return;
@@ -104,6 +110,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
+    ...(dialog ? { opacity: scrimOpacity.value } : null),
   }));
 
   // Only the handle strip drags: sheet bodies often hold their own scroll views.
@@ -130,7 +137,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} testID={testID}>
       <GestureHandlerRootView style={styles.root}>
-        <KeyboardAvoidingView style={styles.root} pointerEvents="box-none" enabled={avoidKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={[styles.root, dialog && styles.dialogRoot]} pointerEvents="box-none" enabled={avoidKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <Animated.View
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, scrimStyle, { backgroundColor: theme.overlay }]}
@@ -153,13 +160,14 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                 maxHeight,
               },
               sheetStyle,
+              dialog && [styles.dialog, { maxWidth: dialogWidth, maxHeight: Math.round(windowHeight * 0.9) }],
             ]}
             accessibilityViewIsModal
             onLayout={(e) => {
               sheetHeight.value = e.nativeEvent.layout.height;
             }}
           >
-            {showHandle ? (
+            {showHandle && !dialog ? (
               <GestureDetector gesture={dragGesture}>
                 <View style={styles.handleZone}>
                   <View style={[styles.handle, { backgroundColor: theme.border }]} />
@@ -178,6 +186,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: 'flex-end',
+  },
+  dialogRoot: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  // Same body as the sheet, as a centred card (the bodies keep their own padding and buttons).
+  dialog: {
+    width: '100%',
+    borderRadius: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
   },
   sheet: {
     borderTopLeftRadius: 28,

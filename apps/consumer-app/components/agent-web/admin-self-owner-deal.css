@@ -1,0 +1,173 @@
+.asd-page {
+  display: grid;
+  gap: var(--aw-s5);
+  min-width: 0;
+  color: var(--aw-ink);
+  font-size: var(--aw-t-body);
+  line-height: 1.55;
+}
+.asd-page h1,
+.asd-page h3,
+.asd-page p { margin: 0; }
+.asd-page h1 {
+  font-family: "Mitr_500Medium", "NotoSansThai_600SemiBold", sans-serif;
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.asd-page h3 {
+  color: var(--aw-ink);
+  font-size: var(--aw-t-title);
+}
+.asd-head,
+.asd-next,
+.asd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aw-s4);
+}
+.asd-head { flex-wrap: wrap; }
+.asd-head-meta,
+.asd-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--aw-s2);
+}
+.asd-head-meta { color: var(--aw-muted); }
+.asd-page a.awu-btn { text-decoration: none; }
+
+.asd-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  gap: var(--aw-s3);
+  list-style: none;
+}
+.asd-steps li {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: var(--aw-s1);
+  padding-top: var(--aw-s2);
+}
+.asd-steps li::before {
+  position: absolute;
+  inset-inline: 0 calc(-1 * var(--aw-s3));
+  top: 18px;
+  height: 1px;
+  background: var(--aw-border);
+  content: "";
+}
+.asd-steps li:last-child::before { display: none; }
+.asd-step-marker {
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-bottom: var(--aw-s1);
+  border: 1px solid var(--aw-border);
+  border-radius: 50%;
+  background: var(--aw-surface);
+  font-size: var(--aw-t-small);
+}
+.asd-steps [data-state="current"] .asd-step-marker {
+  border-color: var(--aw-brand);
+  background: var(--aw-brand);
+  box-shadow: 0 0 0 3px var(--aw-brand-line);
+}
+.asd-steps [data-state="done"] .asd-step-marker {
+  border-color: var(--aw-success-line);
+  background: var(--aw-success-soft);
+  color: var(--aw-success);
+}
+.asd-steps [data-state="todo"] strong,
+.asd-steps [data-state="blocked"] strong,
+.asd-muted { color: var(--aw-muted); }
+.asd-muted { font-size: var(--aw-t-small); }
+.asd-next {
+  flex-wrap: wrap;
+  padding: var(--aw-s3) var(--aw-s4);
+  border-inline-start: 3px solid var(--aw-brand);
+  border-radius: var(--aw-r-md);
+  background: var(--aw-bg);
+}
+.asd-next p { color: var(--aw-muted); }
+
+.asd-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--aw-s5);
+}
+.asd-stack {
+  min-width: 0;
+  display: grid;
+  gap: var(--aw-s4);
+}
+.asd-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aw-s4);
+}
+.asd-room img {
+  width: min(180px, 100%);
+  aspect-ratio: 3 / 2;
+  border-radius: var(--aw-r-md);
+  object-fit: cover;
+  background: var(--aw-bg);
+}
+.asd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: var(--aw-s3);
+  margin: 0;
+}
+.asd-facts dt {
+  color: var(--aw-muted);
+  font-size: var(--aw-t-small);
+}
+.asd-facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.asd-person,
+.asd-row > div {
+  display: grid;
+  gap: var(--aw-s1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asd-person a { width: fit-content; color: inherit; }
+.asd-list { padding: 0; margin: 0; list-style: none; }
+.asd-row { padding-block: var(--aw-s3); }
+.asd-row + .asd-row { border-top: 1px solid var(--aw-border); }
+.asd-row:first-child { padding-top: 0; }
+.asd-row:last-child { padding-bottom: 0; }
+.asd-row .awu-btn { flex-shrink: 0; }
+.asd-document-name::first-letter { text-transform: uppercase; }
+.asd-document-meta { font-size: var(--aw-t-small); }
+.asd-error { margin-top: var(--aw-s3); color: var(--aw-danger); }
+.asd-stack textarea {
+  padding: var(--aw-s3);
+  border: 1px solid var(--aw-border);
+  border-radius: var(--aw-r-md);
+  background: var(--aw-bg);
+  color: inherit;
+  font: inherit;
+}
+
+@media (max-width: 1050px) {
+  .asd-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .asd-steps li:nth-child(3n)::before { display: none; }
+}
+@media (max-width: 900px) {
+  .asd-columns { grid-template-columns: minmax(0, 1fr); }
+  .asd-row { flex-wrap: wrap; }
+}

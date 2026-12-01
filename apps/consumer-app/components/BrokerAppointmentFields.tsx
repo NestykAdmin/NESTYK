@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { MobileInput, useMobileTheme } from "@nestyk/ui/native";
 import type { BrokerAppointmentInput } from "@nestyk/types";
 import { useLocale, type ContractCopy } from "@nestyk/i18n";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
   keyof BrokerAppointmentInput,
@@ -146,32 +147,39 @@ export function BrokerAppointmentFields({
       >
         {bc.details}
       </Text>
-      {FIELDS.map((field) => (
-        <MobileInput
-          key={field.key}
-          label={bc.fields[field.key]}
-          required={field.required}
-          error={errors?.[field.key]}
-          value={value[field.key]}
-          onChangeText={(text) => {
-            const next = { ...value, [field.key]: text };
-            if (field.key === "landlordFirstName" || field.key === "landlordLastName") {
-              const full = [next.landlordFirstName, next.landlordLastName]
-                .map((part) => part.trim())
-                .filter(Boolean)
-                .join(" ");
-              next.landlordName = full;
-              next.landlordSignName = full;
-            }
-            if (field.key === "brokerContact" && !value.brokerSignName.trim())
-              next.brokerSignName = text;
-            onChange(next);
-          }}
-          placeholder={field.placeholder}
-          editable={!disabled}
-          multiline={field.multiline}
-        />
-      ))}
+      <DesktopFieldGrid>
+        {FIELDS.map((field) => (
+          <DesktopGridField
+            key={field.key}
+            full={field.multiline}
+            startRow={field.key === "landlordFirstName" || field.key === "brokerCompany"}
+          >
+            <MobileInput
+              label={bc.fields[field.key]}
+              required={field.required}
+              error={errors?.[field.key]}
+              value={value[field.key]}
+              onChangeText={(text) => {
+                const next = { ...value, [field.key]: text };
+                if (field.key === "landlordFirstName" || field.key === "landlordLastName") {
+                  const full = [next.landlordFirstName, next.landlordLastName]
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                    .join(" ");
+                  next.landlordName = full;
+                  next.landlordSignName = full;
+                }
+                if (field.key === "brokerContact" && !value.brokerSignName.trim())
+                  next.brokerSignName = text;
+                onChange(next);
+              }}
+              placeholder={field.placeholder}
+              editable={!disabled}
+              multiline={field.multiline}
+            />
+          </DesktopGridField>
+        ))}
+      </DesktopFieldGrid>
     </View>
   );
 }

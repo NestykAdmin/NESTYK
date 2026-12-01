@@ -4,6 +4,7 @@ import { MobileInput, useMobileTheme } from "@nestyk/ui/native";
 import type { LeaseRenewalInput } from "@nestyk/types";
 import { useLocale, type ContractCopy } from "@nestyk/i18n";
 import { isIsoDate, leaseTermEnd, positiveMonths, shiftIsoDate } from "../lib/lease-term";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
   keyof LeaseRenewalInput,
@@ -149,34 +150,42 @@ export function LeaseRenewalFields({
       <Text style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 22 }}>
         {copy.startsOnExpiry}
       </Text>
-      {FIELDS.map((field) => (
-        <View key={field.key} style={{ gap: 6 }}>
-          <Text
-            style={{
-              color: theme.textHeading,
-              fontSize: 14,
-              lineHeight: 22,
-            }}
+      <DesktopFieldGrid>
+        {FIELDS.map((field) => (
+          <DesktopGridField
+            key={field.key}
+            full={field.key === "propertyLine" || field.key === "bankAccount" || field.key === "additionalChanges"}
+            startRow={field.key === "landlordName" || field.key === "landlordSignName"}
           >
-            {copy[field.label]}
-          </Text>
-          <MobileInput
-            value={value[field.key]}
-            editable={!disabled && !LOCKED.has(field.key)}
-            placeholder={field.placeholder}
-            onChangeText={(next) =>
-              onChange(
-                withRenewalTerm({ ...value, [field.key]: next }),
-              )
-            }
-          />
-          {!!errors[field.key] && (
-            <Text style={{ color: "#DC2626", fontSize: 13, lineHeight: 20 }}>
-              {errors[field.key]}
-            </Text>
-          )}
-        </View>
-      ))}
+            <View style={{ gap: 6 }}>
+              <Text
+                style={{
+                  color: theme.textHeading,
+                  fontSize: 14,
+                  lineHeight: 22,
+                }}
+              >
+                {copy[field.label]}
+              </Text>
+              <MobileInput
+                value={value[field.key]}
+                editable={!disabled && !LOCKED.has(field.key)}
+                placeholder={field.placeholder}
+                onChangeText={(next) =>
+                  onChange(
+                    withRenewalTerm({ ...value, [field.key]: next }),
+                  )
+                }
+              />
+              {!!errors[field.key] && (
+                <Text style={{ color: "#DC2626", fontSize: 13, lineHeight: 20 }}>
+                  {errors[field.key]}
+                </Text>
+              )}
+            </View>
+          </DesktopGridField>
+        ))}
+      </DesktopFieldGrid>
     </View>
   );
 }

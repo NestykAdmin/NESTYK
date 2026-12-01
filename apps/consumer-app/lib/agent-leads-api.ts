@@ -10,6 +10,7 @@ import type {
   LeadViewing,
   CreateLeadViewingInput,
   UpdateLeadViewingInput,
+  SelfOwnerDealOverview,
 } from '@nestyk/types';
 import { apiGet, apiPost, apiRequest } from './api';
 import { ensureAgentSession } from './agent-session';
@@ -89,6 +90,12 @@ export async function clearLeadMatches(id: number): Promise<void> {
 export async function fetchLatestLeadMatch(id: number): Promise<LeadMatchRunResult> {
   await ensureAgentSession();
   return apiGet(`/agent/leads/${id}/match-runs/latest`);
+}
+
+/** C2 (admin web): a self owner deal with its room, people, documents and flow steps, for the admin's deal page. */
+export async function getSelfOwnerDealOverview(leadId: number): Promise<SelfOwnerDealOverview> {
+  await ensureAgentSession();
+  return apiGet(`/admin/self-owner/leads/${leadId}/overview`);
 }
 
 export async function listLeadViewings(leadId: number): Promise<LeadViewing[]> {

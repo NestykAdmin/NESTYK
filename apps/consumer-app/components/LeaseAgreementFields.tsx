@@ -5,6 +5,7 @@ import type { LeaseAgreementInput } from "@nestyk/types";
 import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { isIsoDate, leaseTermEnd, positiveMonths } from "../lib/lease-term";
 import { localeTag } from "../lib/lead-format";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
   keyof LeaseAgreementInput,
@@ -326,7 +327,7 @@ export function LeaseAgreementFields({
     color: theme.textHeading,
   };
   const renderFields = (keys: Array<keyof typeof lc.fields>) => (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+    <DesktopFieldGrid legacyStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       {keys.map((key) => {
         const field = FIELDS.find((item) => item.key === key)!;
         const label = lc.fields[key];
@@ -342,9 +343,11 @@ export function LeaseAgreementFields({
             "otherInitialPayment",
           ].includes(key);
         return (
-          <View
+          <DesktopGridField
             key={key}
-            style={{
+            full={field.multiline}
+            startRow={key === "termFrom"}
+            legacyStyle={{
               flexGrow: 1,
               flexBasis: wide ? "100%" : "45%",
               minWidth: 130,
@@ -416,10 +419,10 @@ export function LeaseAgreementFields({
               }
               style={{ borderRadius: 12 }}
             />
-          </View>
+          </DesktopGridField>
         );
       })}
-    </View>
+    </DesktopFieldGrid>
   );
   const card = (
     title: string,

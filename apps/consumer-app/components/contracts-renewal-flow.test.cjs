@@ -17,7 +17,8 @@ const thai = load('../../../packages/i18n/src/locales/th.ts', id => id === './co
 const renewalHelpers = load('../lib/contract-renewal.ts', id => id === './lease-term' ? term : require(id));
 const blankRenewal = () => Object.fromEntries(['documentNo','issueDate','landlordName','tenantName','propertyLine','firstLeaseNo','firstLeaseDate','firstLeaseStart','firstLeaseEnd','originalLeaseNo','originalLeaseDate','originalExpiryDate','renewMonths','startDate','endDate','monthlyRent','dueDay','bankAccount','depositCarried','additionalChanges','landlordSignName','tenantSignName'].map(key=>[key,'']));
 const row = (patch={}) => ({ id:1, tenantId:1, leadId:1, formKind:'lease', status:'active', contractNo:'LS202600001', agreementTypeName:'Lease', rootAgreementId:1, startDate:'2025-11-01', endDate:'2026-10-31', tenant:'Tenant A', property:'Project A', room:'101', monthlyRent:15000, deposit:30000, data:{ leaseAgreement:{ issueDate:'2025-10-20', landlordName:'Owner', tenantName:'Tenant A' } }, ...patch });
-function nodes(node) { return !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node,...nodes(node.props?.children)]; }
+// DesktopColumns (host stub) holds its sections in `segments`: walk them like children.
+function nodes(node) { return !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node,...nodes(node.props?.children),...nodes(node.props?.segments?.map(seg=>seg[1]))]; }
 function harness(rows, options = {}) {
   const states=[],refs=[],effectDeps=[],effects=[]; let stateIndex=0,refIndex=0,effectIndex=0,resolveList,handled=0;
   const list = new Promise(resolve=>{resolveList=resolve;});
@@ -29,9 +30,9 @@ function harness(rows, options = {}) {
   };
   const dependencies={
     react:hookedReact,
-    'react-native':{View:'section',Text:'span',Pressable:'button',StyleSheet:{create:s=>s},ActivityIndicator:'progress',Modal:'aside',Linking:{},Alert:{alert:(...args)=>options.alerts?.push(args)},Share:{dismissedAction:'dismissedAction',share:async()=>assert.fail('Share is not used: there is no sign link to share')}},
+    'react-native':{View:'section',Text:'span',Pressable:'button',StyleSheet:{create:s=>s},ActivityIndicator:'progress',Modal:'aside',Platform:{OS:'ios'},Linking:{},Alert:{alert:(...args)=>options.alerts?.push(args)},Share:{dismissedAction:'dismissedAction',share:async()=>assert.fail('Share is not used: there is no sign link to share')}},
     'react-native-safe-area-context':{SafeAreaProvider:'section',SafeAreaView:'section'},
-    '@nestyk/ui/native':{tokens:{colors:{brand:{500:'#ff0'},roles:{agent:'#ff0'},onBrand:'#000'},typography:{native:{}}},useMobileTheme:()=>({theme:{}}),roleOnDark:(c)=>c,MobileThemeProvider:'light-theme',MobileIcon:'i',MobileButton:'button',MobileInput:'input',MobileBottomSheet:'aside'},
+    '@nestyk/ui/native':{tokens:{colors:{brand:{500:'#ff0'},roles:{agent:'#ff0'},onBrand:'#000'},typography:{native:{}}},useMobileTheme:()=>({theme:{}}),useDesktopLayout:()=>false,roleOnDark:(c)=>c,MobileThemeProvider:'light-theme',MobileIcon:'i',MobileButton:'button',MobileInput:'input',MobileBottomSheet:'aside'},
     '@nestyk/i18n':i18nMock({agent:thai.th.agent,common:thai.th.common,mobile:thai.th.mobile}), '../lib/lead-format':leadFormat,
     '../lib/lease-term':term, '../lib/contract-renewal':renewalHelpers,
     '../lib/contract-signing':{bookingPaymentBlocksSigning:()=>false},
@@ -70,6 +71,10 @@ function harness(rows, options = {}) {
     './RejectedAttachmentsNotice':{RejectedAttachmentsNotice:'rejected-notice'},
   };
   for (const name of ['FinancialDocumentForm','CommissionConfirmationForm','AgreementAttachments','ContractDocumentPreview','ContractSignaturePad']) dependencies[`./${name}`]={[name]:()=>null};
+  // Desktop document viewer (Jom 1 Dec 2026): stands in as a host element; its url is the open document.
+  dependencies['./DocumentPreviewModal']={DocumentPreviewModal:'document-preview'};
+  // The detail's two desktop columns (Jom 1 Dec 2026): a host stub; nodes() walks its segments.
+  dependencies['./DesktopColumns']={DesktopColumns:'desktop-columns'};
   dependencies['./ReservationPaymentCard']={ReservationPaymentCard:'reservation-card'};
   // D13 + D3: the commission confirmation and the signing due day (tested in reservation-terms.test.cjs).
   dependencies['./ReservationTerms']={ReservationTerms:'reservation-terms'};
@@ -123,9 +128,9 @@ test('commission opens a visible library preview and closing it preserves folder
   tree=h.render(); library=nodes(tree).find(n=>n.type==='contract-library');
   library.props.onOpen({kind:'commission',value:library.props.commissions[0]});
   tree=h.render();
-  const modal=nodes(tree).find(n=>n.type==='aside' && n.props.visible);
-  assert.ok(modal); assert.ok(nodes(modal).some(n=>n.props?.url==='commission.pdf'));
-  modal.props.onRequestClose(); tree=h.render();
+  const modal=nodes(tree).find(n=>n.type==='document-preview' && n.props.url);
+  assert.ok(modal); assert.equal(modal.props.url,'commission.pdf');
+  modal.props.onClose(); tree=h.render();
   assert.deepEqual(nodes(tree).find(n=>n.type==='contract-library').props.view,view);
 });
 
@@ -138,8 +143,8 @@ test('standalone receipt opens the source invoice preview and returning retains 
   library.props.onViewChange(view); library=nodes(h.render()).find(n=>n.type==='contract-library');
   library.props.onOpen({kind:'receipt',value:invoice});
   const tree=h.render();
-  const modal=nodes(tree).find(n=>n.type==='aside' && n.props.visible);
-  assert.ok(nodes(modal).some(n=>n.props?.url==='receipt.pdf'));
+  const modal=nodes(tree).find(n=>n.type==='document-preview' && n.props.url);
+  assert.equal(modal.props.url,'receipt.pdf');
   const back=nodes(tree).find(n=>n.type==='button' && nodes(n).some(child=>child.type==='span' && child.props.children===contractsTh.common.back));
   assert.ok(back); back.props.onPress();
   assert.deepEqual(nodes(h.render()).find(n=>n.type==='contract-library').props.view,view);

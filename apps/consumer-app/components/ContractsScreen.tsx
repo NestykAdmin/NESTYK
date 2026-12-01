@@ -41,14 +41,9 @@ import {
   StyleSheet,
   ActivityIndicator,
   Linking,
-  Modal,
   Alert,
+  Platform,
 } from "react-native";
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-  initialWindowMetrics,
-} from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
@@ -62,6 +57,7 @@ import {
   tokens,
   roleOnDark,
   useMobileTheme,
+  useDesktopLayout,
 } from "@nestyk/ui/native";
 import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import { localeTag } from "../lib/lead-format";
@@ -133,7 +129,8 @@ import { RejectedAttachmentsNotice } from "./RejectedAttachmentsNotice";
 import { bookingPaymentBlocksSigning } from "../lib/contract-signing";
 import { AgentContractLibrary } from "./AgentContractLibrary";
 import { emptyLibraryView, type ContractLibraryEntry } from "../lib/agent-contract-library";
-import { ContractDocumentPreview } from "./ContractDocumentPreview";
+import { DocumentPreviewModal } from "./DocumentPreviewModal";
+import { DesktopColumns } from "./DesktopColumns";
 import {
   ContractSignaturePad,
   type ContractSignaturePadHandle,
@@ -263,6 +260,8 @@ export function appointmentBlocked(candidate: ContractCandidate | undefined): bo
 
 function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = null, onStartCreateHandled, backRef }: ContractsScreenProps) {
   const { theme, isDark } = useMobileTheme();
+  // Admin and self owner web: desktop dialogs and columns (Jom 1 Dec 2026).
+  const desktopLayout = useDesktopLayout() && Platform.OS === "web";
   const { t, locale } = useLocale();
   const docs = t.agent.contracts;
   const cn = docs.notice;
@@ -2573,7 +2572,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   if (selected)
     return (
       <View style={s.root}>
-        {button(sc.backToContracts, back)}
+        {desktopLayout ? (
+          <View style={s.desktopBack}>{button(sc.backToContracts, back)}</View>
+        ) : button(sc.backToContracts, back)}
         {errorView}
         {!!notice && (
           <Text accessibilityRole="alert" style={[s.body, { color: accentText }]}>
@@ -2632,6 +2633,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             </Text>
           )}
         </View>
+        {/* Desktop shells: the document on the left, signing and actions on the right (phones: same order). */}
+        <DesktopColumns desktop={desktopLayout} segments={[
+          ["side", <>
         {((selected.status === "draft" && !selected.ownerSignedAt && !selected.tenantSignedAt && !selected.agentSignedAt && !documentLocked && !selected.receiptUrl && selected.reservationPayment?.status !== "submitted")
           // AC-8.2: a renewal partly signed can still be cancelled.
           || (canCancelRenewal(selected) && !documentLocked)) && (
@@ -2668,6 +2672,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             />
           </View>
         )}
+          </>],
+          ["main", <>
         {(!!selected.previousAgreementId ||
           (selected.formKind === "lease" &&
             ["active", "expired"].includes(selected.status))) && (
@@ -2710,6 +2716,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
 
         </View>
         )}
+          </>],
+          ["side", <>
         {canCloseContract(selected) && (
           <ContractCloseCard
             key={selected.id}
@@ -2725,6 +2733,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             }}
           />
         )}
+          </>],
+          ["main", <>
         {(selected.formKind === "reservation" ||
           selected.formKind === "lease" ||
           selected.formKind === "renewal" ||
@@ -3048,6 +3058,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             refreshKey={`${selected.status}:${selected.ownerSignedAt}:${selected.tenantSignedAt}:${selected.agentSignedAt}:${selected.reservationLetterStatus}:${selected.leaseAgreementStatus}:${attachmentsNonce}`}
           />
         )}
+          </>],
+          ["side", <>
         <View style={[s.card, card]}>
           <Text style={[s.subtitle, title]}>{docs.signatories}</Text>
           {attachmentsRequired && !attachmentsReady ? (
@@ -3275,47 +3287,19 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             )}
           </View>
         )}
-        <Modal
-          visible={previewDoc != null}
-          onRequestClose={() => setPreviewDoc(null)}
-          animationType="slide"
-          presentationStyle="fullScreen"
-        >
-          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-            <SafeAreaView
-              style={{ flex: 1, backgroundColor: theme.background }}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 16,
-                  gap: 12,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tc.common.closeDocument}
-                  onPress={() => setPreviewDoc(null)}
-                  style={{ padding: 8 }}
-                >
-                  <Text style={title}>{tc.common.close}</Text>
-                </Pressable>
-                <Text style={[s.sheetTitle, title]}>
-                  {previewDoc
-                    ? docs.previewTitle.replace("{name}", previewDoc.name)
-                    : docs.preview}
-                </Text>
-              </View>
-              {previewDoc ? (
-                <ContractDocumentPreview
-                  key={previewDoc.url}
-                  url={previewDoc.url}
-                />
-              ) : null}
-              {previewDoc ? (
-                <View style={[s.previewActions, { padding: 12 }]}>
+          </>],
+        ]} />
+        <DocumentPreviewModal
+          url={previewDoc?.url ?? null}
+          title={previewDoc ? docs.previewTitle.replace("{name}", previewDoc.name) : docs.preview}
+          closeLabel={tc.common.close}
+          closeAccessibilityLabel={tc.common.closeDocument}
+          onClose={() => setPreviewDoc(null)}
+          titleStyle={title}
+          headingStyle={s.sheetTitle}
+          actionsStyle={s.previewActions}
+          actions={(desktop) => previewDoc ? (
+            <>
                   {previewDoc.kind === "receipt" && !selected.receiptUrl &&
                     !draftCancelled && (
                       <MobileButton
@@ -3336,13 +3320,11 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                       void openDocumentExternally(previewDoc.url);
                     }}
                   >
-                    {docs.openExternally}
+                    {desktop ? docs.openInNewTab : docs.openExternally}
                   </MobileButton>
-                </View>
-              ) : null}
-            </SafeAreaView>
-          </SafeAreaProvider>
-        </Modal>
+            </>
+          ) : null}
+        />
         <MobileBottomSheet
           visible={viewSignature != null}
           onClose={() => setViewSignature(null)}
@@ -3617,45 +3599,17 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             <Text style={[s.body, title]}>{docs.financial.viewSlip}</Text>
           </Pressable>
         ) : null}
-        <Modal
-          visible={previewDoc != null}
-          onRequestClose={() => setPreviewDoc(null)}
-          animationType="slide"
-          presentationStyle="fullScreen"
-        >
-          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-            <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 16,
-                  gap: 12,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tc.common.closeDocument}
-                  onPress={() => setPreviewDoc(null)}
-                  style={{ padding: 8 }}
-                >
-                  <Text style={title}>{tc.common.close}</Text>
-                </Pressable>
-                <Text style={[s.sheetTitle, title]}>
-                  {previewDoc
-                    ? docs.previewTitle.replace("{name}", previewDoc.name)
-                    : docs.preview}
-                </Text>
-              </View>
-              {previewDoc ? (
-                <ContractDocumentPreview
-                  key={previewDoc.url}
-                  url={previewDoc.url}
-                />
-              ) : null}
-              {previewDoc ? (
-                <View style={[s.previewActions, { padding: 12 }]}>
+        <DocumentPreviewModal
+          url={previewDoc?.url ?? null}
+          title={previewDoc ? docs.previewTitle.replace("{name}", previewDoc.name) : docs.preview}
+          closeLabel={tc.common.close}
+          closeAccessibilityLabel={tc.common.closeDocument}
+          onClose={() => setPreviewDoc(null)}
+          titleStyle={title}
+          headingStyle={s.sheetTitle}
+          actionsStyle={s.previewActions}
+          actions={(desktop) => previewDoc ? (
+            <>
                   <MobileButton
                     variant="outline"
                     disabled={busy}
@@ -3663,13 +3617,11 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                       void openDocumentExternally(previewDoc.url);
                     }}
                   >
-                    {docs.openExternally}
+                    {desktop ? docs.openInNewTab : docs.openExternally}
                   </MobileButton>
-                </View>
-              ) : null}
-            </SafeAreaView>
-          </SafeAreaProvider>
-        </Modal>
+            </>
+          ) : null}
+        />
       </View>
     );
   async function openLibraryEntry(entry: ContractLibraryEntry) {
@@ -3713,45 +3665,17 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         tenantName={tenant?.name} view={libraryView} onViewChange={setLibraryView}
         busy={busy} loading={loadingList || !!listError} onOpen={entry => void openLibraryEntry(entry)}
         onCreate={() => { setViewingInvoice(null); setChoosingType(true); setNotice(""); setError(""); }} />
-        <Modal
-          visible={previewDoc != null}
-          onRequestClose={() => setPreviewDoc(null)}
-          animationType="slide"
-          presentationStyle="fullScreen"
-        >
-          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-            <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 16,
-                  gap: 12,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tc.common.closeDocument}
-                  onPress={() => setPreviewDoc(null)}
-                  style={{ padding: 8 }}
-                >
-                  <Text style={title}>{tc.common.close}</Text>
-                </Pressable>
-                <Text style={[s.sheetTitle, title]}>
-                  {previewDoc
-                    ? docs.previewTitle.replace("{name}", previewDoc.name)
-                    : docs.preview}
-                </Text>
-              </View>
-              {previewDoc ? (
-                <ContractDocumentPreview
-                  key={previewDoc.url}
-                  url={previewDoc.url}
-                />
-              ) : null}
-              {previewDoc ? (
-                <View style={[s.previewActions, { padding: 12 }]}>
+        <DocumentPreviewModal
+          url={previewDoc?.url ?? null}
+          title={previewDoc ? docs.previewTitle.replace("{name}", previewDoc.name) : docs.preview}
+          closeLabel={tc.common.close}
+          closeAccessibilityLabel={tc.common.closeDocument}
+          onClose={() => setPreviewDoc(null)}
+          titleStyle={title}
+          headingStyle={s.sheetTitle}
+          actionsStyle={s.previewActions}
+          actions={(desktop) => previewDoc ? (
+            <>
                   <MobileButton
                     variant="outline"
                     disabled={busy}
@@ -3759,19 +3683,18 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                       void openDocumentExternally(previewDoc.url);
                     }}
                   >
-                    {docs.openExternally}
+                    {desktop ? docs.openInNewTab : docs.openExternally}
                   </MobileButton>
-                </View>
-              ) : null}
-            </SafeAreaView>
-          </SafeAreaProvider>
-        </Modal>
+            </>
+          ) : null}
+        />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   root: { gap: 16, paddingBottom: 24 },
+  desktopBack: { alignSelf: "flex-start", minWidth: 220 },
   hero: { borderRadius: 22, padding: 24, gap: 12 },
   heroTitle: {
     fontFamily: tokens.typography.native.headingTh,
