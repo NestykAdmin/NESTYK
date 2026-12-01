@@ -4,7 +4,8 @@ import { NEVER_ALLOWED, RequestGuard, type BlockedRequest } from './guard';
 import { UI_LOCALE } from './labels';
 import { COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION } from './pages/cookie-notice.page';
 import { LoginPage } from './pages/login.page';
-import { emailOf, passwordOf, PASSWORD_VARIABLES, type WebUiRole } from './web-ui-env';
+import { malformedSelfOwnerUuidVariables, qaDevToken, qaSelfOwner } from '../config/qa-accounts';
+import { emailOf, localApiMode, passwordOf, passwordVariableOf, webSupabaseIsLocal, webUiEnv, type WebUiLogin } from './web-ui-env';
 
 /** คีย์ภาษาที่แอปจำไว้ (apps/consumer-app/lib/locale-storage.ts:4) */
 export const LOCALE_KEY = '@nestyk/preferred_locale';
@@ -39,7 +40,7 @@ interface WebUiFixtures {
    * ถ้าไม่ได้ตั้งรหัสผ่านของบัญชีนั้น เทสข้อนั้นข้ามพร้อมเหตุผล
    * next: ค่า next ของหน้า login (ไม่ต้อง encode เอง)  page: แท็บที่จะล็อกอิน (ค่าเริ่มต้นคือ page ของเทส)
    */
-  loginAs: (role: WebUiRole, options?: { next?: string; page?: Page }) => Promise<void>;
+  loginAs: (role: WebUiLogin, options?: { next?: string; page?: Page }) => Promise<void>;
 }
 
 interface WebUiWorkerFixtures {
@@ -102,8 +103,9 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
     void guard; // ให้ตัวกันติดตั้งก่อนล็อกอินเสมอ
     await use(async (role, options = {}) => {
       const password = passwordOf(role);
-      test.skip(password === null, `ไม่ได้ตั้ง ${PASSWORD_VARIABLES[role]} จึงล็อกอินเป็น qa-${role} ไม่ได้`);
+      test.skip(password === null, `ไม่ได้ตั้ง ${passwordVariableOf(role)} จึงล็อกอินเป็น qa-${role.replace('_', '-')} ไม่ได้`);
       const page = options.page ?? defaultPage;
+      if (role === 'self_owner') await assertSelfOwnerReady(page);
       const login = new LoginPage(page);
 
       // ขั้นที่ 1: เปิดหน้า login แล้วใส่อีเมล
@@ -129,7 +131,7 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
         await login.setPasswordHidden('').catch(() => undefined);
         const alert = await login.alert.allInnerTexts().catch(() => []);
         throw new Error(
-          `ล็อกอินเป็น qa-${role} ไม่สำเร็จภายใน ${LOGIN_WAIT_MS / 1000} วินาที ข้อความบนหน้า: ${JSON.stringify(alert)}\n` +
+          `ล็อกอินเป็น qa-${role === 'self_owner' ? 'self-owner' : role} ไม่สำเร็จภายใน ${LOGIN_WAIT_MS / 1000} วินาที ข้อความบนหน้า: ${JSON.stringify(alert)}\n` +
             'ถ้าเว็บ build ตั้ง EXPO_PUBLIC_TURNSTILE_SITE_KEY ไว้ (ตั้งแต่ c90340b แทน EXPO_PUBLIC_HCAPTCHA_SITE_KEY) ปุ่มจะขึ้น "Checking…" แล้วรอ token ของ Cloudflare\n' +
             '  ไม่เกิน 20 วินาที (CAPTCHA_WAIT_MS lib/auth/auth-layout-rules.ts:40) ได้ token แล้วล็อกอินเอง (login.tsx:88, :154-157) ถ้าขึ้น "Couldn\'t check that you\'re not a bot" แปลว่าตรวจไม่ผ่าน\n' +
             '  ให้รันกับ build ที่ไม่ตั้ง key นี้ หรือใช้ key ทดสอบของ Cloudflare (.env.example ที่รากของ repo บรรทัด 67)',
@@ -139,5 +141,29 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
     });
   },
 });
+
+/**
+ * ตรวจก่อนล็อกอินเป็น qa-self-owner (บัญชีนี้ไม่อยู่ใน PASSWORD_VARIABLES จึงไม่ผ่าน checkQaAccount ของ global-setup)
+ *   - ห้อง self-owner มีเฉพาะฐานในเครื่อง: ข้ามถ้าไม่ได้ตั้ง E2E_WEB_LOCAL_API=yes หรือ .env ของเว็บไม่ชี้ Supabase ในเครื่อง
+ *   - การล็อกอินเรียก POST /auth/sync ถ้าบัญชีไม่มีในตาราง users จะสร้างผู้ใช้ใหม่ จึงถามก่อนด้วยคำขออ่านอย่างเดียว
+ *     GET /self-owner/rooms ด้วยบัตรผ่านแบบนักพัฒนา ต้องได้ 200 (มีบัญชีและบทบาท self_owner: self-owner-rooms.controller.ts:16-18)
+ *     401 "Call POST /auth/sync first" = ยังไม่มีแถว users (roles.guard.ts:28-29) หยุดก่อนล็อกอิน
+ */
+async function assertSelfOwnerReady(page: Page): Promise<void> {
+  test.skip(!localApiMode() || !webSupabaseIsLocal(), 'เทสของ qa-self-owner ใช้ได้เฉพาะ API และ Supabase ในเครื่อง (E2E_WEB_LOCAL_API=yes และ .env ชี้ Supabase ในเครื่อง)');
+  test.skip(qaSelfOwner.uuid === null, `ไม่ได้ตั้ง ${qaSelfOwner.uuidVariable} จึงตรวจบัญชี qa-self-owner ก่อนล็อกอินไม่ได้`);
+  const malformed = malformedSelfOwnerUuidVariables();
+  if (malformed.length > 0) throw new Error(`หยุดก่อนล็อกอิน: ${malformed.join(', ')} ไม่ใช่รูปแบบ uuid`);
+  const response = await page.request.get(`${webUiEnv.apiOrigin}/api/v1/self-owner/rooms`, {
+    headers: { Authorization: `Bearer ${qaDevToken(qaSelfOwner)}` },
+  });
+  if (response.status() !== 200) {
+    throw new Error(
+      `หยุดก่อนล็อกอิน: GET /self-owner/rooms ของ qa-self-owner ได้ ${response.status()} (ต้องได้ 200) ` +
+        '401: API ต้องตั้ง ALLOW_DEV_AUTH=true หรือบัญชียังไม่มีในตาราง users (ถ้าล็อกอินต่อ POST /auth/sync อาจสร้างผู้ใช้ใหม่) ; ' +
+        '403: บัญชีไม่มีบทบาท self_owner ; 5xx หรือเครือข่ายล้ม: ดูว่า API และ Supabase ในเครื่องเปิดอยู่',
+    );
+  }
+}
 
 export { expect };

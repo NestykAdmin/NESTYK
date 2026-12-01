@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { qaAccounts, type QaRole } from '../config/qa-accounts';
+import { qaAccounts, qaSelfOwner, type QaRole } from '../config/qa-accounts';
 
 function fromEnv(name: string, fallback: string): string {
   const value = process.env[name]?.trim();
@@ -32,9 +32,22 @@ export const PASSWORD_VARIABLES: Record<WebUiRole, string> = {
   admin: 'E2E_QA_ADMIN_PASSWORD',
 };
 
+/**
+ * บัญชีที่ loginAs รับ: 4 บทบาทของ PASSWORD_VARIABLES และ qa-self-owner (เพิ่ม 1 ธ.ค. 2026 สำหรับ tests/web-ui/self-owner.spec.ts)
+ *   self_owner แยกจาก PASSWORD_VARIABLES โดยตั้งใจ: global-setup ตรวจบัญชีใน PASSWORD_VARIABLES ด้วย checkQaAccount ซึ่งรู้จักแค่บทบาทเดิม
+ *   loginAs ตรวจบัญชี qa-self-owner เองก่อนล็อกอิน (web-ui.fixture.ts) และยอมเฉพาะ API กับ Supabase ในเครื่อง
+ */
+export type WebUiLogin = WebUiRole | 'self_owner';
+export const SELF_OWNER_PASSWORD_VARIABLE = 'E2E_QA_SELF_OWNER_PASSWORD';
+
+/** ชื่อตัวแปรรหัสผ่านของบัญชี */
+export function passwordVariableOf(login: WebUiLogin): string {
+  return login === 'self_owner' ? SELF_OWNER_PASSWORD_VARIABLE : PASSWORD_VARIABLES[login];
+}
+
 /** รหัสผ่านของบัญชี (null = ไม่ได้ตั้ง เทสที่ต้องใช้บัญชีนั้นจะข้าม) ไม่ export ค่าออกไปพิมพ์ */
-export function passwordOf(role: WebUiRole): string | null {
-  return process.env[PASSWORD_VARIABLES[role]] || null;
+export function passwordOf(role: WebUiLogin): string | null {
+  return process.env[passwordVariableOf(role)] || null;
 }
 
 /**
@@ -104,8 +117,8 @@ export const webUiEnv = {
 } as const;
 
 /** อีเมลของบัญชี QA ตามบทบาท (ใช้ค่าเดียวกับชุด API ใน qa-accounts.ts) */
-export function emailOf(role: WebUiRole): string {
-  return qaAccounts[role].email;
+export function emailOf(role: WebUiLogin): string {
+  return role === 'self_owner' ? qaSelfOwner.email : qaAccounts[role].email;
 }
 
 /** ชื่อเครื่องที่ชี้มาที่เครื่องนี้หรือวง LAN (รวม IP ของ Mac ในวง LAN ซึ่ง API บนเครื่องรับได้) */

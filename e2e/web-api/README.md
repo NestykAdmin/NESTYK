@@ -459,9 +459,17 @@ unset E2E_QA_TENANT_PASSWORD E2E_QA_LANDLORD_PASSWORD E2E_QA_AGENT_PASSWORD E2E_
 | `E2E_QA_LANDLORD_PASSWORD` | ไม่ตั้ง (ข้อผู้ให้เช่าใน `party-pages.spec.ts` ข้าม) | รหัสผ่านของ `qa-landlord@nestyk.test` |
 | `E2E_QA_AGENT_PASSWORD` | ไม่ตั้ง (ข้อที่ใช้บัญชีนี้ข้าม) | รหัสผ่านของ `qa-agent@nestyk.test` |
 | `E2E_QA_ADMIN_PASSWORD` | ไม่ตั้ง (ข้อของบั๊ก 8 ข้าม) | รหัสผ่านของ `qa-admin@nestyk.test` |
+| `E2E_QA_SELF_OWNER_PASSWORD` | ไม่ตั้ง (ข้อที่ล็อกอินเป็น qa-self-owner ข้าม) | รหัสผ่านของ `qa-self-owner@nestyk.test` ใช้กับ `tests/web-ui/self-owner.spec.ts` และ `tests/web-ui-write/self-owner-sign.write.spec.ts` (เพิ่ม 1 ธ.ค. 2026) ต้องตั้ง `E2E_WEB_LOCAL_API=yes`, `.env` ของเว็บชี้ Supabase ในเครื่อง และ `E2E_QA_SELF_OWNER_UUID` ด้วย ก่อนล็อกอินตัวช่วยถาม `GET /self-owner/rooms` ด้วยบัตรผ่านแบบนักพัฒนา ต้องได้ 200 (บัญชีนี้ไม่อยู่ในการตรวจบัญชีของ global-setup) |
 | `E2E_WEB_BILL_READS` | global-setup ตั้งให้เอง | `allowed` = ตัวกันปล่อย GET บิล 4 เส้นทางผ่าน ค่าอื่น = ตัด (ดู "กฎความปลอดภัย" ข้อบิล) ตั้ง `blocked` เองก่อนรันได้ถ้าจะตัดโดยไม่ตรวจรุ่นของ API ส่วน `allowed` ที่ตั้งเองไม่ถูกเชื่อ global-setup ตรวจใหม่ทุกครั้ง |
 
 `E2E_QA_EMAIL_DOMAIN` ใช้ร่วมกับชุด API (ดูหัวข้อตัวแปรแวดล้อมด้านบน) ชุดนี้ไม่ใช้ uuid ของบัญชี QA ยกเว้นเมื่อตั้ง `E2E_WEB_LOCAL_API=yes`
+
+### หน้าเว็บ self-owner (เพิ่ม 1 ธ.ค. 2026)
+
+- `tests/web-ui/self-owner.spec.ts` 13 ข้อ อ่านอย่างเดียว: หน้าภาพรวม เมนูข้าง เปิด URL ตรง หน้าห้อง (ค้นหา ตัวกรอง แบ่งหน้า สถานะว่างและผิดพลาด) หน้าสัญญา และหน้ารายรับ ของ qa-self-owner
+  - สถานะว่าง ผิดพลาด และรายการ 25 ห้อง จำลองคำตอบของ GET ด้วย `page.route` คำขอเขียนทุกตัวยังถูกตัวกันตัด
+  - ข้อของหน้าสัญญาต้องมีสัญญาจากสคริปต์ `db:self-owner-contracts` ถ้าไม่มีจะข้าม ; ชุด `web-ui:th` ข้ามทั้งไฟล์ (ข้อความในไฟล์มีแค่ภาษาอังกฤษ `src/web-ui/labels.self-owner.ts`)
+  - ข้อพบที่บันทึกเป็น annotation โดยไม่ตรวจ (ผลของข้อไม่ขึ้นกับเรื่องนี้): หน้าห้องตอนโหลดไม่สำเร็จไม่มีปุ่ม "Try again", ค่าเช่าล่วงหน้าของสัญญาต่ออายุ (ตรวจแค่ว่ามีช่องนี้), ป้ายข้อมูลตัวอย่างบนหน้าภาพรวม (F1 ที่ทีมรู้แล้ว)
 
 ### กฎความปลอดภัย
 
@@ -721,6 +729,19 @@ export E2E_ALLOW_WRITES=yes E2E_WRITE_DB=dev
 npm run test:web-ui-write
 unset E2E_ALLOW_WRITES E2E_WRITE_DB
 ```
+
+### เซ็นสัญญา self-owner บนเว็บ (เพิ่ม 1 ธ.ค. 2026)
+
+- `self-owner-sign.write.spec.ts` 6 ข้อ ใช้ฐานในเครื่องเท่านั้น (`E2E_WRITE_DB=local`) และต้องรัน `ALLOW_SELF_OWNER_CONTRACT_SEED=true npm run db:self-owner-contracts -w @nestyk/api` ที่รากของ repo ก่อน
+  - ทุกข้อเปิดไฟล์สัญญา (`POST /contracts/mine/:id/document` สร้าง PDF ตัวอย่างลง Storage ในเครื่อง) จึงอยู่ในชุดนี้
+  - 5 ข้อแรกไม่เขียนลายเซ็น: การเซ็นตอบด้วย `page.route` แทน API ใช้สัญญาต่ออายุที่เจ้าของยังไม่เซ็น
+  - ข้อสุดท้ายเซ็นจริง 1 ครั้งกับสัญญาเช่าห้อง A ถอนไม่ได้ รอบถัดไปข้ามจนกว่าจะรันสคริปต์ใหม่
+  - ข้อ Escape บันทึกว่ากล่องปิดหรือไม่เป็น annotation (ข้อพบ: ปิดโดยไม่ถาม) ตรวจแค่ว่าไม่ส่งลายเซ็น
+  - ข้อมูลที่เหลือในฐานและ Storage ในเครื่องหลังรัน (`agent-contracts.service.ts` บรรทัด 2891-2905, 3070-3119):
+    - ไฟล์ PDF ตัวอย่าง (party preview) 1 ไฟล์ต่อสัญญาที่เปิด (path คงที่ `<ผู้สร้าง>/<id>/party-preview/<ชนิด>.pdf` เปิดซ้ำเขียนทับ: `contract-document-storage.service.ts:416`)
+    - ข้อเซ็นจริง: ไฟล์ลายเซ็น PNG ใน Storage, แถวใน `agreement_signatures`, `owner_signed_at` กับ `owner_signature_url` ของสัญญาเช่าห้อง A และสถานะ `awaiting_agent_review`
+    - รันสคริปต์ `db:self-owner-contracts` ใหม่ล้างทั้งหมดนี้และสร้างสัญญาชุดใหม่ (id และเลขสัญญาเปลี่ยน)
+  - ตัวช่วยเลื่อน PDF และวาดลายเซ็นอยู่ใน `src/web-ui/pages/self-owner.page.ts`
 
 ### ตรวจก่อนเขียน
 
