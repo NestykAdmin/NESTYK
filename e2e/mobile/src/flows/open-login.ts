@@ -5,7 +5,7 @@
  * เหตุผล: ถ้าขั้นเตรียมใน beforeEach พัง Mocha จะข้ามเทสที่เหลือทั้งไฟล์ และรายงานแค่ว่า "before each" พัง
  *   เมื่อขั้นเตรียมอยู่ในตัวเทส เทสแต่ละข้อจะผ่านหรือไม่ผ่านด้วยตัวเอง และข้อถัดไปยังได้รัน
  */
-import type { AppLanguage } from '../config/env';
+import { type AppLanguage, env } from '../config/env';
 import { LoginScreen } from '../screens/LoginScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { startApp } from '../support/app';
@@ -16,13 +16,14 @@ export interface OpenLoginOptions {
 }
 
 /**
- * เปิดแอปใหม่โดยล้างข้อมูลที่แอปเก็บไว้ในเครื่องก่อน แล้วแตะผ่านหน้าต้อนรับ จบเมื่อผู้ใช้เห็นหน้า login
- * ต้องใช้กับ build ที่บทบาทตั้งต้นต้องล็อกอิน (EXPO_PUBLIC_DEFAULT_ROLE ไม่ใช่ guest) หลังหน้าต้อนรับจึงเป็นหน้า login
+ * เปิดแอปใหม่โดยล้างข้อมูลที่แอปเก็บไว้ในเครื่องก่อน รอให้หน้าโหลดหายไปเอง (ตั้งแต่ c90340b ไม่ต้องแตะ) จบเมื่อผู้ใช้เห็นหน้า login
+ * ต้องใช้กับ build ที่บทบาทตั้งต้นต้องล็อกอิน (EXPO_PUBLIC_DEFAULT_ROLE ไม่ใช่ guest) หลังหน้าโหลดจึงเป็นหน้า login
+ *   (apps/consumer-app/app/index.tsx บรรทัด 706-732 ที่ c90340b)
  */
 export async function openLoginScreen(options: OpenLoginOptions = {}): Promise<LoginScreen> {
   await startApp({ clearData: true, deviceLanguage: options.deviceLanguage });
-  await new WelcomeScreen().enter();
+  await new WelcomeScreen().waitUntilGone();
   const login = new LoginScreen();
-  await login.waitUntilShown();
+  await login.waitUntilShown(env.appReadyWaitMs);
   return login;
 }

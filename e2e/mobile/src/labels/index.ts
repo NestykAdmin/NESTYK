@@ -23,7 +23,9 @@ export interface Labels {
   /** ภาษาของชุดข้อความนี้ */
   locale: AppLanguage;
   preload: {
-    /** ชื่อกำกับของปุ่มหน้าต้อนรับเมื่อพร้อมให้แตะ */
+    /** ข้อความของหน้าโหลดตอนเปิดแอป (accessibilityLabel ของรากหน้า MobilePreloadScreen.tsx:77 ที่ c90340b) */
+    preparing: string;
+    /** ชื่อกำกับของปุ่มหน้าต้อนรับเดิม ปุ่มถูกถอดใน c90340b แต่ key ยังอยู่ในไฟล์แปล ใช้ตรวจว่าไม่มีปุ่มนี้แล้วเท่านั้น */
     tapToEnter: string;
   };
   auth: {

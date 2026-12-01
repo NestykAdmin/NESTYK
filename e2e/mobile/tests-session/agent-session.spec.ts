@@ -152,10 +152,11 @@ describe('Agent session (needs the API)', function () {
     //   การล็อกอินเก็บไว้ใน AsyncStorage ชื่อ nestyk.auth.session.v1 (lib/auth/session-storage.ts บรรทัด 17)
     //   ตอนเปิด แอปเรียก /auth/sync ด้วยการล็อกอินที่เก็บไว้ ถ้าสำเร็จจึงคงการล็อกอิน (AuthContext.tsx บรรทัด 131 ถึง 143 เรียก restoreSession ใน session-expiry.ts บรรทัด 60 ถึง 66 สำหรับการล็อกอินแบบนักพัฒนา)
     await startApp({ clearData: false });
-    await welcome.enter();
+    await welcome.waitUntilGone();
 
-    // ขั้นที่ 3: เห็นหน้าของนายหน้า ไม่ใช่หน้า login (ขั้นที่ 34: 0.6 วินาทีหลังแตะหน้าต้อนรับ)
-    await home.waitUntilShown();
+    // ขั้นที่ 3: เห็นหน้าของนายหน้า ไม่ใช่หน้า login
+    //   ตั้งแต่ c90340b หน้าโหลดจางหายเองหลังตรวจการล็อกอินที่เก็บไว้เสร็จ (WelcomeScreen.ts) จึงรอด้วยเวลารอเปิดแอป
+    await home.waitUntilShown(env.appReadyWaitMs);
     expect(await login.isShown()).toBe(false);
   });
 
@@ -208,8 +209,8 @@ describe('Agent session (needs the API)', function () {
     //   (ยังพิสูจน์ไม่ได้ทั้งหมดว่าแอปไม่ได้เรียก /auth/sync แล้วล้มเหลว ดูข้อจำกัดใน README หัวข้อ "ชุด session")
     await requireApi();
     await startApp({ clearData: false });
-    await welcome.enter();
-    await login.waitUntilShown();
+    await welcome.waitUntilGone();
+    await login.waitUntilShown(env.appReadyWaitMs);
     expect(await home.isShown()).toBe(false);
     await requireApi();
   });

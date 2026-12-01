@@ -10,6 +10,7 @@
  * ไฟล์นี้กำหนดภาษาเองทุกจุด (เริ่มที่ไทย แล้วเปลี่ยนเป็นอังกฤษ) จึงไม่ใช้ค่า E2E_APP_LANGUAGE
  * วิธีดูว่าหน้า login แสดงภาษาอะไร: อ่านข้อความบนปุ่มเข้าสู่ระบบ แล้วเทียบกับคำแปลของภาษานั้น
  */
+import { env } from '../src/config/env';
 import { openLoginScreen } from '../src/flows/open-login';
 import { labelsFor, LANGUAGE_OPTIONS } from '../src/labels/index';
 import { LanguageSheet } from '../src/screens/LanguageSheet';
@@ -65,14 +66,14 @@ describe('Login screen language', () => {
     expect(await readUntil(() => login.loginButtonText(), english.auth.loginButton)).toBe(english.auth.loginButton);
 
     // ขั้นที่ 2: ปิดแล้วเปิดแอปใหม่ โดยไม่ล้างข้อมูล และเครื่องยังเป็นภาษาไทยเหมือนเดิม
-    //   แอปสั่งบันทึกภาษาโดยไม่รอผล (void savePreferredLocale ใน _layout.tsx บรรทัด 83 ถึง 85) และเทสมองไม่เห็นว่าบันทึกเสร็จเมื่อไร
+    //   แอปสั่งบันทึกภาษาโดยไม่รอผล (void savePreferredLocale ใน _layout.tsx บรรทัด 100 ถึง 102 ที่ c90340b) และเทสมองไม่เห็นว่าบันทึกเสร็จเมื่อไร
     //   การบันทึกเริ่มพร้อมกับที่จอเปลี่ยนภาษา ซึ่งเทสรอจนเห็นแล้วในขั้นที่ 1 ถ้าข้อนี้แดงเป็นบางรอบ ให้สงสัยจังหวะนี้ก่อน
     await startApp({ clearData: false, deviceLanguage: 'th' });
-    await welcome.enter();
-    await login.waitUntilShown();
+    await welcome.waitUntilGone();
+    await login.waitUntilShown(env.appReadyWaitMs);
 
     // ขั้นที่ 3: แอปต้องเปิดเป็นภาษาอังกฤษ เพราะภาษาที่ผู้ใช้เลือกต้องมาก่อนภาษาของเครื่อง
-    //   ที่มา: apps/consumer-app/app/_layout.tsx บรรทัด 73 ถึง 81
+    //   ที่มา: apps/consumer-app/app/_layout.tsx บรรทัด 85 ถึง 98 ที่ c90340b
     expect(await readUntil(() => login.loginButtonText(), english.auth.loginButton)).toBe(english.auth.loginButton);
   });
 });

@@ -9,6 +9,7 @@
  */
 import { env, resolveSimulatorUdid } from './src/config/env';
 import { lookupReport } from './src/screens/locators';
+import { LoginScreen } from './src/screens/LoginScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { startApp } from './src/support/app';
 import { saveFailureArtifacts } from './src/support/artifacts';
@@ -114,7 +115,9 @@ export const config: WebdriverIO.Config = {
     if (!env.deviceCheck) return;
     try {
       await startApp({ clearData: true });
-      await new WelcomeScreen().waitUntilReady();
+      // ตั้งแต่ c90340b หน้าโหลดไม่มีปุ่มแล้ว (WelcomeScreen.ts) ลองวิธีหากับปุ่มเข้าสู่ระบบของหน้า login แทน
+      await new WelcomeScreen().waitUntilGone();
+      await new LoginScreen().waitUntilShown(env.appReadyWaitMs);
       await runDeviceCheck();
     } catch (error) {
       console.log(`[ตรวจเครื่อง] ทำไม่จบ: ${(error as Error).message.split('\n')[0]}`);

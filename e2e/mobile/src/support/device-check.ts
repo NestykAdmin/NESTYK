@@ -1,7 +1,8 @@
 /**
  * ตรวจเครื่องมือบนเครื่องที่ใช้เทส (ไม่ใช่เทสของแอป)
  *
- * ลองหาปุ่มของหน้าต้อนรับด้วยวิธีหาหลายแบบ แล้วพิมพ์ว่าแบบไหนได้ผลบนเครื่องนี้ ใช้เวลาเท่าไร
+ * ลองหาปุ่มเข้าสู่ระบบของหน้า login ด้วยวิธีหาหลายแบบ แล้วพิมพ์ว่าแบบไหนได้ผลบนเครื่องนี้ ใช้เวลาเท่าไร
+ * (เดิมใช้ปุ่มของหน้าต้อนรับ ซึ่งถูกถอดใน c90340b ดู src/screens/WelcomeScreen.ts ผลจึงเทียบกับขั้นที่ 24 ตรง ๆ ไม่ได้ เพราะเป็นคนละชิ้นส่วน)
  * เปิดด้วย E2E_DEVICE_CHECK=true (ค่าเริ่มต้นคือปิด) ผลของส่วนนี้ไม่ทำให้ชุดเทสผ่านหรือไม่ผ่าน
  *
  * ทำไมต้องมี: ในขั้นที่ 24 วิธีหาแบบเงื่อนไข (predicate) หาปุ่มของหน้าต้อนรับไม่เจอ ทั้งที่วิธี accessibility id เจอหลังจากนั้น 0.05 วินาที
@@ -20,9 +21,9 @@ interface Strategy {
   value: string;
 }
 
-/** พิมพ์ผลการลองวิธีหาแต่ละแบบ ต้องเรียกตอนที่หน้าต้อนรับพร้อมให้แตะแล้ว */
+/** พิมพ์ผลการลองวิธีหาแต่ละแบบ ต้องเรียกตอนที่หน้า login แสดงแล้ว */
 export async function runDeviceCheck(): Promise<void> {
-  const label = labelsFor(env.appLanguage).preload.tapToEnter;
+  const label = labelsFor(env.appLanguage).auth.loginButton;
   const strategies: Strategy[] = [
     { title: 'accessibility id (วิธีที่ชุดเทสใช้)', using: 'accessibility id', value: label },
     { title: 'predicate: label == ข้อความ', using: '-ios predicate string', value: `label == "${label}"` },
@@ -33,7 +34,7 @@ export async function runDeviceCheck(): Promise<void> {
     { title: 'class name (ปุ่มทั้งหมด)', using: 'class name', value: 'XCUIElementTypeButton' },
   ];
 
-  console.log('[ตรวจเครื่อง] ลองวิธีหาชิ้นส่วนกับปุ่มของหน้าต้อนรับ (ไม่นับเป็นผลเทส)');
+  console.log('[ตรวจเครื่อง] ลองวิธีหาชิ้นส่วนกับปุ่มเข้าสู่ระบบ (ไม่นับเป็นผลเทส)');
   for (const strategy of strategies) {
     const startedAt = Date.now();
     try {

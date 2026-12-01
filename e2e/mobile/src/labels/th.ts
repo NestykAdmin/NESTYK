@@ -7,7 +7,8 @@ import type { Labels } from './index';
 export const th: Labels = {
   locale: 'th',
   preload: {
-    tapToEnter: 'แตะเพื่อเข้าใช้งาน', // mobile.preload.tapToEnter
+    preparing: 'กำลังเตรียมพื้นที่ของคุณ', // mobile.preload.preparing (th.ts:392 ที่ c90340b)
+    tapToEnter: 'แตะเพื่อเข้าใช้งาน', // mobile.preload.tapToEnter (ปุ่มถูกถอดใน c90340b)
   },
   auth: {
     loginTitle: 'ยินดีต้อนรับ', // mobile.auth.loginTitle

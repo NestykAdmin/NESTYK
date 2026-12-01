@@ -102,9 +102,12 @@ export class LoginScreen {
 
   // ---------- สถานะของหน้า ----------
 
-  /** รอจนผู้ใช้เห็นหน้า login (ใช้ปุ่มเข้าสู่ระบบเป็นตัวบอก) */
-  async waitUntilShown(): Promise<void> {
-    await waitUntilShown(this.loginButton);
+  /**
+   * รอจนผู้ใช้เห็นหน้า login (ใช้ปุ่มเข้าสู่ระบบเป็นตัวบอก)
+   * หลังเปิดแอปใหม่ให้ส่ง env.appReadyWaitMs เพราะหน้าโหลดจางหายเองตามเวลาที่แอปพร้อม (WelcomeScreen.ts)
+   */
+  async waitUntilShown(timeoutMs?: number): Promise<void> {
+    await waitUntilShown(this.loginButton, timeoutMs);
   }
 
   /** ตอนนี้ผู้ใช้เห็นหน้า login อยู่หรือไม่ */
