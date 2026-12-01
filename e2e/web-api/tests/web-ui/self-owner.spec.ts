@@ -3,7 +3,7 @@ import { test, expect } from '../../src/web-ui/web-ui.fixture';
 import { FLOW_EN, UI_LOCALE } from '../../src/web-ui/labels';
 import { SO, SO_CONTRACT_FILTERS } from '../../src/web-ui/labels.self-owner';
 import { apiPath, fulfillJson, SelfOwnerContracts, SelfOwnerRooms, type SoContractRow, type SoRoomRow } from '../../src/web-ui/pages/self-owner.page';
-import { ApiLog, okJson, waitForApi } from '../../src/web-ui/support/api';
+import { okJson, waitForApi } from '../../src/web-ui/support/api';
 
 /**
  * หน้าเว็บของเจ้าของที่ลงประกาศเอง (self-owner) แบบอ่านอย่างเดียว: เคส D1 ที่ Mos ฝาก QA 25 พ.ย. 2026 และหน้าสัญญา/รายรับ 27 พ.ย. 2026
@@ -29,7 +29,7 @@ const SEED = 'self-owner-contracts';
 // waitForApi ตั้งก่อน loginAs ซึ่งรวมการโหลดเว็บครั้งแรกและรอล็อกอินได้ถึง 45 วินาที (web-ui.fixture.ts LOGIN_WAIT_MS) ค่าตั้งต้น 30 วินาทีจึงสั้นไป
 const AFTER_LOGIN = { timeout: 90_000 };
 
-/** ล็อกอินเป็น qa-self-owner แล้วเปิด path พร้อมเก็บคำตอบของ GET /self-owner/rooms ที่หน้าโหลด (store เชื่อม API ทุกหน้า: app/index.tsx:1136-1141) */
+/** ล็อกอินเป็น qa-self-owner แล้วเปิด path พร้อมเก็บคำตอบของ GET /self-owner/rooms ที่หน้าโหลด (store เชื่อม API ทุกหน้า: app/index.tsx:1168-1175 ที่ 614e7fa) */
 async function openAsOwner(page: Page, loginAs: (role: 'self_owner', options?: { next?: string }) => Promise<void>, next: string) {
   const rooms = waitForApi(page, 'GET', '/self-owner/rooms', AFTER_LOGIN);
   const contracts = waitForApi(page, 'GET', '/contracts/mine', AFTER_LOGIN);
@@ -44,6 +44,53 @@ function mockRooms(template: SoRoomRow, count: number): SoRoomRow[] {
     id: 900_001 + index,
     title: `E2E-SO-MOCK-${String(index + 1).padStart(2, '0')}`,
   }));
+}
+
+/** งวด (YYYY-MM) ของเดือนนี้กับเดือนก่อน และวันสุดท้ายของเดือนนี้ ตามเวลากรุงเทพ (แอปใช้ bangkokToday ; lib/self-owner-contracts.ts) */
+function bangkokPeriods(): { thisPeriod: string; prevPeriod: string; prevPrevPeriod: string; lastDay: string; thisMonthName: string } {
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const back = (k: number) => {
+    const index = year * 12 + (month - 1) - k;
+    return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
+  };
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  // ชื่อเดือนแบบเดียวกับ nameOf ของหน้า (SelfOwnerIncomePage.web.tsx:75-77 ; en-GB จาก SELF_OWNER_LOCALE_TAG lib/self-owner-dashboard.ts:37)
+  const thisMonthName = new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+  return { thisPeriod: back(0), prevPeriod: back(1), prevPrevPeriod: back(2), lastDay: `${year}-${pad(month)}-${pad(days)}`, thisMonthName };
+}
+
+/** บิลจำลองของ GET /bills/received (ชนิด TenantBill: packages/types/src/contracts.ts:44-82) ห้อง self-owner ตั้งต้น id 1 */
+function mockBill(id: number, period: string, over: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id,
+    leaseContractId: 1,
+    contractNo: null,
+    tenantName: `E2E-SO-TENANT-${id}`,
+    property: 'E2E-SO-PROJECT',
+    room: `E2E-SO-ROOM-${id}`,
+    period,
+    documentNo: `E2E-${id}`,
+    issueDate: `${period}-01`,
+    dueDate: `${period}-01`,
+    graceUntil: `${period}-01`,
+    amount: 10000,
+    reservationCredit: null,
+    lateDays: 0,
+    lateFeePerDay: null,
+    lateFee: null,
+    status: 'pending',
+    leaseActive: true,
+    paidAt: null,
+    hasPaymentSlip: false,
+    slipSubmitted: false,
+    slipReturnReason: null,
+    slipSubmittedAt: null,
+    awaitingReview: false,
+    selfOwnerRoomId: 1,
+    payTo: null,
+    ...over,
+  };
 }
 
 test.describe('overview and menu', () => {
@@ -179,10 +226,10 @@ test.describe('rooms page', () => {
     await expect(ui.pager).toContainText(range(25, 25));
   });
 
-  test('SOW-002 an empty list and a list that fails to load show their states', async ({ page, loginAs }) => {
-    let mode: 'empty' | 'error' = 'empty';
+  test('SOW-002 an empty list and a list that fails to load show their states, and Try again loads the list', async ({ page, loginAs }) => {
+    let mode: 'empty' | 'error' | 'real' = 'empty';
     await page.route(apiPath('/self-owner/rooms'), (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
+      if (route.request().method() !== 'GET' || mode === 'real') return route.fallback();
       return mode === 'empty' ? fulfillJson(route, 200, []) : fulfillJson(route, 500, { statusCode: 500, message: 'Internal server error' });
     });
     await openAsOwner(page, loginAs, '/self-owner/rooms');
@@ -192,12 +239,17 @@ test.describe('rooms page', () => {
 
     mode = 'error';
     await page.reload();
-    await expect(ui.root.getByTestId('state.error')).toBeVisible();
-    await expect(ui.root.getByTestId('state.error')).toContainText(SO.states.errorTitle);
-    // ข้อพบรอบ 1 ข้อ 1: ตารางห้องไม่ส่ง onRetry ให้ WebTable (ROOMS:411-429) จึงไม่มีปุ่ม "Try again" ต่างจากหน้าสัญญา
-    //   บันทึกจำนวนที่เห็นไว้ ไม่ตัดสิน รอ Aof ตัดสินว่าจะแจ้งทีมหรือไม่
-    const retry = await ui.root.getByRole('button', { name: SO.states.retry }).count();
-    test.info().annotations.push({ type: 'ข้อพบ: ไม่มีปุ่มลองใหม่', description: `ปุ่ม "${SO.states.retry}" ในหน้าห้องตอนโหลดไม่สำเร็จ: ${retry} ปุ่ม` });
+    const error = ui.root.getByTestId('state.error');
+    await expect(error).toBeVisible();
+    await expect(error).toContainText(SO.states.errorTitle);
+    // ปุ่ม "Try again" ของตารางห้อง: QA แจ้ง 1 ธ.ค. 2026 ทีมแก้ใน 614e7fa (ส่ง onRetry = selfOwnerRoomStore.refresh() ; SelfOwnerRoomsPage.web.tsx:428)
+    //   ให้ API จริงตอบแล้วกด ต้องโหลดใหม่และสถานะผิดพลาดหายไป
+    mode = 'real';
+    const reload = waitForApi(page, 'GET', '/self-owner/rooms');
+    await error.getByRole('button', { name: SO.states.retry }).click();
+    await okJson(await reload);
+    await expect(error).toBeHidden();
+    await expect(ui.rows.first().or(ui.root.getByText(SO.noRooms))).toBeVisible();
   });
 });
 
@@ -232,7 +284,7 @@ test.describe('contracts and income pages', () => {
     await expect(page.getByTestId('state.filtered')).toBeVisible();
   });
 
-  test('SOW-004 the renewal detail lists its signers and its advance rent', async ({ page, loginAs }) => {
+  test('SOW-004 the renewal detail lists its signers and has no advance rent', async ({ page, loginAs }) => {
     const { contracts: response } = await openAsOwner(page, loginAs, '/self-owner/contracts');
     const contracts = await okJson<SoContractRow[]>(await response);
     const renewal = contracts.find((row) => row.data?.seed === SEED && row.formKind === 'renewal');
@@ -243,12 +295,10 @@ test.describe('contracts and income pages', () => {
     await expect(page.getByTestId('soc-signer-owner')).toBeVisible();
     await expect(page.getByTestId('soc-signer-tenant')).toBeVisible();
     await expect(page.getByTestId('soc-signer-broker')).toHaveCount(0);
-    // ข้อพบรอบ 1 ข้อ 5: API ไม่เก็บค่าเช่าล่วงหน้าของ renewal หน้าจึงน่าจะแสดง 0 (STORE:362-364, 424) บันทึกข้อความที่เห็น ไม่ตัดสิน
-    //   ช่องนี้ต้องมี (contract-detail-rows.ts:100) ค่าที่แสดงบันทึกเป็น annotation
-    const advanceLabel = ui.dialogDetail.getByText(SO.contracts.advanceRent, { exact: true });
-    await expect(advanceLabel).toBeVisible();
-    const advance = await advanceLabel.locator('..').innerText({ timeout: 5_000 });
-    test.info().annotations.push({ type: 'ข้อพบ: ค่าเช่าล่วงหน้าของ renewal', description: advance.replace(/\s+/g, ' ').trim() });
+    // ฟอร์มต่อสัญญาไม่มีค่าเช่าล่วงหน้า: QA แจ้ง 1 ธ.ค. 2026 (เดิมแสดง ฿0 · 0 months) ทีมซ่อนช่องนี้ใน 614e7fa (contract-detail-rows.ts:101)
+    //   ตัวคุม: ช่อง Deposit อยู่ในรายการเดียวกัน (:102) ต้องแสดง ถ้าป้ายเปลี่ยนชื่อจนหาไม่เจอทั้งคู่ ข้อนี้จะแดงที่ Deposit ไม่ผ่านผิด
+    await expect(ui.dialogDetail.getByText(SO.contracts.deposit, { exact: true })).toBeVisible();
+    await expect(ui.dialogDetail.getByText(SO.contracts.advanceRent, { exact: true })).toHaveCount(0);
     // ปิดด้วย Esc ไม่มีคำขอเขียน (การเปิดรายละเอียดไม่เรียก POST .../document)
     await page.keyboard.press('Escape');
     await expect(ui.dialogDetail).toBeHidden();
@@ -277,33 +327,76 @@ test.describe('contracts and income pages', () => {
     await expect(ui.rows.first().or(ui.root.getByTestId('state.empty'))).toBeVisible();
   });
 
-  test('SOW-005 the income page is sample data and its month and status controls work without calling the API', async ({ page, loginAs }) => {
-    const log = new ApiLog(page);
+  test('SOW-005 the income page shows the owner bills from the API, by month and status', async ({ page, loginAs, guard }) => {
+    // ตั้งแต่ feature/self-owner 614e7fa หน้ารายรับใช้บิลจริง (lib/self-owner-income-api.ts, lib/self-owner-contracts.ts:575-705)
+    //   แอปเรียก POST /bills/received/refresh (ออกบิลที่ถึงกำหนด) แล้วตามด้วย GET /bills/received
+    //   POST ถูกตัวกันตัดเป็นชนิด bill-write เสมอ (guard.ts:121) แอปข้ามความล้มเหลวนั้น (STORE:633 ที่ 614e7fa) จึงไม่มีการเขียนฐาน
+    //   GET จำลองคำตอบด้วย page.route (ไม่ถึง API) เพื่อคุมสถานะของแต่ละแถวได้ ; ข้อความของสถานะ en.ts:766-770
+    const { thisPeriod, prevPeriod, prevPrevPeriod, lastDay, thisMonthName } = bangkokPeriods();
+    const nowIso = new Date().toISOString();
+    const bills = [
+      mockBill(910001, thisPeriod, { status: 'paid', paidAt: nowIso, slipSubmittedAt: nowIso }),
+      // สลิปส่งแล้วรอยืนยัน (API ตั้ง awaitingReview เมื่อมีสลิป: tenant-billing.service.ts:468-472 ที่ 614e7fa)
+      mockBill(910002, thisPeriod, { status: 'pending', awaitingReview: true, hasPaymentSlip: true, slipSubmitted: true, slipSubmittedAt: nowIso }),
+      // ครบกำหนดวันสุดท้ายของเดือน: ไม่เคยเลยกำหนดในเดือนนี้ จึงเป็น "Not due yet" (rentRowsFromBills: dueDate < today = overdue)
+      mockBill(910003, thisPeriod, { status: 'pending', dueDate: lastDay, graceUntil: lastDay }),
+      mockBill(910004, thisPeriod, { status: 'overdue' }),
+      // บิลของห้องนายหน้า (selfOwnerRoomId null) ต้องไม่ขึ้นในหน้ารายรับของ self-owner (isSelfOwnerBill STORE:577 ที่ 614e7fa)
+      mockBill(910005, thisPeriod, { status: 'paid', selfOwnerRoomId: null }),
+      mockBill(910006, prevPeriod, { status: 'paid', paidAt: nowIso }),
+      // บิลห้องนายหน้าของ 2 เดือนก่อน ต้องไม่ทำให้มีเดือนนั้นในตัวเลือก (incomeMonthsFromBills กรองด้วย isSelfOwnerBill STORE:602 ที่ 614e7fa)
+      mockBill(910007, prevPrevPeriod, { status: 'paid', paidAt: nowIso, selfOwnerRoomId: null }),
+    ];
+    let listed = 0;
+    await page.route(apiPath('/bills/received'), (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      listed += 1;
+      return fulfillJson(route, 200, bills);
+    });
     const { rooms, contracts } = await openAsOwner(page, loginAs, '/self-owner/income');
-    // รอคำขอที่ store ยิงหลังล็อกอินจบก่อน แล้วจึงเริ่มนับคำขอที่เกิดจากการเปลี่ยนเดือนและตัวกรอง
     await Promise.all([rooms, contracts]);
     const root = page.getByTestId('self-owner-income-page');
     await expect(root).toBeVisible();
-    // ข้อมูลตัวอย่างเสมอ (STORE:574-580) ทีมบอกแล้ว (Mos 25 พ.ย. 2026 D1)
-    await expect(root.getByRole('note')).toContainText(SO.demoNote);
-    const table = page.getByTestId('self-owner-income-table');
-    const before = log.calls.length;
-    const firstMonth = await table.locator('table').getAttribute('aria-label');
-    await root.getByRole('button', { name: SO.income.prevMonth }).click();
-    await expect(table.locator('table')).not.toHaveAttribute('aria-label', firstMonth ?? '');
-    await root.getByRole('button', { name: SO.income.nextMonth }).click();
-    await expect(table.locator('table')).toHaveAttribute('aria-label', firstMonth ?? '');
-    // ตัวกรองสถานะ (SelfOwnerIncomePage.web.tsx:148) ค่า paid: ทุกแถวที่เหลือต้องเป็นสถานะ Paid (stateText :78)
-    await root.getByRole('combobox', { name: SO.filterLabel, exact: true }).selectOption('paid');
+    const row = (id: number) => page.getByTestId(`self-owner-income-table.row.b-${id}`);
     const rows = page.locator('[data-testid^="self-owner-income-table.row."]');
-    await expect(rows.first().or(page.getByTestId('state.filtered'))).toBeVisible();
-    const shown = await rows.count();
-    for (let index = 0; index < shown; index += 1) await expect(rows.nth(index)).toContainText(SO.income.paid);
-    test.info().annotations.push({ type: 'แถวสถานะ Paid ของเดือนล่าสุด', description: String(shown) });
-    // หน้ารายรับไม่มีเส้นทาง API (ข้อมูลตัวอย่างใน store) ทั้งตอนเปิดหน้าและตอนเปลี่ยนเดือนหรือตัวกรอง
-    //   นับเฉพาะเส้นทางของ self-owner และสัญญา ไม่นับคำขออื่นของโครงหน้า
-    const related = (call: { path: string }) => call.path.startsWith('/self-owner') || call.path.startsWith('/contracts');
-    expect(log.calls.filter((call) => /income/i.test(call.path)).map((call) => `${call.method} ${call.path}`), 'ไม่ควรมีคำขอรายรับไป API').toEqual([]);
-    expect(log.calls.slice(before).filter(related).map((call) => `${call.method} ${call.path}`), 'เปลี่ยนเดือนและตัวกรองต้องไม่เรียก API').toEqual([]);
+    const prev = root.getByRole('button', { name: SO.income.prevMonth });
+    const monthOfTable = page.getByTestId('self-owner-income-table').locator('table');
+
+    // เดือนที่แสดงกับลูกศร: หน้าจำเดือนเป็นเลขลำดับที่คิดครั้งเดียวตอนเปิดหน้า (SelfOwnerIncomePage.web.tsx:45 ที่ 614e7fa)
+    //   แต่รายการเดือนเปลี่ยนหลังเปิดหน้า (ข้อมูลตัวอย่าง → กำลังโหลด → บิลจริง) ถ้าแดง 2 บรรทัดนี้ แปลว่าหน้าแสดงเดือนผิดหรือลูกศรค้าง
+    //   ซึ่งเป็นบั๊กของหน้า ไม่ใช่ของเทส (ป้ายเดือนคือ aria-label ของตาราง nameOf :75-77 ภาษา en-GB)
+    //   รอให้หน้าพร้อมก่อน (ตัวกรองปิดเมื่อยังโหลด :148) ไม่อย่างนั้นป้ายเดือนระหว่างโหลดเป็นเดือนนี้เสมอ (STORE:603)
+    await expect(root.getByRole('combobox', { name: SO.filterLabel, exact: true }), 'หน้ารายรับต้องโหลดบิลเสร็จ').toBeEnabled();
+    await expect(monthOfTable, 'หลังโหลดบิลต้องแสดงเดือนนี้').toHaveAttribute('aria-label', thisMonthName);
+    await expect(prev, 'มีบิลเดือนก่อน ลูกศรเดือนก่อนต้องกดได้').toBeEnabled();
+
+    // เดือนนี้: 4 แถวของห้อง self-owner พร้อมสถานะถูกต้อง ไม่มีบิลห้องนายหน้า และไม่มีป้ายข้อมูลตัวอย่างแล้ว
+    await expect(row(910001)).toContainText(SO.income.paid);
+    await expect(row(910002)).toContainText(SO.income.awaitingReview);
+    await expect(row(910003)).toContainText(SO.income.due);
+    await expect(row(910004)).toContainText(SO.income.overdue);
+    await expect(row(910005)).toHaveCount(0);
+    await expect(rows).toHaveCount(4);
+    await expect(root.getByRole('note')).toHaveCount(0);
+    expect(listed, 'GET /bills/received ต้องถูกเรียก').toBeGreaterThan(0);
+    const refreshes = guard.of('bill-write').filter((entry) => entry.method === 'POST' && entry.target.endsWith('/bills/received/refresh'));
+    test.info().annotations.push({ type: 'POST /bills/received/refresh ที่ถูกตัด', description: String(refreshes.length) });
+    expect(refreshes.length, 'แอปเรียก refresh ก่อนอ่านบิล และตัวกันต้องตัดไว้').toBeGreaterThan(0);
+
+    // ตัวกรองสถานะ: ค่า awaiting_review เหลือแถวเดียว (SELF_OWNER_RENT_FILTERS STORE:93 ที่ 614e7fa)
+    const status = root.getByRole('combobox', { name: SO.filterLabel, exact: true });
+    await status.selectOption('awaiting_review');
+    await expect(rows).toHaveCount(1);
+    await expect(row(910002)).toBeVisible();
+    await status.selectOption('all');
+    await expect(rows).toHaveCount(4);
+
+    // เดือนก่อน: มีแต่บิลของเดือนนั้น (incomeMonthsFromBills เริ่มจากเดือนเก่าสุดที่มีบิล STORE:599-607 ที่ 614e7fa)
+    await prev.click();
+    await expect(rows).toHaveCount(1);
+    await expect(row(910006)).toContainText(SO.income.paid);
+    await expect(prev, 'ไม่มีเดือนที่เก่ากว่านี้ (บิลห้องนายหน้าไม่นับ)').toBeDisabled();
+    await root.getByRole('button', { name: SO.income.nextMonth }).click();
+    await expect(rows).toHaveCount(4);
   });
 });

@@ -8,6 +8,7 @@ import { okJson, waitForApi } from '../../src/web-ui/support/api';
 
 /**
  * การเซ็นสัญญาของ self-owner บนหน้าเว็บ: เคส SOC-008 ถึง 010 และข้อพบจากการอ่านโค้ด 2 ข้อ (แผนรอบ 1 Aof อนุมัติ 1 ธ.ค. 2026)
+ *   ทีมแก้ข้อพบใน feature/self-owner 614e7fa (1 ธ.ค. 2026) ข้อเปิดไฟล์ไม่ได้กับข้อ Escape ตรวจพฤติกรรมใหม่แล้ว
  *   งานที่ Mos ฝาก QA 27 พ.ย. 2026: เปิดไฟล์ PDF อ่านถึงหน้าสุดท้ายแล้วเซ็น, กดซ้ำ, เซ็นไม่ผ่านแล้วโหลดใหม่
  *   โค้ด (pre/dev/review c90340b, path ใต้ apps/consumer-app/): FLOW = components/self-owner/SelfOwnerContractSignFlow.web.tsx,
  *   DOC = components/self-owner/SelfOwnerContractDocument.web.tsx, STORE = lib/self-owner-contracts.ts,
@@ -71,6 +72,20 @@ async function startSigning(page: Page, guard: RequestGuard, contract: SoContrac
   await page.getByTestId('soc-sign').click();
   await expect(ui.signFlow).toBeVisible();
   return ui;
+}
+
+/**
+ * รอ 2 เฟรมของเบราว์เซอร์แล้วอีก 1 รอบงาน ก่อนกด Escape หลังติ๊ก (ทางชั่วคราว: เป็นการรอเฟรม ไม่ใช่การรอเงื่อนไข)
+ *   หน้าเซ็นบอกกล่องว่า "ติ๊กแล้ว" ผ่าน useEffect (onDirtyChange: SelfOwnerContractSignFlow.web.tsx:96-102 ที่ 614e7fa)
+ *   และบนหน้าไม่มีสัญญาณให้รอว่ากล่องรับรู้แล้ว ทุกทางที่ตรวจได้ (Esc, X, คลิกนอกกล่อง, Back) ปิดกล่องถ้ายังไม่รับรู้
+ *   ขั้นที่ 137 (1 ธ.ค. 2026): ติ๊กแล้วมี page.evaluate คั่น 2 ครั้งก่อนกด Escape กล่องปิดโดยไม่ถาม 2 รอบจาก 2
+ *   ทั้งที่ Chrome ส่ง cancel ที่ยกเลิกได้และหน้ายกเลิกแล้ว ส่วนรอ 1 วินาทีก่อนกด และกดปุ่ม Back กล่องถามขึ้น
+ *   (อนุมาน) กล่องยังไม่รู้ว่าติ๊กแล้วในช่วงนั้น ช่วงนี้ยาวเท่าไรยังไม่รู้ ขั้นที่ 138 วัดเพิ่ม และแจ้งทีมขอสัญญาณบนหน้าหรือส่ง dirty ทันที
+ */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))),
+  );
 }
 
 /** ขั้นที่ 1 ครบ: เลื่อน PDF จนสุด ติ๊ก แล้วกดถัดไป */
@@ -145,8 +160,9 @@ test.describe('signing without saving a signature', () => {
     await expect(page.getByTestId('soc-sign-confirm')).toHaveCount(0);
   });
 
-  test('when the contract file fails to open the tick stays off, and Try again recovers', async ({ page, loginAs, guard }) => {
-    // ข้อพบรอบ 1 ข้อ 2: "pdf-end" มาจากตัวดูเท่านั้น (DOC:45) ถ้าเปิดไฟล์ไม่สำเร็จจึงติ๊กไม่ได้ ข้อนี้ยืนยันพฤติกรรมและทางกลับ
+  test('when the contract file fails to open the tick stays off with a note, and Try again recovers', async ({ page, loginAs, guard }) => {
+    // "pdf-end" มาจากตัวดูเท่านั้น (DOC:45) ถ้าเปิดไฟล์ไม่สำเร็จจึงติ๊กไม่ได้ ทีมตอบ 1 ธ.ค. 2026 ว่าตั้งใจ (ต้องเห็นเอกสารก่อนลงนาม)
+    //   614e7fa เพิ่มข้อความบอกทางไปต่อใต้เอกสาร (soc-read: SelfOwnerContractSignFlow.web.tsx:127-131 ที่ 614e7fa)
     let failDocument = true;
     await page.route(apiPath(DOCUMENT_PATH), (route) => {
       if (route.request().method() !== 'POST' || !failDocument) return route.fallback();
@@ -158,27 +174,82 @@ test.describe('signing without saving a signature', () => {
     const failed = ui.signFlow.locator('p.soc-pdf-state[role="alert"]');
     await expect(failed).toContainText(SO.contracts.documentFailed);
     await expect(page.getByTestId('soc-sign-accept')).toBeDisabled();
-    test.info().annotations.push({ type: 'ข้อพบ: เปิดไฟล์ไม่ได้ = เซ็นไม่ได้', description: 'ช่องติ๊กปิดจนกว่าจะอ่านไฟล์จบ ไม่มีทางอื่น นอกจาก Try again ต้องถามทีมว่าตั้งใจหรือไม่' });
+    const readNote = ui.signFlow.locator('p.soc-read');
+    await expect(readNote).toHaveText(SO.contracts.readNeedsDocument);
 
     failDocument = false;
     await failed.getByRole('button', { name: SO.states.retry }).click();
+    // เปิดไฟล์ได้แล้ว ข้อความกลับเป็นคำแนะนำให้เลื่อนอ่าน (docFailed กลับเป็น false) แล้วเลื่อนจนสุดจึงติ๊กได้
+    await expect(readNote).toHaveText(SO.contracts.readToEnd);
     await ui.readToEnd();
     await expect(page.getByTestId('soc-sign-accept')).toBeEnabled();
     expect(sign.count).toBe(0);
   });
 
-  test('Escape during signing sends no signature (whether the dialog closes is recorded)', async ({ page, loginAs, guard }) => {
-    // ข้อพบรอบ 1 ข้อ 4: WebDialog ปิดทั้งกล่องเมื่อกด Esc (agent-web/ui/WebDialog.tsx:39-45) ไม่ถามก่อน ติ๊กกับลายเซ็นที่วาดหาย
+  test('Escape closes signing at once before the tick, and asks first after the tick and on the pad', async ({ page, loginAs, guard }) => {
+    // QA แจ้ง 1 ธ.ค. 2026 ทีมแก้ใน 614e7fa (SelfOwnerContractsPage.web.tsx:117-126, 160-186 ; SelfOwnerContractSignFlow.web.tsx:96)
+    //   dirty = ติ๊กแล้ว หรืออยู่ขั้นวาดลายเซ็น ; Esc คลิกนอกกล่อง X หรือ Back เมื่อ dirty ขึ้นกล่อง self-owner-contract-leave ก่อน
+    //   Jom ขอให้ลอง Esc 3 จังหวะ: ก่อนติ๊ก หลังติ๊ก และตอนวาดลายเซ็น ทุกจังหวะต้องไม่ส่งลายเซ็น
     const sign = await fakeSign(page, 500);
     const renewal = unsignedRenewal(await openContracts(page, loginAs));
-    const ui = await startSigning(page, guard, renewal);
-    await passReview(page, ui);
-    await ui.drawSignature();
-    await page.keyboard.press('Escape');
-    // ไม่ตรวจว่าปิด: ถ้าทีมเพิ่มกล่องถามก่อนปิด ข้อนี้ต้องไม่แดง บันทึกผลที่เห็นภายใน 3 วินาทีไว้แทน
-    const closed = await ui.signFlow.waitFor({ state: 'hidden', timeout: 3_000 }).then(() => true, () => false);
-    test.info().annotations.push({ type: 'ข้อพบ: Esc ระหว่างเซ็น', description: closed ? 'กล่องปิดทันทีโดยไม่ถาม' : 'กล่องยังเปิดอยู่หลัง 3 วินาที' });
-    expect(sign.count, 'Esc ต้องไม่ส่งคำขอเซ็น').toBe(0);
+    const leave = page.getByTestId('self-owner-contract-leave');
+
+    await test.step('before the tick: Escape closes at once', async () => {
+      const ui = await startSigning(page, guard, renewal);
+      await expect(page.getByTestId('soc-sign-accept')).not.toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(ui.signFlow).toBeHidden();
+      await expect(leave).toHaveCount(0);
+    });
+
+    await test.step('after the tick: Escape asks, Keep signing stays, Leave signing closes', async () => {
+      const ui = await startSigning(page, guard, renewal);
+      await ui.readToEnd();
+      await page.getByTestId('soc-sign-accept').check();
+      await settle(page);
+      await page.keyboard.press('Escape');
+      await expect(leave).toBeVisible();
+      await expect(leave).toContainText(SO.contracts.leave.title);
+      await expect(leave).toContainText(SO.contracts.leave.body);
+      await page.getByTestId('soc-leave-stay').click();
+      await expect(leave).toBeHidden();
+      await expect(ui.signFlow).toBeVisible();
+      await expect(page.getByTestId('soc-sign-accept')).toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(leave).toBeVisible();
+      await page.getByTestId('soc-leave-confirm').click();
+      await expect(ui.signFlow).toBeHidden();
+    });
+
+    await test.step('on the pad after drawing: Escape asks, Leave signing closes', async () => {
+      const ui = await startSigning(page, guard, renewal);
+      await passReview(page, ui);
+      await ui.drawSignature();
+      // dirty ของขั้นนี้มาจาก shown === "sign" (FLOW:96) ผ่าน effect เดียวกัน จึงรอแบบเดียวกัน
+      await settle(page);
+      await page.keyboard.press('Escape');
+      await expect(leave).toBeVisible();
+      await page.getByTestId('soc-leave-confirm').click();
+      await expect(ui.signFlow).toBeHidden();
+    });
+
+    await test.step('Escape on the leave question itself (recorded only)', async () => {
+      // ทีมไม่ได้บอกว่า Esc บนกล่องถามควรเป็นอย่างไร (กล่องถามซ้อนในกล่องเซ็น ทั้งคู่มี onCancel WebDialog.tsx:39-42 ที่ 614e7fa)
+      //   อนุมานจากกติกา close request ของ HTML (ยังไม่มีผลรันยืนยัน): Chromium ให้ <dialog> ยกเลิกการปิดด้วย Esc ได้เฉพาะเมื่อผู้ใช้ทำอะไรบนหน้าหลังการยกเลิกครั้งก่อน (user activation)
+      //   Esc 2 ครั้งติดกันผลจึงขึ้นกับเบราว์เซอร์ ไม่ใช่แอปอย่างเดียว ขั้นนี้จึงบันทึกอย่างเดียว ไม่ตรวจ และไม่ทำอะไรกับกล่องต่อ
+      const ui = await startSigning(page, guard, renewal);
+      await ui.readToEnd();
+      await page.getByTestId('soc-sign-accept').check();
+      await settle(page);
+      await page.keyboard.press('Escape');
+      await expect(leave).toBeVisible();
+      await page.keyboard.press('Escape');
+      const askClosed = await leave.waitFor({ state: 'hidden', timeout: 2_000 }).then(() => true, () => false);
+      const flowOpen = await ui.signFlow.isVisible();
+      test.info().annotations.push({ type: 'Esc บนกล่อง Leave signing?', description: `กล่องถาม${askClosed ? 'ปิด' : 'ยังเปิด'} / กล่องเซ็น${flowOpen ? 'ยังเปิด' : 'ปิดแล้ว'}` });
+    });
+
+    expect(sign.count, 'Esc และการออกจากการลงนามต้องไม่ส่งคำขอเซ็น').toBe(0);
   });
 });
 

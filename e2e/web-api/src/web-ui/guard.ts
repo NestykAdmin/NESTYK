@@ -49,7 +49,7 @@ import { webUiEnv } from './web-ui-env';
  *     หน้าแรกของ tenant เรียก /bills/mine/next ทันทีที่ล็อกอิน (TenantNextBillCard) ถ้าฐานข้อมูลของ staging เป็นของทีม จะสร้างบิลจริง
  *     และ GET /bills/received (listReceived เรียก ensureForOwner ใน API รุ่นก่อน d2d4554) ซึ่งตัดเป็นค่าเริ่มต้นด้วย
  *     เทสข้อความดิบ "Required role: landlord" ให้หน้าได้คำตอบ 403 ของเส้นทางนี้จริง จึงเปิดให้ผ่านเฉพาะข้อนั้นด้วย allowOwnerBills()
- *     หลังตรวจแล้วว่าบัญชีไม่มีบทบาท landlord (RolesGuard ตอบ 403 ก่อนถึง ensureForOwner)
+ *     หลังตรวจแล้วว่าบัญชีไม่มีบทบาท landlord และ self_owner (ตั้งแต่ feature/self-owner 614e7fa owner-bills.controller.ts:14 รับทั้ง 2 บทบาท) (RolesGuard ตอบ 403 ก่อนถึง ensureForOwner)
  *   - ระยะ 2 (6 พ.ย. 2026): global-setup ตรวจรุ่นของ API ก่อนเริ่มทั้งชุด (web-ui-global-setup.ts probeBillReads)
  *     ถ้า API มีเส้นทาง POST /bills/mine/refresh (ตอบ 401 เมื่อไม่ล็อกอิน) แปลว่าเป็นรุ่นตั้งแต่ d2d4554 ที่ GET บิลอ่านอย่างเดียว
  *     จึงตั้ง E2E_WEB_BILL_READS=allowed และตัวกันปล่อย GET 4 เส้นทางนี้ผ่าน (isBillRead) ส่วน POST refresh ยังถูกตัดทุกครั้ง
@@ -204,7 +204,7 @@ export class RequestGuard {
   }
 
   /**
-   * ให้ GET /bills/received ผ่าน (เฉพาะ GET method อื่นยังถูกตัดเป็น owner-bills) ใช้ได้เฉพาะเมื่อตรวจแล้วว่าบัญชีที่ล็อกอินไม่มีบทบาท landlord
+   * ให้ GET /bills/received ผ่าน (เฉพาะ GET method อื่นยังถูกตัดเป็น owner-bills) ใช้ได้เฉพาะเมื่อตรวจแล้วว่าบัญชีที่ล็อกอินไม่มีบทบาท landlord และ self_owner (614e7fa)
    * (RolesGuard ตอบ 403 ก่อนถึง ensureForOwner ที่สร้างบิล) เรียกได้จากเทสเท่านั้น
    */
   allowOwnerBills(): void {

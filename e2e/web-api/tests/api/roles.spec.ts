@@ -17,7 +17,8 @@ import { expectError, expectJson } from '../../src/support/http';
  *   เทสชุดนี้จับไม่ได้ (ค้นได้ด้วย grep -rn -A1 "@Roles" apps/api/src: ระดับ class คือ @Roles ที่บรรทัดถัดไปเป็น export class
  *   ที่เหลือเป็นระดับ method ไม่ว่าจะอยู่ก่อนหรือหลัง @Get, @Post, @Put, @Patch หรือ @Delete)
  *   RolesGuard รับเมื่อผู้เรียกมีบทบาทอย่างน้อย 1 บทบาทในรายการ และตอบ 403 "Required role: <รายการ คั่นด้วย ' | '>"
- *   ไม่มีเส้นทางไหนรับบทบาท guest หรือ admin (ถ้าทีมเพิ่ม admin ให้เส้นทางไหน เทส 403 ของ admin ที่เส้นทางนั้นจะแดง และต้องแก้ตาม)
+ *   เส้นทางในไฟล์นี้ไม่มีเส้นทางไหนรับบทบาท guest หรือ admin (ถ้าทีมเพิ่ม admin ให้เส้นทางไหน เทส 403 ของ admin ที่เส้นทางนั้นจะแดง และต้องแก้ตาม)
+ *   ตั้งแต่ feature/self-owner 614e7fa มีเส้นทาง /admin/self-owner/* ที่รับ admin อย่างเดียว ยังไม่มีเทสในไฟล์นี้ (ทีมบอกว่างาน admin ยังไม่ต้องเทส)
  *
  * สิ่งที่ต้องมีก่อน
  *   - API ตั้ง ALLOW_DEV_AUTH=true
@@ -74,6 +75,7 @@ const REQUIRED = {
   tenant: 'Required role: tenant',
   landlord: 'Required role: landlord',
   party: 'Required role: tenant | landlord | self_owner', // self_owner เพิ่มใน c90340b (party-contracts.controller.ts:34-35)
+  ownerBills: 'Required role: landlord | self_owner', // self_owner เพิ่มใน feature/self-owner 77838f4 ถึง 614e7fa (owner-bills.controller.ts:14, bill-refresh.controller.ts:27)
 };
 
 interface GatedEndpoint {
@@ -149,16 +151,16 @@ const groups: GatedGroup[] = [
     ],
   },
   {
-    // @Roles('landlord'): owner-bills.controller.ts:12-14
-    title: 'landlord bill routes',
-    message: REQUIRED.landlord,
+    // @Roles('landlord', 'self_owner'): owner-bills.controller.ts:13-14 (614e7fa) หน้ารายรับของ self-owner ใช้เส้นทางนี้ (lib/self-owner-income-api.ts)
+    title: 'owner bill routes',
+    message: REQUIRED.ownerBills,
     denied: ['guest', 'tenant', 'agent', 'admin'],
     endpoints: [
       { name: 'GET /bills/received', call: (s) => s.bills.received() },
       { name: 'GET /bills/received/:id/payment-slip', call: (s) => s.bills.receivedPaymentSlip(NO_SUCH_ID) },
       // owner-bills.controller.ts บรรทัด 43 (เพิ่มใน develop 9644dd9)
       { name: 'GET /bills/received/:id/late-fee/:kind', call: (s) => s.bills.receivedLateFeeDocument(NO_SUCH_ID, 'invoice') },
-      // @Roles('landlord') ระดับ method: bill-refresh.controller.ts (d2d4554)
+      // @Roles('landlord', 'self_owner') ระดับ method: bill-refresh.controller.ts:26-27 (614e7fa)
       { name: 'POST /bills/received/refresh', call: (s) => s.bills.refreshReceived() },
     ],
   },
