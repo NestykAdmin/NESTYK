@@ -6,12 +6,14 @@ import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import type { CreateLeadInput, LeadContact, LeadContactChannel, LeadDisplayStatus, LeadPin, LeadPinInput, LeadStatus, AgentLeadsSort } from '@nestyk/types';
 import { LeadEntity } from '../../entities/lead.entity';
 import { LeadLocationEntity } from '../../entities/lead-location.entity';
+import { LeadViewingEntity } from '../../entities/lead-viewing.entity';
 import { MasterRoomTypeEntity } from '../../entities/master-room-type.entity';
 import { MasterVisaTypeEntity } from '../../entities/master-visa-type.entity';
 import { MasterContractTypeEntity } from '../../entities/master-contract-type.entity';
 import { loadLastMatches } from './lead-matching.service';
 import { loadNextViewings, type NextViewing } from './lead-viewings.service';
 import { isNestyk, roomRowScope, roomRowScopeSql, userIdOf, type DealActor } from '../deal-scope';
+import { roomColumns } from '../deal-room';
 import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
 import { ViewingRequestEntity } from '../../entities/viewing-request.entity';
 
@@ -209,27 +211,29 @@ export class AgentLeadsService {
     const b = validateLead(input);
     await this.validateReferences(b);
     const selfOwnerRoomId = await this.leadRoom(agentId, input);
-    const id = await this.leads.manager.transaction(async (em) => {
-      const repo = em.getRepository(LeadEntity);
-      const row = await repo.save(repo.create({
-        ...leadColumns(b), created_by_user_id: userIdOf(agentId),
-        rent_room_id: null, self_owner_room_id: selfOwnerRoomId, status: 'new',
-      }));
-      await replacePins(em, row.id, b.pins ?? []);
-      return row.id;
-    });
+    const id = await this.leads.manager.transaction((em) => this.insertLead(em, agentId, b, selfOwnerRoomId));
     return { ...toLead(await this.requireLead(agentId, id)), ...nextViewingFields(undefined) };
+  }
+
+  private async insertLead(em: EntityManager, actor: DealActor | number, input: CreateLeadInput, selfOwnerRoomId: number | null) {
+    const repo = em.getRepository(LeadEntity);
+    const row = await repo.save(repo.create({
+      ...leadColumns(input), created_by_user_id: userIdOf(actor),
+      rent_room_id: null, self_owner_room_id: selfOwnerRoomId, status: 'new',
+    }));
+    await replacePins(em, row.id, input.pins ?? []);
+    return row.id;
   }
 
   /**
    * C2.2: a NESTYK (admin) lead is opened for one self owner room, `selfOwnerRoomId`, and keeps it; that room puts the
    * lead in NESTYK's scope. Agent leads have no room until booking, and an agent's `selfOwnerRoomId` is ignored.
    */
-  private async leadRoom(agentId: DealActor | number, input: unknown): Promise<number | null> {
+  private async leadRoom(agentId: DealActor | number, input: unknown, em = this.leads.manager): Promise<number | null> {
     if (!isNestyk(agentId)) return null;
     const id = (input as Record<string, unknown>).selfOwnerRoomId;
     if (!Number.isSafeInteger(id) || Number(id) < 1) throw new BadRequestException('กรุณาเลือกห้องของเจ้าของ');
-    if (!await this.leads.manager.findOneBy(SelfOwnerRoomEntity, { id: Number(id) })) throw new NotFoundException('ไม่พบห้องของเจ้าของ');
+    if (!await em.findOneBy(SelfOwnerRoomEntity, { id: Number(id) })) throw new NotFoundException('ไม่พบห้องของเจ้าของ');
     return Number(id);
   }
 
@@ -330,7 +334,7 @@ export class AgentLeadsService {
   async createFromViewingRequest(agentId: DealActor | number, requestId: number) {
     if (!isNestyk(agentId)) throw new NotFoundException('ไม่พบคำร้องนัดดูห้อง');
     // C2 review #3: the request row is locked first, so two clicks (or two admins) make one lead.
-    return this.leads.manager.transaction(async (em) => {
+    const leadId = await this.leads.manager.transaction(async (em) => {
       const request = await em.findOne(ViewingRequestEntity, { where: { id: requestId }, lock: { mode: 'pessimistic_write' } });
       if (!request || request.self_owner_room_id == null) throw new NotFoundException('ไม่พบคำร้องนัดดูห้องของห้องเจ้าของ');
       if (request.handled_by !== 'admin' || !['admin_handling', 'scheduled', 'viewed'].includes(request.status))
@@ -340,13 +344,30 @@ export class AgentLeadsService {
         where: { self_owner_room_id: request.self_owner_room_id, phone: request.contact_phone, status: In(['new', 'inprogress']) },
         order: { id: 'DESC' },
       });
-      if (existing) return this.view(agentId, existing.id);
-      const notes = [`จากคำร้องนัดดูห้อง #${request.id}`, request.message?.trim()].filter(Boolean).join(' · ').slice(0, 500);
-      return this.create(agentId, {
+      if (existing) return existing.id;
+      const note = `จากคำร้องนัดดูห้อง #${request.id}`;
+      const notes = [note, request.message?.trim()].filter(Boolean).join(' · ').slice(0, 500);
+      const input = {
         name: request.contact_name, phone: request.contact_phone, email: request.contact_email,
         notes, selfOwnerRoomId: request.self_owner_room_id,
-      });
+      };
+      const validated = validateLead(input);
+      const selfOwnerRoomId = await this.leadRoom(agentId, input, em);
+      const id = await this.insertLead(em, agentId, validated, selfOwnerRoomId);
+      if (request.scheduled_at && (request.status === 'scheduled' || request.status === 'viewed')) {
+        const upcoming = request.status === 'scheduled' && request.scheduled_at.getTime() > Date.now();
+        await em.getRepository(LeadViewingEntity).insert({
+          lead_id: id,
+          ...roomColumns({ kind: 'self_owner', id: request.self_owner_room_id }),
+          created_by_user_id: userIdOf(agentId),
+          scheduled_at: request.scheduled_at,
+          status: upcoming ? 'scheduled' : 'done',
+          note,
+        });
+      }
+      return id;
     });
+    return this.view(agentId, leadId);
   }
 
   async markInProgress(agentId: DealActor | number, id: number) {

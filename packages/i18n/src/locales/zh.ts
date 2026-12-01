@@ -1457,6 +1457,8 @@ export const zh: TranslationSchema = {
       phoneCopied: '已复制电话',
       scoreOverallLabel: '综合',
       matchedTitle: '匹配的房间',
+      dealRoomTitle: '此交易的房间',
+      dealRoomLoadError: '无法加载此交易的房间',
       matchedTitleCount: '匹配的房间（{count}）',
       matchedTitleCapped: '匹配的房间（{shown}/{total}）',
       suggestedTitle: '更多推荐房间',

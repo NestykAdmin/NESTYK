@@ -279,3 +279,52 @@ test('review #3: "สร้างดีล" reuses only an open lead, never a bo
   assert.equal(locks[0], 'ViewingRequestEntity', 'the request is locked before the lookup, so two clicks make one lead');
   assert.equal((await leads.createFromViewingRequest(nestykActor(OTHER_ADMIN), 12)).id, lead.id);
 });
+
+test('creating a deal carries over its scheduled viewing once, inside the request transaction', async () => {
+  const { db, rows } = memoryDb();
+  const scheduledAt = new Date(Date.now() + 60 * 60 * 1000);
+  rows(ViewingRequestEntity).push({
+    id: 12, self_owner_room_id: 40, contact_name: 'Guest Viewer', contact_phone: '0811111111',
+    handled_by: 'admin', status: 'scheduled', scheduled_at: scheduledAt,
+  });
+  let transactions = 0;
+  const transaction = db.manager.transaction;
+  db.manager.transaction = (fn) => {
+    transactions++;
+    return transaction(fn);
+  };
+  const catalog = { findOne: async () => ({ id: 1 }) };
+  const leads = new AgentLeadsService(db.getRepository(LeadEntity), catalog, catalog, catalog);
+  const lead = await leads.createFromViewingRequest(nestykActor(ADMIN), 12);
+  const copied = rows(LeadViewingEntity);
+  assert.equal(copied.length, 1);
+  const { id, ...viewing } = copied[0];
+  assert.deepEqual(viewing, {
+    lead_id: lead.id, rent_room_id: null, self_owner_room_id: 40, created_by_user_id: ADMIN,
+    scheduled_at: scheduledAt, status: 'scheduled', note: 'จากคำร้องนัดดูห้อง #12',
+  });
+  assert.equal(transactions, 1, 'the lead and viewing share the transaction holding the request lock');
+  assert.equal((await leads.createFromViewingRequest(nestykActor(OTHER_ADMIN), 12)).id, lead.id);
+  assert.deepEqual(copied.map((row) => row.id), [id]);
+});
+
+test('creating a deal carries over completed and elapsed viewings, and skips requests without a viewing time', async () => {
+  const { db, rows } = memoryDb();
+  const past = new Date(Date.now() - 60 * 60 * 1000);
+  const request = { self_owner_room_id: 40, contact_name: 'Guest Viewer', handled_by: 'admin' };
+  rows(ViewingRequestEntity).push(
+    { ...request, id: 12, contact_phone: '0811111111', status: 'viewed', scheduled_at: past },
+    { ...request, id: 13, contact_phone: '0822222222', status: 'scheduled', scheduled_at: past },
+    { ...request, id: 14, contact_phone: '0833333333', status: 'admin_handling', scheduled_at: null },
+  );
+  const catalog = { findOne: async () => ({ id: 1 }) };
+  const leads = new AgentLeadsService(db.getRepository(LeadEntity), catalog, catalog, catalog);
+  const actor = nestykActor(ADMIN);
+  const viewed = await leads.createFromViewingRequest(actor, 12);
+  const elapsed = await leads.createFromViewingRequest(actor, 13);
+  await leads.createFromViewingRequest(actor, 14);
+  assert.deepEqual(
+    rows(LeadViewingEntity).map((row) => [row.lead_id, row.status, row.scheduled_at]),
+    [[viewed.id, 'done', past], [elapsed.id, 'done', past]],
+  );
+});

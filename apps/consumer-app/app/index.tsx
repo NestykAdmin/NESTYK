@@ -6,6 +6,7 @@ import type { LeadFormBind } from '../components/agent-web/AgentLeadFormPage.typ
 import { calendarDateKey } from '../lib/agent-calendar-demo';
 import { useAgentCalendarViewings } from '../lib/agent-calendar-viewings';
 import { getAgentLead } from '../lib/agent-leads-api';
+import { tenantRoomOptions } from '../lib/agent-tenants-api';
 import { useLeadRoomViewing } from '../lib/use-lead-room-viewing';
 import {
   AgentTenantsScreen,
@@ -101,7 +102,7 @@ import {
   roleTileColors,
   tokens,
 } from '@nestyk/ui/native';
-import { UserRole, CONTRACT_PARTY_ROLE, type AgentLead, type AgentTenant, type ContractParty, type PartyContract } from '@nestyk/types';
+import { UserRole, CONTRACT_PARTY_ROLE, type AgentLead, type AgentTenant, type ContractParty, type LeadViewing, type PartyContract, type TenantRoomOption } from '@nestyk/types';
 import {
   MobileCreateListingWizardBody,
   MobileAgentDashboardBody,
@@ -238,6 +239,9 @@ export function AppHomeScreen() {
   const initialRoute = useInitialRouteState();
   const initialRole = initialRoute?.role ?? APP_CONFIG.defaultRole;
   const [activeRole, setActiveRole] = useState<UserRole>(initialRole);
+  /** Web narrower than a tablet shows the same screens as the mobile app. */
+  const isWideWeb = Platform.OS === 'web' && windowWidth >= WEB_SHELL_MIN_WIDTH;
+  const isAdminWeb = isWideWeb && activeRole === 'admin';
   const [calendarSelectedDate, setCalendarSelectedDate] = useState(
     () => initialRoute?.calendarDate ?? calendarDateKey(new Date()),
   );
@@ -321,13 +325,17 @@ export function AppHomeScreen() {
   const [matchRoomPreview, setMatchRoomPreview] = useState<RoomSharePreview | null>(null);
   const [matchRoomVersion, setMatchRoomVersion] = useState(0);
   const [activeMatch, setActiveMatch] = useState<LeadRoomMatch | null>(null);
+  const [activeDealRoom, setActiveDealRoom] = useState<TenantRoomOption | null>(null);
+  const leadRoomMatch = isAdminWeb
+    ? activeDealRoom && { room: { id: activeDealRoom.id, property: { name: activeDealRoom.property }, listingTitle: null } }
+    : activeMatch;
   /** Bumped by the header "⋯" on lead pages; the body opens its own actions sheet. */
   const [leadMenuRequest, setLeadMenuRequest] = useState(0);
   /** Tenant page opened from a lead page (just booked, or a booked lead); back returns to `returnTab`. */
   const [tenantEntry, setTenantEntry] = useState<(TenantEntry & { returnTab: MobileAppTab }) | null>(null);
   const leadRoomViewing = useLeadRoomViewing(
     activeTab === 'leadRoom' ? activeLead : null,
-    activeMatch?.room.id ?? null,
+    leadRoomMatch?.room.id ?? null,
     setActiveLead,
   );
 
@@ -450,9 +458,31 @@ export function AppHomeScreen() {
   );
 
   const openLeadMatch = useCallback((match: LeadRoomMatch) => {
+    setActiveDealRoom(null);
     setActiveMatch(match);
     setActiveTab('leadRoom');
   }, []);
+
+  const openDealRoom = useCallback((room: TenantRoomOption) => {
+    setActiveMatch(null);
+    setActiveDealRoom(room);
+    setActiveTab('leadRoom');
+  }, []);
+
+  const handleLeadRoomViewingSaved = (saved: LeadViewing) => {
+    leadRoomViewing.onSaved(saved);
+    if (!isAdminWeb || !activeLead || !activeDealRoom || saved.status !== 'cancelled') return;
+
+    // The cancelled viewing may have been the only one. Recheck whether another one was completed.
+    const room = { ...activeDealRoom, viewed: false };
+    setActiveDealRoom(room);
+    tenantRoomOptions('', { leadId: activeLead.id, roomId: room.id })
+      .then((rooms) => {
+        const updated = rooms.find((option) => option.id === room.id);
+        if (updated) setActiveDealRoom((current) => current === room ? updated : current);
+      })
+      .catch(() => {});
+  };
 
   const goBackFromLead = useCallback(() => {
     setActiveTab(activeTab === 'leadInfo' || activeTab === 'leadRoom' ? 'leadDetail' : 'listingLead');
@@ -584,7 +614,7 @@ export function AppHomeScreen() {
   /** The open lead booked the room on its matched-room page: show it as booked now, then re-read it. */
   const handleRoomReserved = useCallback(
     (tenant: AgentTenant) => {
-      const rentRoomId = activeMatch?.room.id ?? null;
+      const rentRoomId = isAdminWeb ? null : activeMatch?.room.id ?? null;
       setActiveLead((current) =>
         current?.id === tenant.leadId ? { ...current, status: 'booked', tenantId: tenant.id, rentRoomId } : current,
       );
@@ -593,7 +623,7 @@ export function AppHomeScreen() {
         .then((lead) => setActiveLead((current) => (current?.id === lead.id ? lead : current)))
         .catch(() => {});
     },
-    [activeMatch],
+    [activeMatch, isAdminWeb],
   );
 
   /** Opens a tenant's page from a lead page; back from it returns to that page. */
@@ -827,13 +857,10 @@ export function AppHomeScreen() {
   const headingText = { color: theme.textHeading };
   const secondaryText = { color: theme.textSecondary };
 
-  /** Web narrower than a tablet shows the same screens as the mobile app; the desktop shell starts at WEB_SHELL_MIN_WIDTH. */
-  const isWideWeb = Platform.OS === 'web' && windowWidth >= WEB_SHELL_MIN_WIDTH;
   const isAgentWeb = isWideWeb && activeRole === 'agent';
   const isLandlordWeb = isWideWeb && activeRole === 'landlord';
   const isTenantWeb = isWideWeb && activeRole === 'tenant';
   // Admin and self owner web shells (Mos 18 Nov 2026): the same workspace shell with their own sidebars.
-  const isAdminWeb = isWideWeb && activeRole === 'admin';
   // C2.4: while the admin web is open, the agent deal screens call NESTYK's routes (/admin/self-owner) as the admin.
   // Set during render, before any screen below loads: a module switch, no state.
   if (isNestykDeals() !== isAdminWeb) setNestykDeals(isAdminWeb);
@@ -1476,6 +1503,7 @@ export function AppHomeScreen() {
             onOpenInfo={() => setActiveTab('leadInfo')}
             onEditMatching={() => openLeadEdit('matching')}
             onOpenMatch={openLeadMatch}
+            onOpenDealRoom={openDealRoom}
             onOpenTenant={(tenantId) => openTenantPage({ tenantId })}
             menuRequest={leadMenuRequest}
           />
@@ -1483,7 +1511,28 @@ export function AppHomeScreen() {
       );
     }
 
-    if (activeTab === 'leadRoom' && activeLead && activeMatch) {
+    if (activeTab === 'leadRoom' && activeLead && isAdminWeb && activeDealRoom) {
+      return (
+        <Animated.View entering={SlideInRight.duration(200)} style={styles.bodyContainer}>
+          <LeadRoomViewingBanner viewing={leadRoomViewing.viewing} />
+          <View style={cardStyle}>
+            <Text style={[styles.sectionHeader, headingText]}>{activeDealRoom.property}</Text>
+            {activeDealRoom.room ? (
+              <Text style={[styles.sectionDesc, secondaryText]}>
+                {t.agent.leads.viewing.roomNumber.replace('{number}', activeDealRoom.room)}
+              </Text>
+            ) : null}
+            {activeDealRoom.bookedBy && activeLead.status !== 'booked' ? (
+              <Text style={[styles.sectionDesc, secondaryText]}>
+                {t.agent.tenants.reserveTaken.replace('{name}', activeDealRoom.bookedBy)}
+              </Text>
+            ) : null}
+          </View>
+        </Animated.View>
+      );
+    }
+
+    if (activeTab === 'leadRoom' && activeLead && !isAdminWeb && activeMatch) {
       return (
         <Animated.View entering={SlideInRight.duration(200)} style={styles.bodyContainer}>
           <LeadRoomViewingBanner viewing={leadRoomViewing.viewing} />
@@ -2004,7 +2053,7 @@ export function AppHomeScreen() {
         ? adminWebNavSections(
             roleMenuCopy,
             activeTab === 'dashboard' || activeTab === 'viewingRequests' || activeTab === 'clients' ? activeTab
-              : activeTab === 'listingLead' || activeTab === 'leadDetail' || activeTab === 'leadInfo' ? 'listingLead' : null,
+              : ['listingLead', 'leadDetail', 'leadInfo', 'leadRoom'].includes(activeTab) ? 'listingLead' : null,
             (page) => handleTabPress(page),
             adminNewRequests,
           )
@@ -2103,6 +2152,13 @@ export function AppHomeScreen() {
               accentColor={accentColor}
               leading="back"
               onBackPress={handleSelfOwnerFormBack}
+            />
+          ) : isAdminWeb && activeTab === 'leadRoom' ? (
+            <SectionHeader
+              title={t.agent.leads.dealRoomTitle}
+              accentColor={accentColor}
+              leading="back"
+              onBackPress={goBackFromLead}
             />
           ) : isAdminWeb || isSelfOwnerWeb ? (
             // The web shell already has the profile picture, the bell and the breadcrumb (Mos 18 Nov 2026).
@@ -2220,13 +2276,14 @@ export function AppHomeScreen() {
           )
         }
         bottomBar={
-          activeTab === 'leadRoom' && activeLead && activeMatch ? (
+          activeTab === 'leadRoom' && activeLead && leadRoomMatch ? (
             <LeadRoomActions
               lead={activeLead}
-              match={activeMatch}
+              match={leadRoomMatch}
               viewing={leadRoomViewing.viewing}
+              hasViewed={isAdminWeb && activeDealRoom?.viewed}
               ready={leadRoomViewing.ready}
-              onViewingSaved={leadRoomViewing.onSaved}
+              onViewingSaved={handleLeadRoomViewingSaved}
               onReserved={handleRoomReserved}
               onContinue={(tenant, next) =>
                 openTenantPage({

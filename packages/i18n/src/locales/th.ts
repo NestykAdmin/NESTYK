@@ -1458,6 +1458,8 @@ export const th: TranslationSchema = {
       phoneCopied: 'คัดลอกเบอร์แล้ว',
       scoreOverallLabel: 'คะแนนรวม',
       matchedTitle: 'ห้องที่จับคู่',
+      dealRoomTitle: 'ห้องของดีลนี้',
+      dealRoomLoadError: 'โหลดข้อมูลห้องของดีลไม่สำเร็จ',
       matchedTitleCount: 'ห้องที่จับคู่ ({count})',
       matchedTitleCapped: 'ห้องที่จับคู่ ({shown} จาก {total})',
       suggestedTitle: 'ห้องแนะนำเพิ่มเติม',

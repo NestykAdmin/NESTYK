@@ -1458,6 +1458,8 @@ export const en: TranslationSchema = {
       phoneCopied: 'Phone number copied',
       scoreOverallLabel: 'Overall',
       matchedTitle: 'Matched rooms',
+      dealRoomTitle: 'Room for this deal',
+      dealRoomLoadError: 'Could not load the room for this deal',
       matchedTitleCount: 'Matched rooms ({count})',
       matchedTitleCapped: 'Matched rooms ({shown} of {total})',
       suggestedTitle: 'More suggested rooms',

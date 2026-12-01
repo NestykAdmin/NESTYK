@@ -3,7 +3,6 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AgentLead, AgentTenant, LeadViewing, TenantLeadOption, TenantRoomOption } from '@nestyk/types';
 import { useLocale } from '@nestyk/i18n';
 import { MobileIcon, tokens, useMobileTheme, type AppIconName } from '@nestyk/ui/native';
-import type { LeadRoomMatch } from '../lib/lead-match-preview';
 import { LeadViewingSheet } from './LeadViewingSheet';
 import { ReserveRoomSheet, type ReserveNext } from './ReserveRoomSheet';
 
@@ -16,6 +15,7 @@ export function LeadRoomActions({
   lead,
   match,
   viewing,
+  hasViewed = false,
   ready = true,
   onViewingSaved,
   onReserved,
@@ -23,9 +23,11 @@ export function LeadRoomActions({
   onOpenTenant,
 }: {
   lead: AgentLead;
-  match: LeadRoomMatch;
+  match: { room: { id: number; listingTitle: string | null; property: { name: string } | null } };
   /** This room's scheduled viewing, from `useLeadRoomViewing`. */
   viewing: LeadViewing | null;
+  /** A NESTYK deal can proceed to booking after a completed viewing. */
+  hasViewed?: boolean;
   /** False while viewings load, so the bar doesn't flip from "book" to "reserve". */
   ready?: boolean;
   onViewingSaved: (viewing: LeadViewing) => void;
@@ -43,7 +45,8 @@ export function LeadRoomActions({
   const [reserving, setReserving] = useState(false);
   const closed = lead.status === 'booked' || lead.status === 'lost';
   const disabled = closed || !ready;
-  const bookedTenantId = lead.status === 'booked' && lead.rentRoomId === match.room.id ? lead.tenantId : null;
+  const bookedTenantId = lead.status === 'booked' && (lead.rentRoomId ?? lead.selfOwnerRoomId) === match.room.id
+    ? lead.tenantId : null;
   const reserveLead: TenantLeadOption = {
     id: lead.id,
     name: lead.name,
@@ -69,11 +72,11 @@ export function LeadRoomActions({
           disabled={false}
           onPress={() => onOpenTenant(bookedTenantId)}
         />
-      ) : viewing ? (
+      ) : viewing || hasViewed ? (
         <View style={styles.row}>
           <BarButton
-            icon="pencil"
-            label={c.manage}
+            icon={viewing ? 'pencil' : 'calendar'}
+            label={viewing ? c.manage : c.book}
             variant="outline"
             disabled={disabled}
             onPress={() => setOpen(true)}

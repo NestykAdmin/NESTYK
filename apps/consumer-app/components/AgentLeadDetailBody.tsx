@@ -18,6 +18,7 @@ import {
   type AgentLead,
   type LeadMatchSettings,
   type LeadViewing,
+  type TenantRoomOption,
 } from '@nestyk/types';
 import { localizedError, useLocale } from '@nestyk/i18n';
 import {
@@ -49,6 +50,7 @@ import {
   runLeadMatch,
   saveLeadMatchSettings,
 } from '../lib/agent-leads-api';
+import { tenantRoomOptions } from '../lib/agent-tenants-api';
 import { leadMatchReady, type LeadMatchRunResult, type LeadRoomMatch } from '../lib/lead-match-preview';
 import { leadIsFresh } from '../lib/lead-fresh';
 import { isNestykDeals } from '../lib/deal-api-base';
@@ -149,6 +151,7 @@ export function AgentLeadDetailBody({
   onOpenInfo,
   onEditMatching,
   onOpenMatch,
+  onOpenDealRoom,
   onOpenTenant,
   menuRequest = 0,
 }: {
@@ -157,6 +160,7 @@ export function AgentLeadDetailBody({
   onOpenInfo: () => void;
   onEditMatching: () => void;
   onOpenMatch?: (match: LeadRoomMatch) => void;
+  onOpenDealRoom?: (room: TenantRoomOption) => void;
   /** Opens the tenant page of a booked lead. */
   onOpenTenant?: (tenantId: number) => void;
   /** Bumped by the shell header "⋯" button; a change (not the mount value) opens the actions sheet. */
@@ -230,6 +234,24 @@ export function AgentLeadDetailBody({
 
   const ready = leadMatchReady(lead);
   const booked = lead.status === 'booked';
+  const nestykDeal = isNestykDeals();
+  const dealRoomId = nestykDeal && !booked ? lead.selfOwnerRoomId ?? null : null;
+  const [dealRoomAttempt, setDealRoomAttempt] = useState(0);
+  const [loadedDealRoom, setLoadedDealRoom] = useState<{
+    leadId: number; roomId: number; room: TenantRoomOption | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (dealRoomId == null) return;
+    let active = true;
+    const settle = (room: TenantRoomOption | null) => {
+      if (active) setLoadedDealRoom({ leadId: lead.id, roomId: dealRoomId, room });
+    };
+    tenantRoomOptions('', { leadId: lead.id, roomId: dealRoomId })
+      .then((rooms) => settle(rooms.find((room) => room.id === dealRoomId) ?? null))
+      .catch(() => settle(null));
+    return () => { active = false; };
+  }, [lead.id, dealRoomId, dealRoomAttempt]);
 
   /** Fields the server hashes for the stale flag; editing one of them re-reads the last run. */
   const matchInputKey = JSON.stringify([
@@ -244,7 +266,7 @@ export function AgentLeadDetailBody({
   /** Last stored run only — matching itself runs when the agent asks for it. */
   useEffect(() => {
     // C2.4: NESTYK's leads (admin web) are opened for one self owner room; room matching is the agent's tool.
-    if (booked || isNestykDeals()) return;
+    if (booked || nestykDeal) return;
     let active = true;
     setMatchError(false);
     Promise.all([fetchLatestLeadMatch(lead.id), getLeadMatchSettings(lead.id)])
@@ -259,7 +281,7 @@ export function AgentLeadDetailBody({
     return () => {
       active = false;
     };
-  }, [lead.id, matchInputKey, booked, matchAttempt]);
+  }, [lead.id, matchInputKey, booked, matchAttempt, nestykDeal]);
 
   /** Matching always starts from the settings sheet; it stays open until the run succeeds. */
   const runFromSettings = async () => {
@@ -417,8 +439,64 @@ export function AgentLeadDetailBody({
     }
   };
 
+  const renderDealRoom = () => {
+    if (loadedDealRoom?.leadId !== lead.id || loadedDealRoom.roomId !== dealRoomId) {
+      return <ActivityIndicator style={styles.loader} color={roleOnDark(tokens.colors.roles.admin, isDark)} />;
+    }
+    const dealRoom = loadedDealRoom.room;
+    if (!dealRoom) {
+      return (
+        <StateCard
+          icon="warning"
+          title={c.dealRoomLoadError}
+          action={
+            <MobileButton variant="outline" onPress={() => {
+              setLoadedDealRoom(null);
+              setDealRoomAttempt((n) => n + 1);
+            }}>
+              {c.retry}
+            </MobileButton>
+          }
+        />
+      );
+    }
+    return (
+      <Pressable
+        disabled={!onOpenDealRoom}
+        onPress={() => onOpenDealRoom?.(dealRoom)}
+        accessibilityRole={onOpenDealRoom ? 'button' : undefined}
+        style={({ pressed }) => [
+          styles.roomCard,
+          cardShadow,
+          { backgroundColor: theme.surface, borderColor: theme.border },
+          iosPressed(pressed),
+        ]}
+        {...androidRipple}
+      >
+        <View style={styles.roomTop}>
+          <MobileIcon name="buildings" size={22} color={theme.textSecondary} />
+          <View style={styles.roomMain}>
+            <Text style={[styles.roomTitle, { color: theme.textHeading }]}>{dealRoom.property}</Text>
+            {dealRoom.room ? (
+              <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                {c.viewing.roomNumber.replace('{number}', dealRoom.room)}
+              </Text>
+            ) : null}
+            {dealRoom.bookedBy ? (
+              <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                {t.agent.tenants.reserveTaken.replace('{name}', dealRoom.bookedBy)}
+              </Text>
+            ) : null}
+          </View>
+          {onOpenDealRoom ? <MobileIcon name="chevron-right" size={18} color={theme.textSecondary} /> : null}
+        </View>
+      </Pressable>
+    );
+  };
+
   const renderMatches = () => {
-    if (isNestykDeals() && !booked) return null;
+    if (dealRoomId != null) return renderDealRoom();
+    if (nestykDeal && !booked) return null;
     if (booked) {
       const tenantId = lead.tenantId;
       return (
@@ -877,7 +955,7 @@ export function AgentLeadDetailBody({
             android_ripple={suggestionsCollapsible ? { color: 'rgba(33,30,30,0.08)' } : undefined}
           >
             <Text style={[styles.sectionTitle, styles.noFlex, { color: theme.textHeading }]}>
-              {!lastRun || !ready || booked
+              {dealRoomId != null ? c.dealRoomTitle : !lastRun || !ready || booked
                 ? hasViewings
                   ? c.suggestedTitle
                   : c.matchedTitle
@@ -911,14 +989,16 @@ export function AgentLeadDetailBody({
               <MobileIcon name="sliders" size={20} color={settings ? theme.textSecondary : tokens.colors.divider} />
             </Pressable>
           ) : null}
-          <Pressable
-            onPress={() => openSheet('criteria')}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={c.scoreCriteria}
-          >
-            <MobileIcon name="info" size={20} color={theme.textSecondary} />
-          </Pressable>
+          {!nestykDeal ? (
+            <Pressable
+              onPress={() => openSheet('criteria')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={c.scoreCriteria}
+            >
+              <MobileIcon name="info" size={20} color={theme.textSecondary} />
+            </Pressable>
+          ) : null}
           {suggestionsCollapsible ? (
             <Pressable
               onPress={toggleSuggestions}

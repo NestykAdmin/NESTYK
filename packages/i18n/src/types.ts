@@ -1473,6 +1473,8 @@ export interface TranslationSchema {
       phoneCopied: string;
       scoreOverallLabel: string;
       matchedTitle: string;
+      dealRoomTitle: string;
+      dealRoomLoadError: string;
       matchedTitleCount: string;
       matchedTitleCapped: string;
       /** Matched rooms without a viewing, shown under the viewings list */

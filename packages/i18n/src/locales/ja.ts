@@ -1458,6 +1458,8 @@ export const ja: TranslationSchema = {
       phoneCopied: '電話番号をコピーしました',
       scoreOverallLabel: '総合',
       matchedTitle: 'マッチした部屋',
+      dealRoomTitle: 'この案件の部屋',
+      dealRoomLoadError: 'この案件の部屋を読み込めませんでした',
       matchedTitleCount: 'マッチした部屋（{count}）',
       matchedTitleCapped: 'マッチした部屋（{total}件中{shown}件）',
       suggestedTitle: 'その他のおすすめ部屋',
