@@ -539,7 +539,7 @@ export const en: TranslationSchema = {
       nestykRoom: 'Room NESTYK manages for the owner',
       handledByAdmin: 'Taken by {name}',
       selfOwnerRoom: 'Room listed by its owner',
-      roomCode: 'Room {id}',
+      roomNumber: 'Room {number}',
       ownerSelf: 'Owner {name}',
       ownerPhone: 'Owner phone',
       takeTitle: 'Take this request?',

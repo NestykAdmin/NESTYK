@@ -536,9 +536,9 @@ export interface TranslationSchema {
       nestykRoom: string;
       /** Round B (Jom 30 Nov 2026): the admin who took the request, {name}. */
       handledByAdmin: string;
-      /** Round B fixes: a self owner room's label, its public id {id}, the owner {name} and the owner's phone. */
+      /** Round B fixes: a self owner room's label, its room number {number} (Jom 1 Dec 2026, was the public id), the owner {name} and the owner's phone. */
       selfOwnerRoom: string;
-      roomCode: string;
+      roomNumber: string;
       ownerSelf: string;
       ownerPhone: string;
       /** Jom 30 Nov 2026: the confirm before taking a request. */

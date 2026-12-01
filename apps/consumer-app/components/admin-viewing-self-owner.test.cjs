@@ -22,9 +22,12 @@ test('search finds a request by the room\'s public id', () => {
   assert.deepEqual(lib.filterRequests(list, lib.tabOf('new'), 'so-6').map((r) => r.id), [1]);
 });
 
-test('the detail shows the room code, the self owner label and the owner\'s phone', () => {
+test('the detail shows the room number (not the room code), the self owner label and the owner\'s phone', () => {
   const page = read('apps/consumer-app/components/agent-web/AdminViewingRequestsPage.web.tsx');
-  assert.match(page, /fillTemplate\(copy\.roomCode, \{ id: current\.room\.publicId \}\)/);
+  // Jom 1 Dec 2026: admin sees the room number, in the queue and the detail; the public room code is not shown.
+  assert.match(page, /current\.room\.number \? <span>\{fillTemplate\(copy\.roomNumber, \{ number: current\.room\.number \}\)\}<\/span> : null/);
+  assert.match(page, /<span className="avr-item-room">\{request\.room\.title\}\{request\.room\.number \? ` · \$\{fillTemplate\(copy\.roomNumber, \{ number: request\.room\.number \}\)\}` : ""\}<\/span>/);
+  assert.doesNotMatch(page, /copy\.roomCode/);
   assert.match(page, /current\.room\.publicId\?\.startsWith\("so-"\)\s*\?\s*copy\.selfOwnerRoom/);
   assert.match(page, /request\.ownerContact\s*\?\s*fillTemplate\(copy\.ownerSelf, \{ name: request\.ownerContact\.name \}\)/);
   assert.match(page, /current\.ownerContact \? \(/);
@@ -34,12 +37,12 @@ test('the detail shows the room code, the self owner label and the owner\'s phon
 
 test('the new labels are in 4 languages and the Thai ones have no English', () => {
   const want = {
-    th: ['ห้องที่เจ้าของลงประกาศเอง', 'รหัสห้อง {id}', 'เจ้าของห้อง {name}', 'เบอร์เจ้าของห้อง'],
-    en: ['Room listed by its owner', 'Room {id}', 'Owner {name}', 'Owner phone'],
-    ja: ['オーナー自身が掲載した物件', '物件ID {id}', 'オーナー {name}', 'オーナーの電話番号'],
-    zh: ['业主自行发布的房源', '房源编号 {id}', '业主 {name}', '业主电话'],
+    th: ['ห้องที่เจ้าของลงประกาศเอง', 'ห้อง {number}', 'เจ้าของห้อง {name}', 'เบอร์เจ้าของห้อง'],
+    en: ['Room listed by its owner', 'Room {number}', 'Owner {name}', 'Owner phone'],
+    ja: ['オーナー自身が掲載した物件', '部屋番号 {number}', 'オーナー {name}', 'オーナーの電話番号'],
+    zh: ['业主自行发布的房源', '房间号 {number}', '业主 {name}', '业主电话'],
   };
-  const keys = ['selfOwnerRoom', 'roomCode', 'ownerSelf', 'ownerPhone'];
+  const keys = ['selfOwnerRoom', 'roomNumber', 'ownerSelf', 'ownerPhone'];
   const types = read('packages/i18n/src/types.ts');
   for (const key of keys) assert.match(types, new RegExp(`${key}: string;`));
   for (const [locale, texts] of Object.entries(want)) {

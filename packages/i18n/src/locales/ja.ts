@@ -539,7 +539,7 @@ export const ja: TranslationSchema = {
       nestykRoom: 'NESTYKがオーナーに代わり管理する物件',
       handledByAdmin: '担当: {name}',
       selfOwnerRoom: 'オーナー自身が掲載した物件',
-      roomCode: '物件ID {id}',
+      roomNumber: '部屋番号 {number}',
       ownerSelf: 'オーナー {name}',
       ownerPhone: 'オーナーの電話番号',
       takeTitle: 'この依頼を担当しますか',
