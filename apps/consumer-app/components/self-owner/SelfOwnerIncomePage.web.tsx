@@ -21,6 +21,7 @@ import {
 import type { SelfOwnerIncomePageProps } from "./SelfOwnerIncomePage.types";
 import "../agent-web/agent-rooms.css";
 import "./self-owner-rooms.css";
+import { shownMonthIndex, type YearMonth } from "../../lib/self-owner-month-pick";
 
 export const RENT_STATE_INTENT: Record<SelfOwnerRentState, StatusIntent> = { paid: "done", awaiting_review: "prog", due: "neutral", overdue: "crit" };
 
@@ -42,13 +43,16 @@ export function SelfOwnerIncomePage({ contracts, rowsFor, months, isDemoPreview,
   const shared = t.selfOwnerDashboard;
   const roomsCopy = t.selfOwnerRooms;
   const tag = SELF_OWNER_LOCALE_TAG[locale as keyof typeof SELF_OWNER_LOCALE_TAG] ?? SELF_OWNER_LOCALE_TAG.th;
-  const [index, setMonthIndex] = useState(() => monthIndex(months, initialMonth));
+  // QA 1 Dec 2026: the pick is a year and month; the index follows the month list as it loads.
+  const [picked, setPicked] = useState<YearMonth | null>(null);
+  const index = shownMonthIndex(months, picked, initialMonth);
   const [page, setPage] = useState(initialPage);
   // The status filter stays when the month changes, to follow overdue rooms month by month (Jom 25 Nov 2026).
   const [filter, setFilter] = useState<SelfOwnerRentFilter>(initialFilter);
   // Another month starts again from page 1.
   const setIndex = (next: number) => {
-    setMonthIndex(next);
+    const m = months[next];
+    if (m) setPicked({ year: m.year, month: m.month });
     setPage(1);
   };
   const shownMonth = months[index] ?? months[months.length - 1];
