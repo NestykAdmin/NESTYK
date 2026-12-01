@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import { AccountLink } from './AccountLink';
 import { CalendarIcon, CloseIcon, HeartIcon, PhotoIcon } from './GuestIcons';
 

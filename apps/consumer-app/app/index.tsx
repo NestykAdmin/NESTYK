@@ -273,6 +273,7 @@ export function AppHomeScreen() {
   const [openedPartyContract, setOpenedPartyContract] = useState<PartyContract | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const guestWebRef = useRef<GuestWebViewHandle>(null);
+  const [guestWebKept, setGuestWebKept] = useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [notifications, messages] = useMemo(() => {
     const time = new Intl.DateTimeFormat(localeTag(locale), {
@@ -2160,15 +2161,21 @@ export function AppHomeScreen() {
   return (
     // Desktop pages for the admin and self owner web (Jom 1 Dec 2026); the agent web keeps the app layout.
     <DesktopLayoutProvider desktop={isAdminWeb || isSelfOwnerWeb}>
-      {guestWebShell ? (
+      {/* After its page was shown once, the guest web stays loaded while another role is open (hidden), so switching
+          back to Guest shows it at once (Mos 27 Nov 2026). Not before: the first render is Guest (the default role)
+          until a signed-in account moves to its workspace, and that must not leave the site loading behind it. */}
+      {guestWebShell || guestWebKept ? (
         <GuestWebView
           ref={guestWebRef}
+          active={guestWebShell}
+          onShown={() => setGuestWebKept(true)}
           onOpenMenu={() => setDrawerOpen(true)}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenPage={(page) => router.push(APP_PAGE_ROUTE[page] as never)}
           backEnabled={!drawerOpen && !notificationsOpen}
         />
-      ) : (
+      ) : null}
+      {guestWebShell ? null : (
       <AgentWorkspace
         enabled={isDesktopWeb}
         activeRole={workspaceRole}

@@ -158,3 +158,36 @@ test('pages with their own CSP are the room and search pages, as in next.config 
   assert.deepEqual(csp.GUEST_ROOM_CSP_SOURCES, ['/rooms/:id*', '/:locale(en|ja|zh)/rooms/:id*']);
   assert.deepEqual(csp.GUEST_SEARCH_CSP_SOURCES, ['/search', '/:locale(en|ja|zh)/search']);
 });
+
+// A1 (Mos 30 Nov 2026): an in-page change keeps the CSP of the page that was loaded first. From a page without maps,
+// router.push to the search or a room page left the Google map blocked (seen on next start: script-src-elem
+// maps.googleapis.com). Those changes are full loads; between two map pages (same CSP) they stay in-page.
+test('needsFullLoad: into a page with its own CSP from a page without it; never between two of them', () => {
+  for (const [from, to] of [['/', '/search'], ['/', '/search?area=x&view=map'], ['/find', '/search'], ['/en/profile', '/en/rooms/31'], ['/saved', '/rooms/31'], ['/ja', '/ja/search']]) {
+    assert.equal(nav.needsFullLoad(from, to), true, `${from} → ${to}`);
+  }
+  for (const [from, to] of [['/search', '/rooms/31'], ['/rooms/31', '/search'], ['/search', '/search?view=map'], ['/', '/saved'], ['/search', '/profile'], ['/find', '/']]) {
+    assert.equal(nav.needsFullLoad(from, to), false, `${from} → ${to}`);
+  }
+});
+
+test('code that changes the page by itself goes through useGuestNavigate (full load into a map page, else router.push)', () => {
+  const code = read('app/components/guest/GuestPageTransition.tsx');
+  assert.match(code, /export function useGuestNavigate\(\)/);
+  assert.match(code, /if \(needsFullLoad\(window\.location\.pathname, target\.pathname\)\) \{/);
+  assert.match(code, /window\.location\.assign\(localePath\(locale, href\)\);/);
+  assert.match(code, /else router\.push\(href\);/);
+  // The full load still plays design A: the old page is marked, the head script moves the new one in.
+  assert.match(code, /if \(canMove\(\)\) \{\s*const direction = navDirection\(window\.location\.pathname, target\.pathname\);/);
+  const callers = {
+    'app/components/guest/SearchPanel.tsx': /if \(href\) navigate\(href\);/,
+    'app/components/guest/SearchStart.tsx': /navigate\(homeSearchHref\(input\)\);/,
+    'app/components/guest/GuestAppBar.tsx': /onAppNavigate\(\(path\) => navigate\(path\)\)/,
+  };
+  for (const [file, call] of Object.entries(callers)) {
+    const source = read(file);
+    assert.match(source, /const navigate = useGuestNavigate\(\);/, file);
+    assert.match(source, call, file);
+    assert.doesNotMatch(source, /router\.push\((href|homeSearchHref|path)/, file);
+  }
+});

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import logo from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-standard.svg';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import { Link, usePathname } from '../../../i18n/navigation';

@@ -2,7 +2,8 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { Link } from '../../../i18n/navigation';
 import { bangkokToday } from '../../../lib/guest-home';
 import { guestSessionToken } from '../../../lib/guest-supabase';

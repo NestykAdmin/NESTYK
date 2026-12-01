@@ -66,6 +66,11 @@ function browserModule(filename) {
     if (name.endsWith('.css')) return {};
     if (name === 'react-native' || name === '@nestyk/ui/native') throw new Error(`Native dependency in public website: ${name}`);
     if (name === '@nestyk/i18n') return browserModule(path.join(__dirname, '../../i18n/src/index.ts'));
+    // A file inside @nestyk/i18n (the context without copy, Mos 30 Nov 2026): the same module the index loads.
+    if (name.startsWith('@nestyk/i18n/src/')) {
+      const base = path.join(__dirname, '../../i18n', name.slice('@nestyk/i18n/'.length));
+      return browserModule([`${base}.ts`, `${base}.tsx`].find((file) => fs.existsSync(file)));
+    }
     if (name === '@nestyk/ui/web-content') return browserModule(path.join(__dirname, '../../ui/src/shells/WebContentContainer.tsx'));
     if (name === '@nestyk/ui/cookie-consent') return browserModule(path.join(__dirname, '../../ui/src/consent/cookieConsent.ts'));
     if (name === '@nestyk/ui') return {

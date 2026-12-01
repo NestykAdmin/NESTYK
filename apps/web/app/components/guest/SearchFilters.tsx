@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import type { GuestSearchCriteria } from '@nestyk/feature-search';
 import { activeFilterCount, clearedFilters, searchHref } from '../../../lib/guest-search';
 import { SearchFilterFields, type FilterChange } from './SearchFilterFields';

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../../GuestLocaleProvider';
 import { ChevronRightIcon, CloseIcon, GridIcon, PhotoIcon } from '../GuestIcons';
 
 /**

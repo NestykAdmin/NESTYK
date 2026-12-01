@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import type { SupportedLocale } from '@nestyk/i18n';
 import type { PublicAreaSummary } from '@nestyk/types';
 import { AreaCard } from '../../../components/guest/AreaCard';
 import { ZoneCard } from '../../../components/guest/ZoneCard';

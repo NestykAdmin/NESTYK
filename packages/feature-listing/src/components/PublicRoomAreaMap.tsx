@@ -1,5 +1,6 @@
 import React from 'react';
-import { useLocale } from '@nestyk/i18n';
+// The context alone (no copy of every language): the guest web loads this file too (Mos 30 Nov 2026).
+import { useLocale } from '@nestyk/i18n/src/locale-context-core';
 import { APIProvider, APILoadingStatus, Circle, Map, useApiLoadingStatus } from '@vis.gl/react-google-maps';
 import { MapConsentGate } from './MapConsentGate';
 

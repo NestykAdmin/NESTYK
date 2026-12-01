@@ -1,5 +1,5 @@
 import 'react-native-gesture-handler';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
@@ -16,6 +16,12 @@ import { WebNotifier } from '../components/web-notify/WebNotifier';
 import { CookieNotice } from '../components/legal/CookieNotice';
 import { loadPreferredLocale, savePreferredLocale } from '../lib/locale-storage';
 import { authPageLocale } from '../lib/app-routes';
+import {
+  GUEST_WEB_PRELOAD_CAP_MS,
+  guestWebWaiting,
+  preloadMayClose,
+  subscribeGuestWebWaiting,
+} from '../lib/guest-web-ready';
 import { Mitr_400Regular, Mitr_500Medium } from '@expo-google-fonts/mitr';
 import {
   Baloo2_400Regular,
@@ -49,7 +55,16 @@ function BootstrapGate({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, []);
 
-  const bootstrapReady = ready && minElapsed;
+  // Opening on Guest (phone): the preload also waits for the guest web's first content, so no grey outline shows in
+  // between; capped so a slow site never holds the app (Mos 27 Nov 2026).
+  const guestWaiting = useSyncExternalStore(subscribeGuestWebWaiting, guestWebWaiting, guestWebWaiting);
+  const [capped, setCapped] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setCapped(true), GUEST_WEB_PRELOAD_CAP_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const bootstrapReady = preloadMayClose({ appReady: ready && minElapsed, guestWaiting, capped });
   // Web closes the preload as soon as bootstrap is ready (Mos 3 Nov 2026); phones fade it out once its smile is full
   // (loading design A, Mos 25 Nov 2026: no "tap to enter" anywhere).
   useEffect(() => {

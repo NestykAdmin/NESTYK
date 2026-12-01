@@ -119,7 +119,9 @@ export type WebRequest =
   | { type: 'auth.signOut' }
   | { type: 'app.menu' }
   | { type: 'app.notifications' }
-  | { type: 'app.open'; page: AppPage };
+  | { type: 'app.open'; page: AppPage }
+  /** The page's first content is on screen (sent by the app's own boot script, not by the page's code). */
+  | { type: 'app.ready' };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -133,7 +135,7 @@ export function parseWebMessage(data: string): WebRequest | null {
   }
   if (!value || typeof value !== 'object') return null;
   const { type, id, page } = value as { type?: unknown; id?: unknown; page?: unknown };
-  if (type === 'auth.signOut' || type === 'app.menu' || type === 'app.notifications') return { type };
+  if (type === 'auth.signOut' || type === 'app.menu' || type === 'app.notifications' || type === 'app.ready') return { type };
   if (type === 'app.open') return typeof page === 'string' && (APP_PAGES as string[]).includes(page) ? { type, page: page as AppPage } : null;
   if ((type === 'session.get' || type === 'token.get') && typeof id === 'string' && ID.test(id)) return { type, id };
   return null;
@@ -181,6 +183,9 @@ function edge(value: number): number {
  * Runs before the page loads, on our own origin only: marks the page as inside the app (the flag, and the
  * data-nk-app attribute the page's CSS reads, so the app bar shows with no flash) and gives it the phone's status
  * bar and home bar heights (--nk-app-top / --nk-app-bottom), since the view now fills the screen (step 2).
+ * It also tells the app once the page's first content is on screen ("app.ready", at first contentful paint, or at the
+ * end of the HTML where the view has no paint timing), so the app's loading outline goes then instead of staying
+ * until every script and picture has loaded (Mos 27 Nov 2026).
  */
 export function bootScript(origin: string | null, edges: ScreenEdges = { top: 0, bottom: 0 }): string {
   const top = edge(edges.top);
@@ -190,6 +195,10 @@ export function bootScript(origin: string | null, edges: ScreenEdges = { top: 0,
     `var mark=function(el){el.setAttribute('data-nk-app','1');el.style.setProperty('--nk-app-top','${top}px');el.style.setProperty('--nk-app-bottom','${bottom}px');};` +
     `if(typeof document!=='undefined'){if(document.documentElement){mark(document.documentElement);}` +
     `else if(typeof MutationObserver!=='undefined'){var o=new MutationObserver(function(){if(document.documentElement){o.disconnect();mark(document.documentElement);}});o.observe(document,{childList:true});}}` +
+    `var said=false;var say=function(){if(said)return;var b=window.ReactNativeWebView;if(b&&b.postMessage){said=true;b.postMessage('{"type":"app.ready"}');}};` +
+    `if(typeof document!=='undefined'&&document.addEventListener){` +
+    `try{if(window.PerformanceObserver){new window.PerformanceObserver(function(l){if(l.getEntriesByName('first-contentful-paint').length){say();}}).observe({type:'paint',buffered:true});}}catch(e){}` +
+    `document.addEventListener('DOMContentLoaded',say);}` +
     `}}catch(e){}})();true;`
   );
 }

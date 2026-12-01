@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import type { GuestSearchCriteria } from '@nestyk/feature-search';
 import { locationLabel, locationPatch, type LocationChoice, type LocationLabelKind } from '../../../lib/guest-location';
 import { shownQuickFilters } from '../../../lib/guest-site';

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import type { SupportedLocale } from '@nestyk/i18n';
 import { guestPageMetadata } from '../../../../lib/guest-seo';
 import { SavedRoomsList } from '../../../components/guest/SavedRoomsList';
 

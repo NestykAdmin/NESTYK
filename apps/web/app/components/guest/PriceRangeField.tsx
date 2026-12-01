@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import { isRentPreset } from '@nestyk/feature-search';
 import { RENT_PRESET_CHOICES, presetLabel, priceButtonText, type PriceWords } from '../../../lib/guest-search';
 import { PriceRangeSlider } from './PriceRangeSlider';

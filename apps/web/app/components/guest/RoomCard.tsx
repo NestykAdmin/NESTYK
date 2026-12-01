@@ -1,5 +1,6 @@
 import React from 'react';
-import { fillTemplate, type TranslationSchema } from '@nestyk/i18n';
+import type { TranslationSchema } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
 import type { PublicRoomCard } from '@nestyk/types';
 import {
   buildPublicRoomSpecs,

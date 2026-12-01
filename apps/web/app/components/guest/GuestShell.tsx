@@ -1,5 +1,6 @@
 import React from 'react';
-import { getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import type { SupportedLocale } from '@nestyk/i18n';
 import { CookieConsentPanel } from '@nestyk/ui/cookie-consent-panel';
 import '@nestyk/ui/cookie-consent.css';
 import { guestAccountUrl } from '../../../lib/guest-site';
