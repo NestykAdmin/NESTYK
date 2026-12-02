@@ -8,6 +8,7 @@ import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import { AreaCard } from '../../components/guest/AreaCard';
 import { ZoneCard } from '../../components/guest/ZoneCard';
 import { EmptyState, ErrorState } from '../../components/guest/GuestStates';
+import { Nesty } from '../../components/guest/Nesty';
 import { CalendarIcon, ShieldCheckIcon, SignIcon, SparkIcon, TrainIcon } from '../../components/guest/GuestIcons';
 import { ListingTabs } from '../../components/guest/ListingTabs';
 import { PropertyTypeTiles } from '../../components/guest/PropertyTypeTiles';
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return guestPageMetadata({ locale, path: '/' });
 }
 
-const LOGO_HEIGHT = 28;
+const LOGO_HEIGHT = 36;
 const LOGO_WIDTH = Math.round((LOGO_HEIGHT * 618) / 219);
 
 /** "Your Happiness Next Home" with the middle word in brand yellow, as in the design. */
@@ -207,7 +208,13 @@ export default async function HomePage({ params }: Props) {
             <h1 className="nk-hero__title">{copy.hero.title}</h1>
             <p className="nk-hero__subtitle">{copy.hero.subtitle}</p>
           </div>
-          <SearchPanel />
+          {/* Mos 2 Dec 2026 (canvas NestyHeroC2): Nesty peeks over the search box. Decoration only; the box stays whole. */}
+          <div className="nk-hero__search">
+            <div className="nk-hero__nesty" aria-hidden="true">
+              <Nesty motion="peek" eager />
+            </div>
+            <SearchPanel />
+          </div>
           <ul className="nk-benefits" data-testid="guestHome.benefits">
             <li className="nk-benefit">
               <span className="nk-benefit__icon">

@@ -12,7 +12,7 @@ import { HeartIcon } from './GuestIcons';
 import { GuestLanguageButtonStatic, GuestLanguageMenu } from './GuestLanguageMenu';
 
 /** The logo SVG is 618 × 219 (CI, 12 Nov 2026). */
-const LOGO_HEIGHT = 32;
+const LOGO_HEIGHT = 40;
 const LOGO_WIDTH = Math.round((LOGO_HEIGHT * 618) / 219);
 /** Mos 20 Nov 2026: white at the top of the page, ink once the page has scrolled past the header (its height). */
 const DARK_AFTER_PX = 72;

@@ -791,6 +791,9 @@ summary.nk-row:hover {
 .nk-nesty--hop {
   animation: nk-nesty-hop 3.2s ease-in-out infinite;
 }
+.nk-nesty--peek {
+  animation: nk-nesty-peek 4.2s ease-in-out infinite;
+}
 @keyframes nk-nesty-pop {
   0% {
     transform: translateY(24px) scale(0.35);
@@ -814,6 +817,18 @@ summary.nk-row:hover {
   }
   50% {
     transform: translateY(-8px);
+  }
+}
+@keyframes nk-nesty-peek {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-6%) rotate(-3deg);
+  }
+  60% {
+    transform: translateY(-6%) rotate(2deg);
   }
 }
 @keyframes nk-nesty-hop {
@@ -1028,14 +1043,14 @@ summary.nk-row:hover {
   gap: var(--nk-space-6);
 }
 .nk-hero__copy {
-  max-width: 800px;
+  max-width: min(800px, calc(100% - 216px));
   display: flex;
   flex-direction: column;
   gap: var(--nk-space-2);
 }
 .nk-hero__logo {
   display: none;
-  height: 28px;
+  height: 36px;
   width: auto;
 }
 .nk-hero__brand {
@@ -1059,6 +1074,29 @@ summary.nk-row:hover {
   margin: 0;
   font-size: var(--nk-text-lg);
   color: var(--nk-color-divider);
+}
+
+/* Nesty peeks over the search box (Mos 2 Dec 2026, canvas NestyHeroC2): the box sits in front (z-index 1), the figure's
+   lower part hides behind it. 210px tall = 82px behind the box, 128px above it. */
+.nk-hero__search {
+  position: relative;
+  /* One stacking context for the box and its open panels (price panel is z-index 60 inside it): above the listings
+     below, under the sticky header (50 applies outside, so panels never reach the header anyway). */
+  z-index: 10;
+}
+.nk-hero__search > .nk-search {
+  position: relative;
+  z-index: 1;
+}
+.nk-hero__nesty {
+  position: absolute;
+  right: var(--nk-space-12);
+  bottom: calc(100% - 82px);
+  z-index: 0;
+  pointer-events: none;
+}
+.nk-hero__nesty .nk-nesty {
+  --nk-nesty-h: 210px;
 }
 
 /* Search box */
@@ -1718,6 +1756,19 @@ a.nk-types__item:hover {
   }
   .nk-hero__logo {
     display: block;
+  }
+  /* The phone's search box has no card to hide behind: the figure stands on the box's top edge, right of the mode
+     chips, and the headline leaves room for it. */
+  .nk-hero__copy {
+    max-width: none;
+    padding-right: 108px;
+  }
+  .nk-hero__nesty {
+    right: 0;
+    bottom: calc(100% - 40px);
+  }
+  .nk-hero__nesty .nk-nesty {
+    --nk-nesty-h: 132px;
   }
   .nk-hero__brand,
   .nk-hero__subtitle,
