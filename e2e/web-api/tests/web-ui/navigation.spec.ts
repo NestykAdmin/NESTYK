@@ -19,6 +19,7 @@ import { isSit } from '../../src/config/target';
  *   ให้ตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ของเว็บ และบัญชี qa-agent ต้องมีลีดอย่างน้อย 1 รายการ (ลีดถาวร E2E-QA-LEAD-1)
  * E2E_ENV=sit (ขั้นที่ 153): ข้าม 4 ข้อที่เปิด path ของเว็บผู้เยี่ยมชม (SIT_GUEST_WEB_REASON) ข้อลีดข้ามเมื่อ qa-agent ยังไม่มีลีด
  *   ข้อ Back หลัง Sign out รอหน้าโหลดเสร็จ เพราะบน SIT "/" เป็นอีกเว็บ (โหลดใหม่ทั้งหน้า)
+ *   ขั้นที่ 160: Mos ตอบ 2 ธ.ค. ว่า Sign out ไป "/" โดยตั้งใจ ข้อ Back หลัง Sign out จึงรันบน SIT แล้ว (ดูคอมเมนต์ในข้อนั้น)
  */
 
 /** เมนู Create ของ workspace นายหน้า (AgentShell.createMenu testid shell.create) ใช้ในโค้ดที่รันในหน้า จึงเขียนเป็นตัวเลือก CSS */
@@ -167,9 +168,8 @@ test.describe('history', () => {
   });
 
   test('Back after signing out does not show the signed-in page', async ({ page, loginAs }) => {
-    // บน SIT ปลายทางของ Sign out ยังรอ Mos ยืนยัน (EXPO_PUBLIC_WEB_SIGN_OUT_TO ถาม 2 ธ.ค. 2026) ผลรันขั้นที่ 153: Back แล้วค้างที่ "/" ของเว็บผู้เยี่ยมชม
-    //   ไม่ตรงทั้ง 2 แบบที่ข้อนี้รู้จัก (about:blank หรือ /login?next=/agent) Aof ตัดสินให้ข้ามข้อที่ผูกกับปลายทาง Sign out บน SIT ไว้ก่อน
-    test.skip(isSit(), 'บน SIT รอ Mos ยืนยันปลายทางของ Sign out (EXPO_PUBLIC_WEB_SIGN_OUT_TO) Back หลัง Sign out ค้างที่ "/" ของเว็บผู้เยี่ยมชม');
+    // บน SIT: Mos ตอบ 2 ธ.ค. 2026 ว่า Sign out ไป "/" โดยตั้งใจ ผลรันขั้นที่ 153: Back แล้วค้างที่ "/" ของเว็บผู้เยี่ยมชม
+    //   ข้อนี้บน SIT จึงตรวจแค่สิ่งที่ข้อนี้ตั้งใจจับ คือกด Back แล้วต้องไม่เห็นหน้าของนายหน้า (ขั้นที่ 160)
     // ขั้นที่ 1: ล็อกอินแล้วออกจากระบบ เว็บค่าเริ่มต้นไปหน้าแรกของผู้เยี่ยมชม "/" ส่วนเว็บที่ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ไป /login
     // (7a9bf48) จึงรับได้ทั้ง 2 หน้า ข้อนี้ตรวจแค่ปุ่ม Back (ปลายทางตรวจใน session-idle.spec.ts)
     await loginAs('agent');
@@ -183,7 +183,25 @@ test.describe('history', () => {
     await expect.poll(() => hasStoredSession(page).catch(() => true), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
     // ขั้นที่ 2: กด Back ต้องไม่เห็นหน้าเดิม คำตอบที่คาดเลือกตามค่าตั้ง E2E_WEB_SIGN_OUT_TO
     await page.goBack();
-    if (webUiEnv.signOutTo === 'login') {
+    if (isSit()) {
+      // บน SIT: "/" เป็นอีกเว็บ (Next.js) ยอมได้ 2 แบบ คือค้างที่ "/" (ผลขั้นที่ 153) หรือไป /login?next=/agent
+      //   ทั้ง 2 แบบไม่แสดงหน้าของนายหน้า ถ้าได้แบบอื่นข้อนี้ไม่ผ่าน ; หน้าที่ได้จริงจดหลังการตรวจ (ใน finally) ทั้งใน annotation และผลรัน
+      //   ข้อจำกัด: ข้อนี้ดูสภาพสุดท้ายเท่านั้น ไม่จับหน้านายหน้าที่แวบขึ้นมา (ข้อลีดด้านล่างจับการแวบได้)
+      //   และเมื่ออยู่ที่ "/" ของ Next เอกสารนั้นไม่มีเมนูนายหน้าอยู่แล้ว ตัวตรวจจริงคือ URL
+      try {
+        await expect(page, 'บน SIT Back หลัง Sign out ต้องอยู่ที่ "/" หรือ /login?next=/agent').toHaveURL(
+          (url) => url.pathname === '/' || (url.pathname === '/login' && url.searchParams.get('next') === '/agent'),
+        );
+      } finally {
+        // จดแค่ pathname กับ next= (ไม่จด query อื่น แบบเดียวกับข้อลีด)
+        const after = new URL(page.url());
+        const next = after.searchParams.get('next');
+        const seen = `${after.pathname}${next === null ? '' : ` next=${next}`}`;
+        test.info().annotations.push({ type: 'หน้าหลังกด Back', description: seen });
+        console.log(`[SIT] ${test.info().title} | หน้าหลังกด Back: ${seen}`);
+      }
+      // การตรวจเมนูนายหน้าอยู่ท้ายข้อ ใช้ร่วมกันทุกโหมด
+    } else if (webUiEnv.signOutTo === 'login') {
       // เว็บที่ตั้ง SIGN_OUT_TO=login (7a9bf48): ออกจากระบบด้วย router.replace("/login") ทับหน้านายหน้า Back จึงออกจากเว็บ
       //   ไปหน้าก่อนเปิดเว็บ (ในเทสคือ about:blank ผลรัน 9 พ.ย. 2026) แล้ว Forward กลับมาต้องเป็นหน้า login ที่ไม่มีเมนูของนายหน้า
       await expect(page, 'ถ้าได้ /login?next=/agent แปลว่าเว็บไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ให้ตรงกับ E2E_WEB_SIGN_OUT_TO').toHaveURL(
