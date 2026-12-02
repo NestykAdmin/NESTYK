@@ -96,6 +96,8 @@ export function SelfOwnerContractSignFlow({
   const dirty = shown !== "done" && (accepted || shown === "sign");
   const dirtyHandler = useRef(onDirtyChange);
   dirtyHandler.current = onDirtyChange;
+  // QA 1 Dec 2026: told in the tick and Next handlers too, so an Esc right after them (before the effect runs) asks.
+  const reportDirty = (next: boolean) => dirtyHandler.current?.(next);
   useEffect(() => {
     const onDirtyChange = dirtyHandler.current;
     onDirtyChange?.(dirty);
@@ -169,7 +171,10 @@ export function SelfOwnerContractSignFlow({
                 data-testid="soc-sign-accept"
                 checked={accepted}
                 disabled={!reachedEnd}
-                onChange={(event) => setAccepted(event.target.checked)}
+                onChange={(event) => {
+                  setAccepted(event.target.checked);
+                  reportDirty(event.target.checked);
+                }}
               />
               <span>{so.acceptTerms}</span>
             </label>
@@ -177,7 +182,10 @@ export function SelfOwnerContractSignFlow({
               <button type="button" className="awu-btn" data-testid="soc-sign-cancel" onClick={onDone}>
                 {so.cancelSigning}
               </button>
-              <button type="button" className="awu-btn awu-btn-primary" data-testid="soc-sign-next" disabled={!accepted || !reachedEnd} onClick={() => setStep("sign")}>
+              <button type="button" className="awu-btn awu-btn-primary" data-testid="soc-sign-next" disabled={!accepted || !reachedEnd} onClick={() => {
+                setStep("sign");
+                reportDirty(true);
+              }}>
                 {so.nextStep}
               </button>
             </div>

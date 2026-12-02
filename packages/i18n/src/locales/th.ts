@@ -539,7 +539,7 @@ export const th: TranslationSchema = {
       nestykRoom: 'ห้องที่ NESTYK ดูแลแทนเจ้าของ',
       handledByAdmin: 'รับนัดโดย {name}',
       selfOwnerRoom: 'ห้องที่เจ้าของลงประกาศเอง',
-      roomCode: 'รหัสห้อง {id}',
+      roomNumber: 'ห้อง {number}',
       ownerSelf: 'เจ้าของห้อง {name}',
       ownerPhone: 'เบอร์เจ้าของห้อง',
       takeTitle: 'รับดูแลคำร้องนี้ใช่ไหม',

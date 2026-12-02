@@ -538,7 +538,7 @@ export const zh: TranslationSchema = {
       nestykRoom: 'NESTYK 代业主管理的房源',
       handledByAdmin: '负责人：{name}',
       selfOwnerRoom: '业主自行发布的房源',
-      roomCode: '房源编号 {id}',
+      roomNumber: '房间号 {number}',
       ownerSelf: '业主 {name}',
       ownerPhone: '业主电话',
       takeTitle: '要接手这个请求吗',

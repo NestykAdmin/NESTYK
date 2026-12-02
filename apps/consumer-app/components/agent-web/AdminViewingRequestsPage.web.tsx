@@ -399,7 +399,7 @@ export function AdminViewingRequestsPage({ onNewCount, onOpenDeal }: AdminViewin
                     >
                       {request.status === "new" ? <span className="avr-dot" aria-hidden="true" /> : null}
                       <span className="avr-item-main">
-                        <span className="avr-item-room">{request.room.title}</span>
+                        <span className="avr-item-room">{request.room.title}{request.room.number ? ` · ${fillTemplate(copy.roomNumber, { number: request.room.number })}` : ""}</span>
                         <span className="avr-item-sub">
                           {request.contact.name} · {when(request.preferredAt, locale)}
                         </span>
@@ -433,7 +433,7 @@ export function AdminViewingRequestsPage({ onNewCount, onOpenDeal }: AdminViewin
                 <p className="avr-head-sub">
                   <span>#{requestCode(current.id)}</span>
                   <span>{fillTemplate(copy.sent, { date: when(current.createdAt, locale) })}</span>
-                  {current.room.publicId ? <span>{fillTemplate(copy.roomCode, { id: current.room.publicId })}</span> : null}
+                  {current.room.number ? <span>{fillTemplate(copy.roomNumber, { number: current.room.number })}</span> : null}
                   <span>{current.isAgentRoom ? copy.agentRoom : current.room.publicId?.startsWith("so-") ? copy.selfOwnerRoom : copy.nestykRoom}</span>
                   {current.handledByAdmin ? (
                     <span data-testid="adminViewing.handler">{fillTemplate(copy.handledByAdmin, { name: current.handledByAdmin.name })}</span>
