@@ -6,6 +6,15 @@ import { IdleWarning } from '../../src/web-ui/pages/session.page';
 import { EN } from '../../src/web-ui/labels';
 import { webSupabaseIsLocal, webUiEnv } from '../../src/web-ui/web-ui-env';
 import { ACTIVITY_WRITE_MS, hasStoredSession, IN_WARNING_WINDOW, PAST_LIMIT, readAuthEvent, setLastActivityAgo } from '../../src/web-ui/support/idle';
+import { isSit } from '../../src/config/target';
+
+/**
+ * E2E_ENV=sit: ข้าม 2 ข้อที่ตรวจปลายทางของแท็บอื่นหลังออกจากระบบ (ขั้นที่ 153 Aof ตัดสิน 2 ธ.ค. 2026)
+ *   เว็บ SIT ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO (Mos ตอบข้อ 2) ผลรันขั้นที่ 152 รอบ 2: ข้อ "signing out in one tab..." แท็บที่ 2 ค้างที่ "/"
+ *   ส่วนข้อ WEB-003 แท็บที่ 2 ไป /login จึงสงสัยว่าปลายทางขึ้นกับจังหวะ ทีมตอบ 6 พ.ย. 2026 ว่าทุกแท็บต้องไปหน้า login
+ *   รอ Mos ตอบว่าจะตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login บน SIT หรือไม่ แล้วจึงเปิด 2 ข้อนี้บน SIT
+ */
+const SIT_SIGN_OUT_REASON = 'บน SIT รอ Mos ยืนยันปลายทางของ Sign out (EXPO_PUBLIC_WEB_SIGN_OUT_TO) รอบแรกแท็บอื่นไปทั้ง "/" และ /login (SIT_SIGN_OUT_REASON)';
 
 /**
  * การหมดเวลาและ session ข้ามแท็บของเว็บ (ผลเทสด้วยมือ 4 พ.ย. 2026 หัวข้อ "Session" และบั๊กข้อ 3, 5 [WEB-005, WEB-007])
@@ -126,7 +135,8 @@ test.describe('two tabs', () => {
     await expect(new LoginPage(second).submit).toBeVisible();
     // ขั้นที่ 2: ล็อกอินในแท็บที่ 1 แท็บที่ 2 รับ session จาก storage event (AuthContext.tsx:151-180)
     // แล้วหน้า login พาไปหน้าแรกของบทบาท (login.tsx:99-104)
-    await loginAs('agent', { page });
+    // fresh: บน SIT ต้องล็อกอินจริง ไม่อย่างนั้น session ถูกใส่ลง localStorage ก่อนแอปล็อกอิน ข้อนี้จะไม่ได้ตรวจการส่งต่อ session
+    await loginAs('agent', { page, fresh: true });
     await expect(second).toHaveURL((url) => url.pathname === '/agent', { timeout: 30_000 });
   });
 
@@ -140,6 +150,7 @@ test.describe('two tabs', () => {
 //   (เว็บที่ตั้ง login พาแท็บอื่นไป /login ทาง landElsewhere ใน app/index.tsx ที่ 7a9bf48 อยู่แล้ว)
 
   test('signing out in one tab sends the other tab to the login page', async ({ page, loginAs }) => {
+    test.skip(isSit(), SIT_SIGN_OUT_REASON);
     // ขั้นที่ 1: ล็อกอินในแท็บที่ 1 แล้วเปิดแท็บที่ 2
     await signInAsAgent(page, loginAs);
     const second = await openSecondAgentTab(page);
@@ -169,6 +180,7 @@ test.describe('two tabs', () => {
   });
 
   test('the other tab does not say the session expired after a sign out', { tag: '@known-bug' }, async ({ page, loginAs }) => {
+    test.skip(isSit(), SIT_SIGN_OUT_REASON);
     // ขั้นที่ 1: ล็อกอินในแท็บที่ 1 แล้วเปิดแท็บที่ 2
     await signInAsAgent(page, loginAs);
     const second = await openSecondAgentTab(page);

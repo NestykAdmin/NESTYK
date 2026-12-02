@@ -204,7 +204,7 @@ const NOT_LINKED = 'Call POST /auth/sync first';
  *   - บัญชีที่ไม่มี agent: GET /agent/leads/visa-types (agent-leads.controller.ts @Roles('agent'))
  *   - qa-agent: GET /contracts/mine (party-contracts.controller.ts:35 @Roles('tenant', 'landlord', 'self_owner') ตั้งแต่ pre/dev/review c90340b ; listForUser อ่านอย่างเดียว)
  */
-function existenceProbe(account: QaAccount): { path: string; forbidden: string } {
+export function existenceProbe(account: QaAccount): { path: string; forbidden: string } {
   return account.roles.includes('agent')
     ? { path: 'contracts/mine', forbidden: 'Required role: tenant | landlord | self_owner' }
     : { path: 'agent/leads/visa-types', forbidden: 'Required role: agent' };

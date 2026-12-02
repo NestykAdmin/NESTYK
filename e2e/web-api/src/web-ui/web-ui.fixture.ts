@@ -6,6 +6,8 @@ import { COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION } from './pages/cookie-notic
 import { LoginPage } from './pages/login.page';
 import { malformedSelfOwnerUuidVariables, qaDevToken, qaSelfOwner } from '../config/qa-accounts';
 import { emailOf, localApiMode, passwordOf, passwordVariableOf, webSupabaseIsLocal, webUiEnv, type WebUiLogin } from './web-ui-env';
+import { isSit } from '../config/target';
+import { forgetSitSession, LOGIN_BUDGET, LOGIN_WINDOW_MS, loadSitSession, recentSitLogins, recordSitLogin, saveSitSession, seedSitSession, sitLinked, storedEmail, watchSitSignOut } from './sit-sessions';
 
 /** คีย์ภาษาที่แอปจำไว้ (apps/consumer-app/lib/locale-storage.ts:4) */
 export const LOCALE_KEY = '@nestyk/preferred_locale';
@@ -39,8 +41,13 @@ interface WebUiFixtures {
    * ล็อกอินผ่านหน้า /login ด้วยบัญชี QA ของบทบาทที่ระบุ แล้วรอจนเว็บพาออกจากหน้า login
    * ถ้าไม่ได้ตั้งรหัสผ่านของบัญชีนั้น เทสข้อนั้นข้ามพร้อมเหตุผล
    * next: ค่า next ของหน้า login (ไม่ต้อง encode เอง)  page: แท็บที่จะล็อกอิน (ค่าเริ่มต้นคือ page ของเทส)
+   * E2E_ENV=sit: ใช้ session ที่ล็อกอินไว้แล้วของบัญชีนั้นก่อน (src/web-ui/sit-sessions.ts) แล้วเปิดหน้า login ให้เว็บพาออกเอง
+   *   (login.tsx:102-108 พาผู้ที่มี session ไปตาม next) ถ้าไม่มี session ที่ใช้ได้ หรือเว็บไม่พาออกภายใน 30 วินาที ล็อกอินผ่านหน้าเว็บตามเดิม
+   *   แล้วเก็บ session ใหม่ไว้ให้ข้อถัดไป
+   *   fresh: true = ล็อกอินผ่านหน้าเว็บจริงเสมอ สำหรับข้อที่ตรวจผลของการล็อกอินเอง (คำขอตอนล็อกอิน การส่ง session ข้ามแท็บ)
+   *   ข้ามข้อเมื่อบัญชีไม่ผ่านการตรวจของ global-setup หรือเมื่อ 5 นาทีล่าสุดล็อกอินจริงครบงบแล้ว (sit-sessions.ts)
    */
-  loginAs: (role: WebUiLogin, options?: { next?: string; page?: Page }) => Promise<void>;
+  loginAs: (role: WebUiLogin, options?: { next?: string; page?: Page; fresh?: boolean }) => Promise<void>;
 }
 
 interface WebUiWorkerFixtures {
@@ -108,6 +115,43 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
       if (role === 'self_owner') await assertSelfOwnerReady(page);
       const login = new LoginPage(page);
 
+      // E2E_ENV=sit: ใช้ session ที่เก็บไว้ (ดูหัวของ sit-sessions.ts) ไม่ส่งคำขอล็อกอินไป Supabase SIT
+      if (isSit()) {
+        // บัญชีที่ global-setup ไม่ได้ยืนยันว่ามีในตาราง users ของ SIT: ไม่ล็อกอิน เพราะ POST /auth/sync จะสร้างผู้ใช้ใหม่ (test-reviewer ข้อ 2)
+        test.skip(!sitLinked(role), `global-setup ไม่ได้ยืนยันว่า qa-${role} มีในตาราง users ของ SIT จึงไม่ล็อกอิน`);
+        const stored = options.fresh ? null : loadSitSession(role);
+        if (stored) {
+          await seedSitSession(page, stored, role);
+          watchSitSignOut(page.context(), role);
+          await login.goto(options.next);
+          const left = await page
+            .waitForURL((url) => url.pathname !== '/login', { timeout: 30_000 })
+            .then(() => true)
+            .catch(() => false);
+          if (left) {
+            // ยืนยันว่าเว็บล็อกอินเป็นบัญชีที่ขอ (แท็บที่เคยมี session ของบัญชีอื่น: test-reviewer ข้อ 6)
+            // รอให้แอปเขียน session จนอ่านอีเมลได้ ไม่เกิน 10 วินาที (test-reviewer รอบ 2 ข้อ F)
+            let email: string | null = null;
+            for (let tries = 0; tries < 20 && email === null; tries += 1) {
+              email = await storedEmail(page).catch(() => null);
+              if (email === null) await page.waitForTimeout(500);
+            }
+            if (email?.toLowerCase() === emailOf(role).toLowerCase()) return;
+            throw new Error(`ใส่ session ของ qa-${role} แล้ว แต่เว็บเก็บ session ของ ${email ?? 'บัญชีที่อ่านไม่ได้'} ไว้ ให้เทสออกจากระบบก่อนล็อกอินบัญชีอื่น หรือใช้แท็บใหม่`);
+          }
+          // เว็บไม่รับ session นี้ (เช่น ถูกยกเลิกที่ Supabase) ล็อกอินผ่านหน้าเว็บแทน
+          forgetSitSession(role);
+          test.info().annotations.push({ type: 'SIT session', description: `session ที่เก็บไว้ของ qa-${role} ใช้ไม่ได้ ล็อกอินผ่านหน้าเว็บใหม่` });
+        }
+        if (recentSitLogins() >= LOGIN_BUDGET) console.log(`[SIT] ล็อกอินจริงกับ SIT ครบงบแล้ว ข้ามข้อ: ${test.info().title}`);
+        test.skip(
+          recentSitLogins() >= LOGIN_BUDGET,
+          `ล็อกอินจริงกับ SIT ครบ ${LOGIN_BUDGET} ครั้งใน ${LOGIN_WINDOW_MS / 60_000} นาทีล่าสุดแล้ว ข้ามเพื่อไม่ให้ชนเพดานของ Supabase SIT`,
+        );
+        recordSitLogin();
+      }
+      const loggedInAt = Date.now();
+
       // ขั้นที่ 1: เปิดหน้า login แล้วใส่อีเมล
       // โหมดนักพัฒนาเติมบัญชีนักพัฒนาไว้ในช่องให้เอง (apps/consumer-app/app/login.tsx:78-83) จึงล้างก่อนพิมพ์
       await login.goto(options.next);
@@ -137,6 +181,13 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
             '  ให้รันกับ build ที่ไม่ตั้ง key นี้ หรือใช้ key ทดสอบของ Cloudflare (.env.example ที่รากของ repo บรรทัด 67)',
           { cause: error },
         );
+      }
+      if (isSit()) {
+        // รอให้เว็บเขียน session ลง localStorage ก่อนเก็บ (เขียนหลัง POST /auth/sync: AuthContext.tsx) ไม่นิ่งใน 15 วินาทีให้เก็บเท่าที่มี
+        await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+        watchSitSignOut(page.context(), role);
+        const saved = await saveSitSession(page.context(), role, loggedInAt);
+        if (!saved) test.info().annotations.push({ type: 'SIT session', description: `ไม่พบ session ของ qa-${role} ใน localStorage หลังล็อกอิน ข้อถัดไปจะล็อกอินผ่านหน้าเว็บอีก` });
       }
     });
   },

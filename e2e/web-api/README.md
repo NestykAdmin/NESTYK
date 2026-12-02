@@ -192,7 +192,7 @@ npm test
 
 ถ้าทีมเปลี่ยนรายการบทบาทของ `agent/leads/*` หรือ `contracts/mine*` (2 กลุ่มที่ global-setup ใช้ยืนยันว่าบัญชี QA มีอยู่) ชุดเทสจะหยุดทั้งชุดที่ global-setup พร้อมข้อความบอกเส้นทาง แทนที่จะเห็นเป็นเทสที่ล้มรายข้อ ตั้งใจให้หยุดก่อนเรียก `POST /auth/sync`
 
-## รันกับ SIT (เพิ่ม 2 ธ.ค. 2026 ช่วงที่ 1: ชุด API อ่านอย่างเดียว)
+## รันกับ SIT (เพิ่ม 2 ธ.ค. 2026 ช่วงที่ 1: ชุด API และชุดเว็บ อ่านอย่างเดียว)
 
 SIT คือระบบทดสอบของทีมบนอินเทอร์เน็ต (Mos แจ้งใน Teams 1 ธ.ค. 2026) เว็บ `https://sit.nestyk.com` API `https://api.sit.nestyk.com/api/v1` โค้ดเป็น branch `sit` (= develop) งานใน feature branch ที่ยังไม่เข้า develop ยังต้องเทสบนเครื่อง
 
@@ -207,12 +207,29 @@ SIT คือระบบทดสอบของทีมบนอินเท�
   - ถ้าเทสหมดเวลาระหว่างที่คำขอค้างอยู่ Playwright พิมพ์หัว Authorization (มี token) ใน call log สคริปต์ขั้นงานจึงปิดค่าหลัง `Bearer ` ก่อนเขียนไฟล์ผล และใช้ `--reporter=list` อย่างเดียว (รายงาน html ใน `playwright-report/` เก็บ call log ดิบ) ถ้ารันเองนอกสคริปต์ ห้ามส่งผลรันดิบหรือรายงาน html ให้ใคร
 - ตัวแปรที่ต้องไม่ตั้งเมื่อ `E2E_ENV=sit` (global-setup หยุดก่อนส่งคำขอแรก): ที่อยู่ของระบบอื่น (`E2E_API_BASE_URL` ฯลฯ), uuid ของบัญชี QA ทุกตัว (ค่าใน `Claude outputs/local-qa-uuids.env` เป็นของฐานในเครื่อง), `E2E_ALLOW_WRITES`, `E2E_WRITE_DB`, `E2E_WRITE_TARGET` รายการเต็มอยู่ที่ `SIT_FORBIDDEN_VARIABLES`
 - ค่าลับ: `E2E_SIT_PASSWORD` (รหัสผ่านบัญชี QA บน SIT ทุกบัญชีใช้รหัสเดียวกัน) กับ `E2E_SIT_SUPABASE_ANON_KEY` (anon key ของ Supabase SIT จาก Project Settings > API Keys แท็บ Legacy) ให้สคริปต์ขั้นงานตั้ง ห้ามวางในแชตหรือเขียนลงไฟล์ที่ git เก็บ
-- ช่วงที่ 1 หยุดทันทีเมื่อ `E2E_ENV=sit`: `npm run test:write`, `npm run test:web-ui-write` (เขียนข้อมูล) และชุดเทสเว็บทุกชุด (ยังไม่รองรับ SIT)
+- ช่วงที่ 1 หยุดทันทีเมื่อ `E2E_ENV=sit`: `npm run test:write` กับ `npm run test:web-ui-write` (เขียนข้อมูล) ชุดเว็บ `npm run test:web-ui` รันได้ตั้งแต่ขั้นที่ 152 (หัวข้อย่อยด้านล่าง)
 - ไฟล์ที่ไม่รันเมื่อ `E2E_ENV=sit` (`testIgnore` ใน `playwright.config.ts`) เพราะเขียนข้อมูลได้เมื่อใช้ token จริง
   - `account-deletion.spec.ts`: RecentAuthGuard รับ token ที่เพิ่งล็อกอินด้วยรหัสผ่าน (`apps/api/src/auth/recent-auth.ts` amr ภายใน 5 นาที) ข้อ REAUTH_REQUIRED ของบัญชีจริงจะนัดลบหรือลบ qa-agent2 บน SIT
   - `auth-register.spec.ts`, `profile-avatar.spec.ts`: ถ้าตัวตรวจของ API พลาด จะสร้างบัญชีหรือเปลี่ยนรูป (เหมือนรอบ PROD)
 - ข้อที่ข้ามเมื่อ `E2E_ENV=sit`: `auth.spec.ts` ข้อ "rejects the retired role name owner" (SIT ปิดการขอบทบาท) และข้อ @known-bug API-001 (เกิดเฉพาะ API ที่รับบัตรผ่านนักพัฒนา)
 - ไฟล์ที่รัน: ชุด API อ่านอย่างเดียว 15 ไฟล์ (รายการในสคริปต์ขั้นที่ 145) SIT ยังไม่มีข้อมูล ข้อที่ต้องใช้ลีด ห้อง หรือสัญญาของ qa-agent จะข้ามหรือไม่ผ่าน
+
+### ชุดเว็บกับ SIT (`npm run test:web-ui` ด้วย `E2E_ENV=sit` เพิ่มในขั้นที่ 152)
+
+- เว็บ `https://sit.nestyk.com` กับ API `https://api.sit.nestyk.com` ตายตัว (`webUiEnv` ใน `src/web-ui/web-ui-env.ts`) portal all และ Sign out ไปหน้า "/" ตามที่ Mos ตอบ (Teams NESTYK [DEV] 2 ธ.ค. 2026) ไม่ต้องเปิดเว็บหรือ API บนเครื่อง
+- ตัวแปรที่ต้องไม่ตั้ง: รายการของชุด API ด้านบน บวก `E2E_WEB_PORTAL` กับ `E2E_WEB_SIGN_OUT_TO` (global-setup หยุดก่อนส่งคำขอแรก)
+- รหัสผ่าน: ตั้ง `E2E_QA_TENANT_PASSWORD`, `E2E_QA_LANDLORD_PASSWORD`, `E2E_QA_AGENT_PASSWORD`, `E2E_QA_ADMIN_PASSWORD` เป็นรหัสของ SIT (ทุกบัญชีใช้รหัสเดียวกัน) สคริปต์ขั้นที่ 152 ถามครั้งเดียวด้วย `read -rs`
+- global-setup ตรวจว่า SIT ปฏิเสธบัตรผ่านแบบนักพัฒนา แล้วล็อกอินผ่านหน้าเว็บบัญชีละ 1 ครั้ง เก็บ session ไว้ที่ `.auth-sit/` (git ไม่เก็บ สิทธิ์ 600 ลบเมื่อจบรอบ) เพราะ Supabase SIT ให้ล็อกอินได้ 30 ครั้งต่อ 5 นาที
+  - ก่อนปล่อย `POST /auth/sync` ของแต่ละบัญชี ตรวจด้วย GET ว่าบัญชีมีในตาราง users ของ SIT แล้ว ถ้ายังไม่มีหรือบัญชีใดล็อกอินไม่สำเร็จ หยุดทั้งชุด
+  - `loginAs` ใส่ session ที่เก็บไว้แล้วเปิดหน้า login ให้เว็บพาออกเอง ยืนยันอีเมลของ session ที่เว็บเก็บ ถ้าใช้ไม่ได้ ล็อกอินผ่านหน้าเว็บแล้วเก็บใหม่ (`src/web-ui/sit-sessions.ts`)
+  - session อายุเกิน 40 นาที access token เหลือไม่ถึง 10 นาที หรือมีการ Sign out ใน context ที่ใช้ session นั้น ถือว่าใช้ไม่ได้ (เหตุผลในหัวไฟล์ `sit-sessions.ts`)
+  - `loginAs(role, { fresh: true })` ล็อกอินจริงเสมอ ใช้กับข้อที่ตรวจผลของการล็อกอินเอง ตอนนี้ 2 ข้อ: safety-roles "signing in as an agent does not ask the API for the admin role" และ session-idle "signing in in one tab signs the other tab in"
+  - การล็อกอินจริงจำกัด 20 ครั้งใน 5 นาที ข้อที่เกินจะข้ามและพิมพ์บรรทัด `[SIT] ล็อกอินจริงกับ SIT ครบงบแล้ว` งบนับข้ามรอบของชุดเว็บ (`.auth-sit/logins.json` เก็บแค่เวลา) แต่ไม่นับการล็อกอินของชุด API ให้เว้น 5 นาทีหลังรันชุด API กับ SIT
+- ตัวกันโหมด SIT ตัดคำขอเขียนที่ส่งตรงไป Supabase ของ SIT ด้วย ยกเว้นล็อกอิน (`/auth/v1/token`) และออกจากระบบแบบ local
+- รายงานโหมด SIT เป็น list อย่างเดียว ไม่สร้างรายงาน html ชุดภาษาไทย จอแคบ และ portal agent ยังไม่รองรับ SIT (หยุดเมื่อตั้ง `E2E_ENV=sit`)
+- ข้อจำกัด: การลบ `.auth-sit/` ไม่ได้ยกเลิก session ที่ Supabase ของ SIT แต่ละรอบจึงทิ้ง session ที่ยังใช้ได้ไว้อย่างน้อย 4 ชุดจนหมดอายุ (ชุด API ก็เหมือนกัน)
+- ไม่รันบน SIT: `signup-reset-errors.spec.ts`, `reset-password.spec.ts` (`testIgnore` ใน `playwright.web-ui.config.ts`) ข้อของ qa-self-owner ข้ามเอง (`assertSelfOwnerReady` ยอมเฉพาะฐานในเครื่อง)
+- ไฟล์ `.auth-sit/*.json` มี token ห้ามเปิดดูหรือส่งให้ใคร ถ้าการรันถูกหยุดกลางทาง รอบถัดไปหรือสคริปต์ขั้นที่ 152 ลบให้
 
 ## เทสที่เขียนข้อมูล
 

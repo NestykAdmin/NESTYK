@@ -5,8 +5,9 @@ import { LEAD_LIST_SELECTOR, LeadsPage } from '../../src/web-ui/pages/leads.page
 import { LoginPage } from '../../src/web-ui/pages/login.page';
 import { LegalPage, notFoundMessage } from '../../src/web-ui/pages/public.page';
 import { EN } from '../../src/web-ui/labels';
-import { webUiEnv } from '../../src/web-ui/web-ui-env';
+import { SIT_GUEST_WEB_REASON, webUiEnv } from '../../src/web-ui/web-ui-env';
 import { hasStoredSession } from '../../src/web-ui/support/idle';
+import { isSit } from '../../src/config/target';
 
 /**
  * URL และการนำทางของเว็บ consumer-app (ผลเทสด้วยมือ 4 พ.ย. 2026 หัวข้อ "URL และการนำทาง" และบั๊กข้อ 9 [WEB-011])
@@ -16,6 +17,8 @@ import { hasStoredSession } from '../../src/web-ui/support/idle';
  * ข้อที่ล็อกอินเรียก POST /auth/sync ที่ staging (ซิงก์บัญชี qa-* ที่มีอยู่แล้ว) นอกนั้นอ่านอย่างเดียว
  * ข้อ 'Back after signing out from Leads' รันกับ API บนเครื่อง (E2E_WEB_LOCAL_API=yes, localhost:4000) ได้ด้วย ต้องตั้ง E2E_WEB_SIGN_OUT_TO
  *   ให้ตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ของเว็บ และบัญชี qa-agent ต้องมีลีดอย่างน้อย 1 รายการ (ลีดถาวร E2E-QA-LEAD-1)
+ * E2E_ENV=sit (ขั้นที่ 153): ข้าม 4 ข้อที่เปิด path ของเว็บผู้เยี่ยมชม (SIT_GUEST_WEB_REASON) ข้อลีดข้ามเมื่อ qa-agent ยังไม่มีลีด
+ *   ข้อ Back หลัง Sign out รอหน้าโหลดเสร็จ เพราะบน SIT "/" เป็นอีกเว็บ (โหลดใหม่ทั้งหน้า)
  */
 
 /** เมนู Create ของ workspace นายหน้า (AgentShell.createMenu testid shell.create) ใช้ในโค้ดที่รันในหน้า จึงเขียนเป็นตัวเลือก CSS */
@@ -82,6 +85,8 @@ test.describe('next= after signing in', () => {
   }
 
   test('drops a path under /search that the app does not know', async ({ page, loginAs }) => {
+    // บน SIT อาจผ่านได้แม้ consumer-app ผิด เพราะ /search เป็นของ Next (อนุมานจากข้อ tracking ที่ /search/?utm_source=x ไปจบที่ "/" ในขั้นที่ 152) (test-reviewer ขั้นที่ 153 ข้อ 6)
+    test.skip(isSit(), SIT_GUEST_WEB_REASON);
     // /search//evil.example ผ่าน safeNextPath (ไม่ขึ้นต้น //) แต่ไม่ตรงหน้าใดของผู้เยี่ยมชม routeToState จึงใช้หน้าแรก "/" (app-routes.ts:294 ?? pages[0])
     await loginAs('agent', { next: '/search//evil.example' });
     await expect(page).toHaveURL((url) => url.origin === webUiEnv.webUrl && url.pathname === '/');
@@ -91,6 +96,7 @@ test.describe('next= after signing in', () => {
 test.describe('paths', () => {
   for (const path of ['/foo', '/agentx/leads']) {
     test(`${path} shows the not-found page`, async ({ page }) => {
+      test.skip(isSit(), SIT_GUEST_WEB_REASON);
       // segment แรกที่ไม่รู้จัก: WebAppHost คืน null และ CatchAllRoute แสดง <Unmatched /> ของ expo-router (CatchAllRoute.web.tsx:7)
       await page.goto(path);
       await expect(notFoundMessage(page)).toBeVisible();
@@ -98,6 +104,8 @@ test.describe('paths', () => {
   }
 
   test('drops tracking query parameters', async ({ page }) => {
+    // บน SIT /search เป็นของเว็บผู้เยี่ยมชม และหน้าค้นหายังไม่ merge (Mos 2 ธ.ค. 2026) ผลรอบแรกคือถูกพาไป "/"
+    test.skip(isSit(), SIT_GUEST_WEB_REASON);
     // เก็บเฉพาะ date ของ calendar และ history ของบิลผู้เช่า (app-routes.ts:274-275, 297-298) ที่เหลือหายเมื่อ replace (web-routes.web.ts:109)
     await page.goto('/search/?utm_source=x');
     await expect(page).toHaveURL((url) => url.pathname === '/search' && url.search === '');
@@ -159,6 +167,9 @@ test.describe('history', () => {
   });
 
   test('Back after signing out does not show the signed-in page', async ({ page, loginAs }) => {
+    // บน SIT ปลายทางของ Sign out ยังรอ Mos ยืนยัน (EXPO_PUBLIC_WEB_SIGN_OUT_TO ถาม 2 ธ.ค. 2026) ผลรันขั้นที่ 153: Back แล้วค้างที่ "/" ของเว็บผู้เยี่ยมชม
+    //   ไม่ตรงทั้ง 2 แบบที่ข้อนี้รู้จัก (about:blank หรือ /login?next=/agent) Aof ตัดสินให้ข้ามข้อที่ผูกกับปลายทาง Sign out บน SIT ไว้ก่อน
+    test.skip(isSit(), 'บน SIT รอ Mos ยืนยันปลายทางของ Sign out (EXPO_PUBLIC_WEB_SIGN_OUT_TO) Back หลัง Sign out ค้างที่ "/" ของเว็บผู้เยี่ยมชม');
     // ขั้นที่ 1: ล็อกอินแล้วออกจากระบบ เว็บค่าเริ่มต้นไปหน้าแรกของผู้เยี่ยมชม "/" ส่วนเว็บที่ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ไป /login
     // (7a9bf48) จึงรับได้ทั้ง 2 หน้า ข้อนี้ตรวจแค่ปุ่ม Back (ปลายทางตรวจใน session-idle.spec.ts)
     await loginAs('agent');
@@ -166,8 +177,10 @@ test.describe('history', () => {
     await expect(shell.createMenu).toBeVisible();
     await shell.signOut();
     await expect(page).toHaveURL((url) => url.pathname === '/' || url.pathname === '/login');
+    // บน SIT "/" เป็นอีกเว็บ (โหลดหน้าใหม่ทั้งหน้า) รอโหลดเสร็จก่อนอ่าน storage และถ้าอ่านระหว่างหน้าเปลี่ยน ให้ลองใหม่ (ขั้นที่ 153)
+    await page.waitForLoadState('load');
     // ขณะยังอยู่บนเว็บ: Sign Out ต้องล้าง session ที่เก็บไว้ (ข้อสังเกต test-reviewer 9 พ.ย. 2026: ถ้า Back ออกจากเว็บ จะไม่มีการตรวจอื่นแทน)
-    await expect.poll(() => hasStoredSession(page), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
+    await expect.poll(() => hasStoredSession(page).catch(() => true), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
     // ขั้นที่ 2: กด Back ต้องไม่เห็นหน้าเดิม คำตอบที่คาดเลือกตามค่าตั้ง E2E_WEB_SIGN_OUT_TO
     await page.goBack();
     if (webUiEnv.signOutTo === 'login') {
@@ -204,7 +217,10 @@ test.describe('history', () => {
     await expect(page).toHaveURL((url) => url.pathname === '/agent');
     await shell.navItem(EN.navLeads).click();
     await expect(page).toHaveURL((url) => url.pathname === '/agent/leads');
-    await expect(leads.rows.first()).toBeVisible();
+    // ไม่มีลีด (เช่น SIT ที่ยังไม่ลงข้อมูล) ข้ามพร้อมเหตุผล แทนที่จะแดงเพราะหาแถวไม่เจอ (ขั้นที่ 153)
+    await expect(leads.rows.first().or(leads.state('empty'))).toBeVisible();
+    // ข้ามเฉพาะบน SIT ที่ยังไม่ลงข้อมูล ที่อื่น qa-agent ต้องมีลีดถาวร E2E-QA-LEAD-1 (หัวไฟล์) ถ้าไม่มีให้แดง
+    test.skip(isSit() && (await leads.rows.count()) === 0, 'บน SIT qa-agent ยังไม่มีลีด (ยังไม่ได้ลงข้อมูล) ข้อนี้ต้องมีอย่างน้อย 1 แถว');
 
     // ขั้นที่ 2: เปิดตัวเฝ้าบนหน้าลีด แล้วพิสูจน์ว่าจับรายการที่มองเห็นได้จริง ผล "ไม่เห็น" ในขั้นที่ 4 จึงมีความหมาย
     const watched = { leads: LEAD_LIST_SELECTOR, shell: SHELL_CREATE_SELECTOR };
@@ -219,7 +235,8 @@ test.describe('history', () => {
     await shell.signOut();
     await expect(page).toHaveURL((url) => url.pathname === '/' || url.pathname === '/login');
     await expect(leads.root).toBeHidden();
-    await expect.poll(() => hasStoredSession(page), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
+    await page.waitForLoadState('load');
+    await expect.poll(() => hasStoredSession(page).catch(() => true), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
     await page.evaluate(() => {
       window.sessionStorage.removeItem('qa.leadSeen');
       window.sessionStorage.removeItem('qa.shellSeen');

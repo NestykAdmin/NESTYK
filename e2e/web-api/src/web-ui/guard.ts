@@ -1,5 +1,6 @@
 import type { BrowserContext, Route } from '@playwright/test';
 import { webUiEnv } from './web-ui-env';
+import { isSit, SIT } from '../config/target';
 
 /**
  * ตัวกันของเทส UI เว็บ: ตัดคำขอที่อันตรายตั้งแต่ในเบราว์เซอร์ คำขอที่ถูกตัดไปไม่ถึงเครื่องปลายทางเลย
@@ -17,6 +18,10 @@ import { webUiEnv } from './web-ui-env';
  * ชั้นที่ 2: คำขอที่ path ขึ้นต้นด้วย /api/ แต่ไม่ได้ไปที่ webUiEnv.apiOrigin ถูกตัด และทำให้เทสข้อนั้นไม่ผ่าน
  *   ครอบถึง proxy ของ Metro: เมื่อ EXPO_PUBLIC_API_URL เป็นที่อยู่ในเครื่อง เว็บเรียก API ผ่าน /api/... บน localhost:8081
  *   (apps/consumer-app/lib/web-api-proxy.ts, lib/config.ts) ซึ่งส่งต่อไป API บนเครื่อง
+ *   E2E_ENV=sit: เว็บ https://sit.nestyk.com ส่งต่อ /api/* ไป API เอง (เว็บ guest apps/web next.config.js:60-76 ที่ branch sit)
+ *     คำขอ /api/ ไป origin นี้ปล่อยเฉพาะ GET, HEAD, OPTIONS คำขอเขียนตัดเป็น unexpected-write ทุกตัว รวม POST /auth/sync
+ *     (global-setup ตรวจบัญชีก่อน sync เฉพาะ sync ที่ไป API ตรง) GET บิลและ GET /bills/received ผ่านทางนี้ยังถูกตัด
+ *     global-setup ยืนยันว่าทางนี้ปฏิเสธบัตรผ่านแบบนักพัฒนาเหมือน API ของ SIT ก่อนเริ่ม (ขั้นที่ 152 รอบ 2)
  * ชั้นที่ 3: global-setup เปิดหน้าแรกก่อนเริ่มทั้งชุด ถ้าเห็นคำขอ /api/ ไปที่อื่น หยุดทั้งชุด (web-ui-global-setup.ts)
  *
  * ตัดเพิ่ม เผื่อเทสหรือหน้าเว็บผิดพลาด (ถ้าเกิด เทสไม่ผ่าน)
@@ -84,6 +89,23 @@ export interface BlockedRequest {
 /** คำขอเขียนไป API ที่ยอมให้ผ่าน: METHOD + path ต่อจาก /api/v1 (การล็อกอินทุกครั้ง: AuthContext.tsx:74-78 และ lib/agent-session.ts:44-51 ที่ 648dd28) */
 const ALLOWED_WRITES: readonly string[] = ['POST /auth/sync'];
 
+/** path ตัวพิมพ์เล็ก รวม / ที่ซ้อนกัน */
+function normalizedPath(url: URL): string {
+  return url.pathname.toLowerCase().replace(/\/{2,}/g, '/');
+}
+
+/**
+ * คำขอไปทางส่งต่อ /api/* ของเว็บ SIT (E2E_ENV=sit เท่านั้น)
+ *   พบในขั้นที่ 152 รอบ 1: หน้าแรก guest หลังล็อกอิน qa-admin เรียก GET https://sit.nestyk.com/api/me/saved-rooms/ids (apps/web/lib/guest-saved.ts:8-9)
+ *   ปลายทางคือ API_URL บน Vercel ที่ชุดเทสอ่านไม่ได้ global-setup ตรวจว่าทางนี้ปฏิเสธบัตรผ่าน dev แบบเดียวกับ API ของ SIT
+ */
+function isSitWebProxy(url: URL): boolean {
+  return isSit() && url.origin === SIT.webUrl;
+}
+
+/** origin ของ Supabase SIT (คำขอเขียนตรงไปที่นี่ถูกตัดเมื่อ E2E_ENV=sit) */
+const SIT_SUPABASE_ORIGIN = new URL(SIT.supabaseUrl).origin;
+
 /** method ที่ไม่เขียนข้อมูล (OPTIONS คือคำขอตรวจ CORS ที่เบราว์เซอร์ส่งเอง) */
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -110,20 +132,29 @@ export function classifyRequest(
   method?: string,
   authorization?: string | null,
 ): BlockedKind | null {
-  const path = url.pathname.toLowerCase();
+  // รวม / ที่ซ้อนกัน (//api/...) ก่อนตรวจ ไม่อย่างนั้น path แบบนี้หลุดจากทุกกฎที่ดู /api/ (test-reviewer ขั้นที่ 152 รอบ 4 ข้อ 5)
+  const path = normalizedPath(url);
   if (path.includes('/auth/dev/roles')) return 'dev-role-grant';
   if (path.includes('/auth/dev/')) return 'dev-endpoint';
-  if (path.startsWith('/api/') && url.origin !== apiOrigin) return 'foreign-api';
+  if (path.startsWith('/api/') && url.origin !== apiOrigin && !isSitWebProxy(url)) return 'foreign-api';
   if (path.endsWith('/auth/v1/logout') && url.searchParams.get('scope') !== 'local') return 'global-sign-out';
   if (path.endsWith('/auth/v1/signup')) return 'sign-up';
   if (path.endsWith('/auth/v1/recover')) return 'password-recovery';
+  // E2E_ENV=sit: คำขอเขียนที่ส่งตรงไป Supabase ของ SIT ตัดทั้งหมด ยกเว้นล็อกอิน (/auth/v1/token) กับออกจากระบบแบบ local (ขั้นที่ 152 test-reviewer ข้อ 7)
+  //   ครอบ PUT /auth/v1/user, /auth/v1/verify, /rest/v1/, /storage/v1/ ที่ตัวกันเดิมไม่ครอบ (หัวไฟล์นี้)
+  if (isSit() && method && !READ_METHODS.has(method.toUpperCase()) && url.origin === SIT_SUPABASE_ORIGIN) {
+    if (!path.endsWith('/auth/v1/token') && !path.endsWith('/auth/v1/logout')) return 'unexpected-write';
+  }
   // ถ้าเปลี่ยนชนิดของ 2 เส้นทางนี้ ให้แก้ตัวกรอง '/bills/received' ใน tests/web-ui/safety-roles.spec.ts (ข้อ landlord income) ด้วย
   if (/\/bills\/(mine|received)\/refresh\/?$/.test(path)) return 'bill-write';
   if (/\/bills\/mine(\/next)?\/?$/.test(path) || path.includes('/bills/agent/tenants/')) return 'bill-write';
   if (/\/bills\/received\/?$/.test(path)) return 'owner-bills';
+  // ทางส่งต่อของเว็บ SIT: อ่านได้ เขียนไม่ได้ (หัวไฟล์ชั้นที่ 2) ตรวจหลังกฎบิล ให้ refresh บิลยังเป็น bill-write ที่ตัดเงียบ (test-reviewer รอบ 5 ข้อ B)
+  if (path.startsWith('/api/') && isSitWebProxy(url) && method && !READ_METHODS.has(method.toUpperCase())) return 'unexpected-write';
   if (method && !READ_METHODS.has(method.toUpperCase()) && path.startsWith('/api/') && url.origin === apiOrigin) {
     if (isDevBearer(authorization)) return 'dev-token-write';
-    const apiPath = path.replace(/^\/api\/v\d+/, '');
+    // เทียบรายการที่ยอมด้วย path ดิบ (ไม่รวม //) เช่น /api/v1//auth/sync ต้องไม่ตรง /auth/sync (test-reviewer รอบ 5 ข้อ A)
+    const apiPath = url.pathname.toLowerCase().replace(/^\/api\/v\d+/, '');
     if (!ALLOWED_WRITES.includes(`${method.toUpperCase()} ${apiPath}`)) return 'unexpected-write';
   }
   return null;
@@ -195,7 +226,7 @@ export class RequestGuard {
     this.writeRules.push(...rules);
   }
 
-  /** คำขอเขียนนี้ตรงกฎของ allowWrites และไม่อยู่ในรายการห้ามเสมอ */
+  /** คำขอเขียนนี้ตรงกฎของ allowWrites และไม่อยู่ในรายการห้ามเสมอ (ไป API ตรงเท่านั้น คำขอเขียนผ่านทางส่งต่อของเว็บ SIT ไม่มีวันผ่าน โดยตั้งใจ) */
   private writeAllowed(url: URL, method: string): boolean {
     if (url.origin !== webUiEnv.apiOrigin) return false;
     const apiPath = url.pathname.replace(/^\/api\/v\d+/, '').replace(/\/+$/, '');
@@ -215,7 +246,11 @@ export class RequestGuard {
   async install(context: BrowserContext): Promise<void> {
     await context.route(
       // ส่งทุกคำขอ /api/ เข้าตัวจัดการ เพราะต้องรู้ method ก่อนตัดสินชนิด unexpected-write
-      (url) => url.pathname.toLowerCase().startsWith('/api/') || classifyRequest(url) !== null,
+      (url) =>
+        normalizedPath(url).startsWith('/api/') ||
+        classifyRequest(url) !== null ||
+        // E2E_ENV=sit: ส่งคำขอไป Supabase ของ SIT เข้าตัวจัดการด้วย เพื่อดู method (ตัดคำขอเขียน: classifyRequest)
+        (isSit() && url.origin === SIT_SUPABASE_ORIGIN),
       async (route: Route) => {
         const request = route.request();
         const url = new URL(request.url());
@@ -223,7 +258,9 @@ export class RequestGuard {
         const authorization = await request.headerValue('authorization').catch(() => request.headers()['authorization'] ?? null);
         const kind = classifyRequest(url, webUiEnv.apiOrigin, request.method(), authorization);
         const billRead = (kind === 'bill-write' || kind === 'owner-bills') && billReadsAllowed() && isBillRead(url, request.method());
-        if (kind === null || billRead || (kind === 'owner-bills' && this.ownerBillsAllowed && request.method() === 'GET')) {
+        // owner-bills ปล่อยเฉพาะ GET ที่ไป API ตรง (ไม่ปล่อยผ่านทางส่งต่อของเว็บ SIT: ตรวจรุ่นของ API ด้วย probeBillReads ที่ API ตรงเท่านั้น)
+        const ownerBillsRead = kind === 'owner-bills' && this.ownerBillsAllowed && request.method() === 'GET' && url.origin === webUiEnv.apiOrigin;
+        if (kind === null || billRead || ownerBillsRead) {
           await route.continue();
           return;
         }

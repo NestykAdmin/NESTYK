@@ -135,7 +135,8 @@ test('Cards view stays after reloading and switching view does not ask the API a
   const listingsBefore = log.count('GET', '/agent/listings');
   const refetch = watchForRequest(page, (request) => request.method() === 'GET' && apiPathOf(request.url()) === '/agent/listings', 3_000);
   await rooms.viewButton('cards').click();
-  await expect(rooms.grid).toBeVisible();
+  // ไม่มีห้อง: หน้าแสดงสถานะว่างแทนรายการการ์ด (AgentRoomsPage.web.tsx:345-347) มีห้องต้องเห็นการ์ด (ขั้นที่ 153 test-reviewer ข้อ 4)
+  await expect(result.items.length > 0 ? rooms.grid : rooms.state('empty')).toBeVisible();
   await expect(rooms.viewButton('cards')).toHaveAttribute('aria-pressed', 'true');
   expect(await refetch, 'สลับมุมมองแล้วมีคำขอ GET /agent/listings เพิ่ม').toBe(false);
   expect(log.count('GET', '/agent/listings')).toBe(listingsBefore);
@@ -144,8 +145,8 @@ test('Cards view stays after reloading and switching view does not ask the API a
   // ขั้นที่ 2: โหลดหน้าใหม่ ยังเป็น Cards (readView :45-51)
   const reloaded = waitForApi(page, 'GET', '/agent/listings');
   await page.reload();
-  await okJson<RoomsResult>(await reloaded);
-  await expect(rooms.grid.or(rooms.state('empty'))).toBeVisible();
+  const afterReload = await okJson<RoomsResult>(await reloaded);
+  await expect(afterReload.items.length > 0 ? rooms.grid : rooms.state('empty')).toBeVisible();
   await expect(rooms.viewButton('cards')).toHaveAttribute('aria-pressed', 'true');
   await expect(rooms.table).toHaveCount(0);
 });

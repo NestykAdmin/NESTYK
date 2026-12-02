@@ -5,6 +5,8 @@ import { LEGAL, UI_LOCALE } from '../../src/web-ui/labels';
 import { AgentShell } from '../../src/web-ui/pages/agent-shell.page';
 import { LegalPage } from '../../src/web-ui/pages/public.page';
 import { RegisterPage } from '../../src/web-ui/pages/register.page';
+import { isSit } from '../../src/config/target';
+import { SIT_GUEST_WEB_REASON } from '../../src/web-ui/web-ui-env';
 import {
   COOKIE_CONSENT_KEY,
   COOKIE_CONSENT_VERSION,
@@ -202,6 +204,7 @@ test.describe('"Cookie settings" links reopen the settings on the same page', ()
 
   for (const { path, link } of links) {
     test(`${path}: the link opens the settings without leaving the page`, async ({ page, context }) => {
+      test.skip(isSit() && path === '/', SIT_GUEST_WEB_REASON);
       // ขั้นที่ 1: เปิดหน้าแล้วเลือกในแถบให้แถบปิดก่อน
       await page.goto(path, { timeout: 60_000 });
       const notice = new CookieNotice(page);

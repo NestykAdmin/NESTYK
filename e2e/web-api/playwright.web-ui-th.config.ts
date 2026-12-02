@@ -1,5 +1,9 @@
 import { defineConfig } from '@playwright/test';
 import base from './playwright.web-ui.config';
+import { isSit } from './src/config/target';
+
+// E2E_ENV=sit: ชุดภาษาไทย ยังไม่ได้ตรวจกับ SIT (ขั้นที่ 152 รองรับเฉพาะ playwright.web-ui.config.ts: test-reviewer ข้อ 8) หยุดก่อนโหลดเทส
+if (isSit()) throw new Error('หยุด: ชุดภาษาไทย ยังไม่รองรับ E2E_ENV=sit รันได้เฉพาะ npm run test:web-ui');
 
 /**
  * ค่าตั้งของเทส UI เว็บแบบภาษาไทย รันชุด tests/web-ui เดิมทั้งชุดด้วย npm run test:web-ui:th

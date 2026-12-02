@@ -1,9 +1,11 @@
-import { chromium, request } from '@playwright/test';
-import { checkQaAccount } from '../global-setup';
-import { ENV_VARIABLE, isSit } from '../config/target';
-import { BILL_READS_VARIABLE, classifyRequest } from './guard';
+import { chromium, request, type Browser } from '@playwright/test';
+import { checkQaAccount, existenceProbe } from '../global-setup';
+import { ENV_VARIABLE, isSit, SIT, sitConflicts } from '../config/target';
+import { BILL_READS_VARIABLE, classifyRequest, NEVER_ALLOWED, RequestGuard } from './guard';
+import { LoginPage } from './pages/login.page';
+import { clearSitSessions, loadSitSession, recordSitLogin, saveSitSession, SIT_LINKED_VARIABLE } from './sit-sessions';
 import { malformedQaUuidVariables, qaAccounts, qaDevToken } from '../config/qa-accounts';
-import { LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiRole } from './web-ui-env';
+import { emailOf, LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiRole } from './web-ui-env';
 
 /**
  * global-setup ของเทส UI เว็บ (playwright.web-ui.config.ts) ทำก่อนเริ่มทั้งชุด ถ้าไม่ผ่าน หยุดทั้งชุดและบอกสาเหตุ
@@ -18,11 +20,16 @@ import { LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeA
  *   4. พิมพ์บรรทัดสรุปว่าบัญชีไหนตั้งรหัสผ่านแล้ว (ไม่พิมพ์รหัส)
  *   5. ตรวจรุ่นของ API ว่า GET บิลอ่านอย่างเดียวหรือไม่ (probeBillReads) แล้วตั้ง E2E_WEB_BILL_READS ให้ตัวกันใน guard.ts
  *      ค่าใน process.env ที่ตั้งใน global-setup ส่งต่อถึง worker ของ Playwright
+ *   E2E_ENV=sit (ขั้นที่ 152): ก่อนข้อ 1 ลบ session เก่า ตรวจตัวแปรค้าง (assertNoWebSitConflicts) และตรวจว่า SIT ปฏิเสธบัตรผ่านแบบนักพัฒนา
+ *      ข้ามการตรวจของ API บนเครื่อง และหลังข้อ 5 ล็อกอินผ่านหน้าเว็บบัญชีละครั้งเพื่อเก็บ session (prepareSitSessions)
  */
 export default async function webUiGlobalSetup(): Promise<void> {
-  // E2E_ENV=sit: ชุดเว็บยังไม่รองรับ SIT (รอ Mos ตอบค่าที่เว็บ SIT ถูก build มา และยังไม่ได้เพิ่ม host ของ SIT ในตัวกัน)
-  //   หยุดก่อนเปิดเบราว์เซอร์ ดีกว่ารันกับเว็บในเครื่องโดยเข้าใจผิดว่าเป็น SIT (แผน claude/nestyk-sit-move-plan-phase1-2026-12-02.md)
-  if (isSit()) throw new Error(`หยุด: ตั้ง ${ENV_VARIABLE}=sit แต่ชุดเทสเว็บยังไม่รองรับ SIT รันได้เฉพาะชุด API อ่านอย่างเดียวในช่วงนี้`);
+  // E2E_ENV=sit (ขั้นที่ 152): ตรวจก่อนส่งคำขอใด ๆ ว่าไม่มีตัวแปรของเครื่องนี้ค้าง และ SIT ไม่รับบัตรผ่านแบบนักพัฒนา
+  if (isSit()) {
+    clearSitSessions();
+    assertNoWebSitConflicts();
+    await assertSitRejectsDevToken();
+  }
   const unsafe = unsafeApiOriginReason(webUiEnv.apiOrigin);
   if (unsafe) {
     throw new Error(
@@ -57,7 +64,9 @@ export default async function webUiGlobalSetup(): Promise<void> {
       await page.goto(`${webUiEnv.webUrl}/`, { timeout: 120_000 });
     } catch (error) {
       throw new Error(
-        `หยุดก่อนเริ่มเทส: เปิด ${webUiEnv.webUrl}/ ไม่ได้ ให้เปิดเว็บก่อนด้วย  cd apps/consumer-app && npm run web`,
+        isSit()
+          ? `หยุดก่อนเริ่มเทส: เปิดเว็บ SIT ${webUiEnv.webUrl}/ ไม่ได้ (อาจกำลัง deploy 2-3 นาที) รอสักครู่แล้วรันใหม่`
+          : `หยุดก่อนเริ่มเทส: เปิด ${webUiEnv.webUrl}/ ไม่ได้ ให้เปิดเว็บก่อนด้วย  cd apps/consumer-app && npm run web`,
         { cause: error },
       );
     }
@@ -91,7 +100,11 @@ export default async function webUiGlobalSetup(): Promise<void> {
   const billReads = await probeBillReads();
   process.env[BILL_READS_VARIABLE] = billReads.result;
   console.log(`[เทส UI เว็บ] API: ${webUiEnv.apiOrigin}${localApiMode() ? ' (API บนเครื่อง ต่อฐานข้อมูลของทีม ตรวจแล้วว่าปิดการขอบทบาท)' : ''}`);
-  console.log(`[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (ต้องตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ของเว็บ ตั้ง E2E_WEB_SIGN_OUT_TO=login ถ้าเว็บตั้ง login)`);
+  console.log(
+    isSit()
+      ? `[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (เว็บ SIT ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO: Mos ตอบข้อ 2)`
+      : `[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (ต้องตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ของเว็บ ตั้ง E2E_WEB_SIGN_OUT_TO=login ถ้าเว็บตั้ง login)`,
+  );
   console.log(`[เทส UI เว็บ] ภาษาของเว็บ: ${process.env.E2E_WEB_LOCALE === 'th' ? 'ไทย (th)' : 'อังกฤษ (en)'}`);
   console.log(`[เทส UI เว็บ] GET บิล: ${billReads.result === 'allowed' ? 'ปล่อยผ่าน' : 'ตัด'} (${billReads.reason})`);
 
@@ -101,6 +114,161 @@ export default async function webUiGlobalSetup(): Promise<void> {
     `[เทส UI เว็บ] ตั้งรหัสผ่านแล้ว ${roles.length - missing.length} จาก ${roles.length} บัญชี` +
       (missing.length ? ` (ไม่ได้ตั้ง ${missing.join(', ')}: เทสที่ใช้บัญชีนั้นจะข้าม)` : ''),
   );
+  if (isSit()) {
+    try {
+      await prepareSitSessions(roles.filter((role) => passwordOf(role) !== null));
+    } catch (error) {
+      // ไม่แน่ใจว่า Playwright เรียก globalTeardown เมื่อ globalSetup ล้ม จึงลบ session ที่เก็บไปแล้วเองก่อนหยุด (test-reviewer ข้อ 9)
+      clearSitSessions();
+      throw error;
+    }
+  }
+}
+
+/**
+ * ตัวแปรที่ต้องไม่ตั้งเมื่อรันชุดเว็บกับ SIT: รายการของชุด API (sitConflicts) บวกค่าตั้งของเว็บที่ SIT กำหนดตายตัว
+ *   E2E_WEB_PORTAL, E2E_WEB_SIGN_OUT_TO: เว็บ SIT เป็น portal all และ Sign out ไป "/" (Mos ตอบข้อ 2) ถ้าค้างค่าอื่นแปลว่าตั้งใจรันกับเว็บอื่น
+ *   ไม่เพิ่มในรายการกลาง (target.ts) เพราะชุด API ไม่ใช้ 2 ตัวนี้ และสคริปต์ขั้นที่ 145 ไม่ได้ล้าง
+ */
+const WEB_SIT_FORBIDDEN_VARIABLES: readonly string[] = ['E2E_WEB_PORTAL', 'E2E_WEB_SIGN_OUT_TO'];
+
+function assertNoWebSitConflicts(): void {
+  const conflicts = [...sitConflicts(), ...WEB_SIT_FORBIDDEN_VARIABLES.filter((name) => process.env[name]?.trim())];
+  if (conflicts.length > 0) {
+    throw new Error(
+      `หยุดก่อนเรียก SIT: ตั้ง ${ENV_VARIABLE}=sit แต่ยังมีตัวแปรของระบบอื่นค้างอยู่: ${conflicts.join(', ')}\n` +
+        'เปิดหน้าต่าง Terminal ใหม่ หรือรันผ่านสคริปต์ขั้นที่ 152 ซึ่งล้างตัวแปรเหล่านี้ให้',
+    );
+  }
+}
+
+/**
+ * ยืนยันว่า API ของ SIT ไม่รับบัตรผ่านแบบนักพัฒนา ก่อนเปิดเว็บ (Mos ตอบข้อ 1: ALLOW_DEV_AUTH=false)
+ *   ส่ง GET /contracts/mine ด้วยบัตรผ่าน dev ของ uuid สมมติ (ไม่ใช่ของบัญชีใด) ทั้ง API ตรงและทางส่งต่อของเว็บ ต้องได้ 401 "Invalid or expired token"
+ *   แบบเดียวกับ assertSitRejectsDevToken ของชุด API (src/global-setup.ts) GET อ่านอย่างเดียว
+ */
+const SIT_DEV_PROBE_TOKEN = 'dev|00000000-0000-4000-8000-0000000e2e00|qa-agent@nestyk.test|QA|Probe';
+
+async function assertSitRejectsDevToken(): Promise<void> {
+  // ยิง 2 ทาง: API ของ SIT ตรง และทางส่งต่อ /api/* ของเว็บ SIT (ปลายทางตั้งที่ Vercel ชุดเทสอ่านไม่ได้: guard.ts isSitWebProxy)
+  //   ทางส่งต่อต้องปฏิเสธแบบเดียวกัน จึงพอเชื่อได้ว่าไปถึง API ที่ปิดบัตรผ่านนักพัฒนา (test-reviewer ขั้นที่ 152 รอบ 4 ข้อ 4)
+  const targets = [
+    { label: 'API ของ SIT', url: `${webUiEnv.apiOrigin}/api/v1/contracts/mine` },
+    { label: 'ทางส่งต่อ /api ของเว็บ SIT', url: `${SIT.webUrl}/api/v1/contracts/mine` },
+  ];
+  for (const target of targets) {
+    let status: number;
+    let text = '';
+    try {
+      const response = await fetch(target.url, {
+        headers: { authorization: `Bearer ${SIT_DEV_PROBE_TOKEN}` },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      });
+      status = response.status;
+      text = await response.text().catch(() => '');
+    } catch (error) {
+      throw new Error(`หยุดก่อนเปิดเว็บ: เรียก${target.label} (${target.url}) ไม่ได้ (${(error as Error).name}) อาจกำลัง deploy 2-3 นาที`, { cause: error });
+    }
+    if (status !== 401 || !text.includes('Invalid or expired token')) {
+      throw new Error(`หยุดก่อนเปิดเว็บ: ${target.label} ตอบบัตรผ่านแบบนักพัฒนาด้วย ${status} (ต้องได้ 401 "Invalid or expired token") แจ้ง Mos ก่อนรันต่อ`);
+    }
+  }
+  console.log('[เทส UI เว็บ] SIT ไม่รับบัตรผ่านแบบนักพัฒนา ทั้ง API ตรงและทางส่งต่อ /api ของเว็บ (GET /contracts/mine ได้ 401 "Invalid or expired token")');
+}
+
+/**
+ * ล็อกอินผ่านหน้าเว็บ SIT บัญชีละครั้ง แล้วเก็บ session ให้ loginAs ใช้ซ้ำ (src/web-ui/sit-sessions.ts)
+ *   ติดตั้งตัวกันชุดเดียวกับเทส (guard.ts) ก่อนเปิดหน้า: คำขอเขียนอื่นนอกจาก POST /auth/sync ถูกตัด
+ *   ก่อนปล่อย POST /auth/sync ครั้งแรกของแต่ละบัญชี ใช้ token ของคำขอนั้นเรียก GET อ่านอย่างเดียว 1 ครั้ง ด้วยเส้นทางที่บัญชีไม่มีบทบาท
+ *   (existenceProbe ใน src/global-setup.ts ตัวเดียวกับชุด API) ปล่อย sync เฉพาะเมื่อได้ 403 พร้อมข้อความตรงตัว ซึ่ง RolesGuard ตอบได้
+ *   หลังเจอผู้ใช้ในตาราง users แล้วเท่านั้น ผลอื่นทุกแบบ (401 "Call POST /auth/sync first", 200, 404, 5xx, เครือข่ายล้ม)
+ *   ตัดคำขอ sync ทิ้ง (ไม่ให้สร้างผู้ใช้ใหม่) แล้วหยุดทั้งชุด (test-reviewer ขั้นที่ 152 รอบ 1 ข้อ 2 และรอบ 2 ข้อ A: กฎ ง.9 และ ง.14)
+ *   ใส่รหัสผ่านแบบเดียวกับ loginAs (LoginPage.setPasswordHidden) ไม่พิมพ์รหัสผ่านหรือ token
+ *   บัญชีใดล็อกอินหรือเก็บ session ไม่สำเร็จ หยุดทั้งชุด เพราะถ้ารันต่อ ทุกข้อของบัญชีนั้นจะล็อกอินจริงเอง (test-reviewer ข้อ 3)
+ *   บัญชีที่ผ่านถูกจดใน E2E_WEB_SIT_LINKED ให้ loginAs ใช้ (บัญชีที่ไม่อยู่ในรายการ loginAs ไม่ล็อกอิน)
+ */
+const NOT_LINKED_MESSAGE = 'Call POST /auth/sync first';
+
+async function prepareSitSessions(roles: WebUiRole[]): Promise<void> {
+  process.env[SIT_LINKED_VARIABLE] = '';
+  if (roles.length === 0) return;
+  const browser: Browser = await chromium.launch();
+  const done: WebUiRole[] = [];
+  try {
+    for (const role of roles) {
+      const context = await browser.newContext({ serviceWorkers: 'block', baseURL: webUiEnv.webUrl, locale: 'en-US', timezoneId: 'Asia/Bangkok' });
+      try {
+        const guard = new RequestGuard();
+        await guard.install(context);
+        let linkCheck: 'pending' | 'linked' | string = 'pending';
+        // ติดตั้งหลังตัวกัน จึงทำงานก่อนตัวกัน (route ที่ติดตั้งทีหลังได้คำขอก่อน) ผ่านแล้วส่งต่อให้ตัวกันด้วย fallback
+        const { path: probePath, forbidden: probeForbidden } = existenceProbe(qaAccounts[role]);
+        // เทียบ path แบบเดียวกับตัวกัน (ตัวพิมพ์เล็ก ไม่สน query และ / ท้าย: test-reviewer รอบ 2 ข้อ E)
+        const isSync = (url: URL): boolean => url.origin === webUiEnv.apiOrigin && url.pathname.toLowerCase().replace(/\/+$/, '') === '/api/v1/auth/sync';
+        await context.route(isSync, async (route) => {
+          if (linkCheck === 'pending') {
+            const authorization = await route.request().headerValue('authorization').catch(() => null);
+            const probe = await fetch(`${webUiEnv.apiOrigin}/api/v1/${probePath}`, {
+              headers: { authorization: authorization ?? '' },
+              redirect: 'manual',
+              signal: AbortSignal.timeout(15_000),
+            }).catch(() => null);
+            const text = probe ? await probe.text().catch(() => '') : '';
+            linkCheck =
+              probe === null
+                ? 'ตรวจไม่ได้ (เครือข่ายล้ม)'
+                : probe.status === 403 && text.includes(`"${probeForbidden}"`)
+                  ? 'linked'
+                  : probe.status === 401 && text.includes(NOT_LINKED_MESSAGE)
+                    ? 'ยังไม่มีในตาราง users ของ SIT'
+                    : `ตรวจบัญชีด้วย GET /${probePath} ได้ ${probe.status} ไม่ใช่ 403 "${probeForbidden}" (บทบาทบน SIT อาจไม่ตรงกับ qa-accounts.ts หรือ API เปลี่ยน)`;
+          }
+          if (linkCheck === 'linked') await route.fallback();
+          else await route.abort('blockedbyclient');
+        });
+        const page = await context.newPage();
+        const login = new LoginPage(page);
+        const loggedInAt = Date.now();
+        await login.goto();
+        await login.email.fill('');
+        await login.email.fill(emailOf(role));
+        await login.setPasswordHidden(passwordOf(role) as string);
+        recordSitLogin();
+        let reason = '';
+        try {
+          await login.submit.click({ timeout: 10_000 });
+          await page.waitForURL((url) => url.pathname !== '/login', { timeout: 45_000 });
+          await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+          if (linkCheck !== 'linked') reason = linkCheck === 'pending' ? 'เว็บไม่ได้เรียก POST /auth/sync' : linkCheck;
+          else if (!(await saveSitSession(context, role, loggedInAt))) reason = 'ไม่พบ session ใน localStorage หลังล็อกอิน';
+          // ยืนยันว่าเก็บแล้วนำกลับมาใช้ได้ (เช่น expires_at อ่านได้และเหลือพอ) ไม่อย่างนั้นทุก loginAs จะล็อกอินจริงจนครบงบ (รอบ 2 ข้อ D)
+          else if (loadSitSession(role) === null) reason = 'เก็บ session แล้วแต่นำกลับมาใช้ไม่ได้ (expires_at อ่านไม่ได้ หรือ token อายุไม่ถึง 10 นาที)';
+        } catch {
+          await login.setPasswordHidden('').catch(() => undefined);
+          const alert = await login.alert.allInnerTexts().catch(() => []);
+          reason = linkCheck !== 'pending' && linkCheck !== 'linked' ? linkCheck : `ไม่ออกจากหน้า login ภายใน 45 วินาที ข้อความบนหน้า: ${JSON.stringify(alert)}`;
+        }
+        const forbidden = guard.blocked.filter((entry) => NEVER_ALLOWED.includes(entry.kind));
+        if (forbidden.length > 0) {
+          throw new Error(`หยุด: ระหว่างล็อกอิน qa-${role} บน SIT ตัวกันตัดคำขอ ${forbidden.map((entry) => `${entry.kind} ${entry.method} ${entry.target}`).join(', ')}`);
+        }
+        if (reason) {
+          throw new Error(
+            `หยุดก่อนรันเทส: ล็อกอิน qa-${role} บน SIT ผ่านหน้าเว็บไม่สำเร็จ (${reason})\n` +
+              'ถ้าเป็น "ยังไม่มีในตาราง users" ห้ามล็อกอินบัญชีนี้บนเว็บเอง ให้แจ้ง Mos ; ถ้าเป็นรหัสผ่าน ตรวจรหัสที่ใส่ ; ถ้าขึ้นข้อความจำกัดจำนวนครั้ง รอ 5 นาที',
+          );
+        }
+        done.push(role);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  process.env[SIT_LINKED_VARIABLE] = done.join(',');
+  console.log(`[เทส UI เว็บ] SIT: ตรวจบัญชีในตาราง users แล้ว ล็อกอินผ่านหน้าเว็บและเก็บ session ${done.length} บัญชี (${done.map((role) => `qa-${role}`).join(', ')})`);
 }
 
 /**

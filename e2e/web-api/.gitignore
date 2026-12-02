@@ -15,3 +15,5 @@ test-results-web-ui-narrow/
 playwright-report-web-ui-portal-agent/
 test-results-web-ui-portal-agent/
 blob-report/
+# session ของบัญชี QA ตอนรันชุดเว็บกับ SIT (มี token: src/web-ui/sit-sessions.ts) ลบเองเมื่อจบรอบ
+.auth-sit/
