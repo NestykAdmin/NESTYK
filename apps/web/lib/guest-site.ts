@@ -29,7 +29,7 @@ const GUEST_PAGE_READY: Record<GuestPageKey, boolean> = {
   areas: true,
   commute: false,
   articles: false,
-  about: false,
+  about: true,
   saved: true,
   profile: true,
   help: false,

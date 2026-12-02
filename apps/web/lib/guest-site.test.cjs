@@ -65,9 +65,10 @@ test('the header menu has no search item, and pages not built yet are "coming so
     assert.equal(typeof item.href, 'string');
     assert.ok(item.href.startsWith('/'), `${item.key} href is an in-site path`);
   }
-  // Search is built (S4.2, 12 Nov 2026) and the area list (SEO-1, 20 Nov 2026); commute, articles and about are not there yet.
-  for (const key of ['search', 'areas']) assert.equal(site.isGuestPageReady(key), true, key);
-  for (const key of ['commute', 'articles', 'about']) assert.equal(site.isGuestPageReady(key), false, key);
+  // Search is built (S4.2, 12 Nov 2026), the area list (SEO-1, 20 Nov 2026) and the about page (2 Dec 2026);
+  // commute and articles are not there yet.
+  for (const key of ['search', 'areas', 'about']) assert.equal(site.isGuestPageReady(key), true, key);
+  for (const key of ['commute', 'articles']) assert.equal(site.isGuestPageReady(key), false, key);
 });
 
 test('the tab bar has the 5 tabs of design A (Mos 27 Nov 2026); "เดินทาง" is coming soon', () => {

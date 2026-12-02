@@ -13,6 +13,7 @@ import { guestSessionToken } from '../../../lib/guest-supabase';
 import { localePath } from '../../../lib/guest-site';
 import { AccountLink } from './AccountLink';
 import { HeartIcon } from './GuestIcons';
+import { Nesty } from './Nesty';
 import { useGuestSession } from './GuestSession';
 import { CardSkeleton, ErrorState } from './GuestStates';
 import { RoomCard } from './RoomCard';
@@ -111,9 +112,7 @@ export function SavedRoomsList({ locale }: { locale: string }) {
   if (list.cards.length === 0) {
     return (
       <section className="nk-card nk-empty" aria-labelledby="saved-empty-title" data-testid="saved.empty">
-        <span className="nk-empty__icon" aria-hidden="true">
-          <HeartIcon size={28} />
-        </span>
+        <Nesty motion="float" />
         <h2 id="saved-empty-title" className="nk-empty__title">
           {copy.saved.emptyTitle}
         </h2>

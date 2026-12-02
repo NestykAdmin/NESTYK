@@ -67,10 +67,11 @@ export function RoomCard({ card, copy, locale, today }: RoomCardProps) {
       <div className="nk-room__body">
         {price ? (
           <p className="nk-price">
-            {card.shortTermAvailable ? <span className="nk-price__from">{copy.card.priceFrom}</span> : null}
             <span className="nk-price__currency">฿</span>
             <span className="nk-price__value">{price}</span>
             <span className="nk-price__unit">{copy.card.perMonthLong}</span>
+            {/* After the price, so the number starts at the same place on every card (design B, Mos 2 Dec 2026). */}
+            {card.shortTermAvailable ? <span className="nk-price__from">{copy.card.priceFrom}</span> : null}
           </p>
         ) : null}
         <h3 className="nk-room__title">

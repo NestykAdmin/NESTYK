@@ -24,7 +24,8 @@ import {
   type SendResult,
   type ViewingPeriod,
 } from '../../../lib/guest-viewing-requests';
-import { CalendarIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PhotoIcon } from './GuestIcons';
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, PhotoIcon } from './GuestIcons';
+import { Nesty } from './Nesty';
 import type { SignInPromptRoom } from './SignInPrompt';
 
 /** Same break as the sheet / dialog switch in guest.css: wider screens show the month calendar all the time (Mos 24 Nov 2026). */
@@ -295,9 +296,7 @@ export function ViewingRequestDialog({
         {sentPhone ? (
           <div className="nk-vr__done" data-testid="viewingRequest.done">
             {roomCard}
-            <span className="nk-vr__done-icon" aria-hidden="true">
-              <CheckIcon size={28} />
-            </span>
+            <Nesty motion="pop" />
             <p className="nk-prompt__body" role="status">
               {fillTemplate(copy.doneBody, { phone: sentPhone })}
             </p>

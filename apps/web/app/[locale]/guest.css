@@ -774,6 +774,81 @@ summary.nk-row:hover {
   align-items: center;
   justify-content: center;
 }
+/* Mascot Nesty (design ข, Mos 2 Dec 2026, project-docs/nestyk-mascot-nesty-plan-20261202.md). The page moves the
+   whole figure; its eye, sparkles and cheeks move inside the SVG. Width follows the height (811 x 1111). */
+.nk-nesty {
+  display: block;
+  width: auto;
+  height: var(--nk-nesty-h, 160px);
+  transform-origin: 50% 100%;
+}
+.nk-nesty--pop {
+  animation: nk-nesty-pop 900ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.nk-nesty--float {
+  animation: nk-nesty-float 3.6s ease-in-out infinite;
+}
+.nk-nesty--hop {
+  animation: nk-nesty-hop 3.2s ease-in-out infinite;
+}
+@keyframes nk-nesty-pop {
+  0% {
+    transform: translateY(24px) scale(0.35);
+    opacity: 0;
+  }
+  45% {
+    transform: translateY(-8px) scale(1.08);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) scale(0.96);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes nk-nesty-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes nk-nesty-hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  66% {
+    transform: scale(1.06, 0.92);
+  }
+  74% {
+    transform: translateY(-18px) scale(0.96, 1.05);
+  }
+  84% {
+    transform: scale(1.04, 0.95);
+  }
+  90% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nk-nesty {
+    animation: none;
+  }
+}
+/* Saved list empty: Nesty floats in place of the heart. */
+.nk-empty .nk-nesty {
+  --nk-nesty-h: 170px;
+}
+@media (max-width: 960px) {
+  .nk-empty .nk-nesty {
+    --nk-nesty-h: 140px;
+  }
+}
 .nk-empty__title {
   margin: 0;
   font-family: var(--nk-font-heading);
@@ -1068,6 +1143,16 @@ summary.nk-row:hover {
 .nk-input--icon {
   padding-left: var(--nk-space-10);
 }
+/* Lists: the same 18px arrow, 12px from the right, as the price button and the price field (Mos 2 Dec 2026), not the
+   browser's own small arrow. */
+select.nk-input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  background: var(--nk-color-surface) no-repeat right 12px center / 18px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23211E1E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
 .nk-search__submit {
   min-height: 48px;
 }
@@ -1264,6 +1349,27 @@ summary.nk-row:hover {
 .nk-fav[aria-busy='true'] {
   cursor: progress;
 }
+/* On a card's photo (design A, Mos 2 Dec 2026): a 32px circle, so it covers less of the photo. The button stays 44px
+   to press; the circle is drawn inside it, 10px from the photo's corner. */
+.nk-room__media .nk-fav {
+  top: var(--nk-space-1);
+  right: var(--nk-space-1);
+  background: transparent;
+  box-shadow: none;
+}
+.nk-room__media .nk-fav::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: var(--nk-radius-pill);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(33, 30, 30, 0.18);
+}
+.nk-room__media .nk-fav svg {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
 .nk-room__body {
   flex: 1;
   padding: var(--nk-space-4);
@@ -1279,8 +1385,17 @@ summary.nk-row:hover {
   gap: var(--nk-space-1);
   color: var(--nk-color-ink);
 }
+/* "เริ่มต้น": a grey pill at the end of the price line (design B, Mos 2 Dec 2026), so the number does not move. On a narrow card it wraps to its own line, still at the right. */
 .nk-price__from {
+  margin-left: auto;
+  align-self: center;
+  padding: 0 var(--nk-space-2);
+  border-radius: var(--nk-radius-pill);
+  background: var(--nk-color-neutral-bg);
   font-size: var(--nk-text-xs);
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
   color: var(--nk-color-text-secondary);
 }
 .nk-price__currency {
@@ -1292,19 +1407,6 @@ summary.nk-row:hover {
   font-weight: 700;
   font-size: var(--nk-text-2xl);
   line-height: 1.2;
-}
-/* The room's price, wherever it stands out (Mos 20 Nov 2026): room cards, the map's room card, the room page's price
-   card and its phone bar. A thick brand-yellow line under the number: the brand colour without yellow text, which
-   would be too faint on white (about 1.8:1). */
-.nk-room .nk-price__value,
-.nk-map-peek__price strong,
-.nk-rp-card__value,
-.nk-rp-bar__value {
-  text-decoration-line: underline;
-  text-decoration-color: var(--nk-color-brand);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 4px;
-  text-decoration-skip-ink: none;
 }
 .nk-price__unit {
   font-size: var(--nk-text-sm);
@@ -2369,14 +2471,14 @@ a.nk-types__item:hover {
   gap: var(--nk-space-3);
   text-align: center;
 }
-.nk-vr__done-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--nk-radius-pill);
-  background: var(--nk-color-brand-soft);
-  color: var(--nk-color-ink);
-  display: grid;
-  place-items: center;
+/* Request sent: Nesty pops in once, in place of the check mark (design ข, Mos 2 Dec 2026). */
+.nk-vr__done .nk-nesty {
+  --nk-nesty-h: 150px;
+}
+@media (max-width: 960px) {
+  .nk-vr__done .nk-nesty {
+    --nk-nesty-h: 120px;
+  }
 }
 .nk-vr__done .nk-prompt__actions {
   align-self: stretch;

@@ -155,7 +155,15 @@ export default async function ProfilePage({ params }: Props) {
 
         <section aria-label={copy.helpLabel} className="nk-card nk-list">
           {isGuestPageReady('help') ? null : <SoonRow icon={HelpIcon} label={copy.help} soon={soon} />}
-          {isGuestPageReady('about') ? null : <SoonRow icon={InfoIcon} label={copy.about} soon={soon} />}
+          {isGuestPageReady('about') ? (
+            <Link href={localePath(locale, '/about')} className="nk-row" data-testid="profile.about">
+              <InfoIcon className="nk-row__icon" />
+              <span className="nk-row__label">{copy.about}</span>
+              <Chevron />
+            </Link>
+          ) : (
+            <SoonRow icon={InfoIcon} label={copy.about} soon={soon} />
+          )}
           <AccountPageLink page="privacy" className="nk-row" data-testid="profile.privacy">
             <ShieldIcon className="nk-row__icon" />
             <span className="nk-row__label">{copy.privacy}</span>

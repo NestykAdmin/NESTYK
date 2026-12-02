@@ -1,0 +1,399 @@
+/*
+ * About page /about (design A "AboutAWeb / AboutAPhone", canvas page "about", Mos 2 Dec 2026,
+ * project-docs/nestyk-guest-about-page-plan-20261202.md). Tokens come from guest.css (:root).
+ * Imported by the about page only. Font sizes stay on the 8-size scale, so the hero title is 48px (the canvas drew 68px).
+ */
+
+/* .nk-main is a flex box: the page takes its full width. */
+.nk-ab {
+  width: 100%;
+}
+
+/* Hero: ink like the home page, with the white-on-dark CI logo in a raised box */
+.nk-ab-hero {
+  background: var(--nk-color-ink);
+  color: var(--nk-color-surface);
+}
+.nk-ab-hero__inner {
+  max-width: var(--nk-content-width);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: var(--nk-space-16) var(--nk-space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nk-space-12);
+}
+.nk-ab-hero__copy {
+  flex: 1.3 1 440px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-4);
+}
+.nk-ab-hero__eyebrow {
+  margin: 0;
+  font-weight: 600;
+  color: var(--nk-color-brand);
+}
+.nk-ab-hero__title {
+  margin: 0;
+  font-family: var(--nk-font-brand);
+  font-weight: 600;
+  font-size: var(--nk-text-4xl);
+  line-height: 1.15;
+  color: var(--nk-color-surface);
+}
+.nk-ab-hero__accent {
+  color: var(--nk-color-brand);
+}
+.nk-ab-hero__intro {
+  margin: 0;
+  max-width: 34em;
+  font-size: var(--nk-text-lg);
+  line-height: 1.8;
+  color: var(--nk-color-track);
+}
+.nk-ab-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nk-space-3);
+  margin-top: var(--nk-space-2);
+}
+/* Second button on the ink hero: outline that reads on dark. Two classes, so it wins over .nk-btn's ink text
+   whatever order the two style sheets load in. */
+.nk-btn.nk-ab-btn--ghost {
+  border: 1px solid var(--nk-color-text-disabled);
+  background: transparent;
+  color: var(--nk-color-surface);
+}
+.nk-btn.nk-ab-btn--ghost:hover {
+  border-color: var(--nk-color-surface);
+}
+.nk-ab-hero__logo-box {
+  flex: 1 1 320px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: var(--nk-space-10);
+  border-radius: var(--nk-radius-lg);
+  background: var(--nk-color-dark-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nk-ab-hero__logo {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+}
+
+/* "ดูบริการของเรา" jumps here: the section starts just under the sticky header (72px). */
+.nk-ab-sec {
+  scroll-margin-top: 72px;
+}
+
+/* Links on ink and on the closing band: the yellow focus ring, as in the dark header (the blue one is under 3:1 there). */
+.nk-ab :is(.nk-ab-hero, .nk-ab-try, .nk-closing) a:focus-visible {
+  outline-color: var(--nk-color-brand);
+}
+
+/* Section heading: yellow bar, title, optional tagline */
+.nk-ab-head {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nk-space-3);
+}
+.nk-ab-bar {
+  width: 48px;
+  height: 6px;
+  border-radius: var(--nk-radius-pill);
+  background: var(--nk-color-brand);
+}
+
+/* Cards: steps, tools and letters */
+.nk-ab-steps,
+.nk-ab-tools__grid,
+.nk-ab-letters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--nk-space-5);
+}
+.nk-ab-steps,
+.nk-ab-tools__grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.nk-ab-letters {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.nk-ab-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--nk-space-6);
+  border: 1px solid var(--nk-color-border);
+  border-radius: var(--nk-radius-lg);
+  background: var(--nk-color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-3);
+}
+.nk-ab-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--nk-radius-md);
+  background: var(--nk-color-ink);
+  color: var(--nk-color-brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nk-ab-icon--brand {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--nk-radius-sm);
+  background: var(--nk-color-brand);
+  color: var(--nk-color-ink);
+}
+.nk-ab-text {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--nk-color-heading);
+}
+
+/* The 3 steps */
+.nk-ab-step__top {
+  display: flex;
+  align-items: center;
+  gap: var(--nk-space-3);
+}
+.nk-ab-step__label {
+  font-size: var(--nk-text-sm);
+  font-weight: 600;
+  color: var(--nk-color-text-secondary);
+}
+.nk-ab-step__title {
+  margin: 0;
+  font-family: var(--nk-font-heading);
+  font-weight: 500;
+  font-size: var(--nk-text-xl);
+  line-height: 1.4;
+  color: var(--nk-color-ink);
+}
+
+/* Search tools on the page background, with the ink "try it" tile last */
+.nk-ab-tools {
+  border-top: 1px solid var(--nk-color-border);
+  border-bottom: 1px solid var(--nk-color-border);
+}
+.nk-ab-tool {
+  align-items: flex-start;
+}
+.nk-ab-tool__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-1);
+}
+.nk-ab-tool__title {
+  font-weight: 600;
+  color: var(--nk-color-ink);
+}
+.nk-ab-try {
+  box-sizing: border-box;
+  padding: var(--nk-space-6);
+  border-radius: var(--nk-radius-lg);
+  background: var(--nk-color-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--nk-space-3);
+}
+.nk-ab-try__title {
+  font-family: var(--nk-font-heading);
+  font-weight: 500;
+  font-size: var(--nk-text-xl);
+  line-height: 1.4;
+  color: var(--nk-color-surface);
+}
+
+/* What the name means: nest · y · k · the smile. Lowercase, heavy and tight like the CI wordmark (design A, Mos 2 Dec 2026). */
+.nk-ab-letter__mark {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  font-family: var(--nk-font-brand);
+  font-weight: 700;
+  font-size: var(--nk-text-4xl);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--nk-color-ink);
+}
+.nk-ab-smile {
+  width: 48px;
+  height: 29px;
+}
+.nk-ab-smile path {
+  fill: none;
+  stroke: var(--nk-color-brand);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.nk-ab-letter__title {
+  margin: 0;
+  font-size: var(--nk-text-md);
+  font-weight: 600;
+  color: var(--nk-color-text-secondary);
+}
+
+/* Meet Nesty: the mascot beside its story, after the letter cards (design ข, Mos 2 Dec 2026) */
+.nk-ab-nesty {
+  margin-top: var(--nk-space-6);
+  padding: var(--nk-space-8) var(--nk-space-12);
+  border: 1px solid var(--nk-color-border);
+  border-radius: var(--nk-radius-lg);
+  background: var(--nk-color-bg);
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nk-space-12);
+}
+.nk-ab-nesty__art {
+  width: 340px;
+  height: 340px;
+  justify-self: center;
+  border-radius: var(--nk-radius-pill);
+  background: radial-gradient(circle at 50% 55%, var(--nk-color-brand-soft) 0 55%, transparent 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nk-ab-nesty .nk-nesty {
+  --nk-nesty-h: 320px;
+}
+.nk-ab-nesty__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-3);
+}
+.nk-ab-nesty__eyebrow {
+  margin: 0;
+  font-weight: 600;
+  color: var(--nk-color-text-secondary);
+}
+.nk-ab-nesty__title {
+  margin: 0;
+  font-family: var(--nk-font-heading);
+  font-weight: 500;
+  font-size: var(--nk-text-3xl);
+  line-height: 1.4;
+  color: var(--nk-color-ink);
+}
+.nk-ab-nesty .nk-ab-text {
+  max-width: 34em;
+  font-size: var(--nk-text-lg);
+  line-height: 1.8;
+}
+@media (max-width: 960px) {
+  .nk-ab-nesty {
+    padding: var(--nk-space-6) var(--nk-space-4);
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--nk-space-4);
+    text-align: center;
+  }
+  .nk-ab-nesty__art {
+    width: 200px;
+    height: 200px;
+  }
+  .nk-ab-nesty .nk-nesty {
+    --nk-nesty-h: 190px;
+  }
+  .nk-ab-nesty__text {
+    align-items: center;
+  }
+  .nk-ab-nesty__title {
+    font-size: var(--nk-text-2xl);
+  }
+  .nk-ab-nesty .nk-ab-text {
+    font-size: var(--nk-text-md);
+  }
+}
+
+/* Closing band (guest.css .nk-closing) with the contact line under the title */
+.nk-ab-closing__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-1);
+}
+.nk-ab-closing__contact {
+  margin: 0;
+  color: var(--nk-color-divider);
+}
+.nk-ab-closing__contact a {
+  color: inherit;
+  text-decoration: none;
+}
+.nk-ab-closing__contact a:hover {
+  color: var(--nk-color-surface);
+  text-decoration: underline;
+}
+
+/* Tablet: steps stay in a row; tools and letters in two columns */
+@media (min-width: 600px) and (max-width: 960px) {
+  .nk-ab-tools__grid,
+  .nk-ab-letters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .nk-ab-hero__inner {
+    padding: var(--nk-space-10) var(--nk-space-4);
+    gap: var(--nk-space-6);
+  }
+  .nk-ab-hero__copy,
+  .nk-ab-hero__logo-box {
+    flex-basis: 100%;
+  }
+  .nk-ab-hero__title {
+    font-size: var(--nk-text-3xl);
+  }
+  .nk-ab-hero__intro {
+    font-size: var(--nk-text-md);
+  }
+  .nk-ab-hero__logo-box {
+    padding: var(--nk-space-6);
+  }
+  .nk-ab-steps,
+  .nk-ab-tools__grid,
+  .nk-ab-letters {
+    gap: var(--nk-space-3);
+  }
+  .nk-ab-card,
+  .nk-ab-try {
+    padding: var(--nk-space-4);
+  }
+  .nk-ab-step__title,
+  .nk-ab-try__title {
+    font-size: var(--nk-text-lg);
+  }
+}
+
+/* Phone: one column; tool tiles put the icon beside the text */
+@media (max-width: 599px) {
+  .nk-ab-steps,
+  .nk-ab-tools__grid,
+  .nk-ab-letters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nk-ab-tool {
+    flex-direction: row;
+    gap: var(--nk-space-4);
+  }
+}

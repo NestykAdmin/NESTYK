@@ -81,6 +81,18 @@
   background: transparent;
   box-shadow: none;
 }
+/* The list beside the map keeps its plain heart: no circle from the card's photo style (guest.css). */
+.nk-map-list__rooms .nk-room__media .nk-fav {
+  top: 0;
+  right: 0;
+}
+.nk-map-list__rooms .nk-room__media .nk-fav::before {
+  content: none;
+}
+.nk-map-list__rooms .nk-room__media .nk-fav svg {
+  width: 20px;
+  height: 20px;
+}
 .nk-map-list__rooms .nk-room__body {
   min-width: 0;
   padding: 2px var(--nk-space-8) 0 0;

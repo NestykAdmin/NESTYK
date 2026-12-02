@@ -144,7 +144,7 @@ export function guestPageMetadata(input: PageMetaInput & { path: string; index?:
 }
 
 /** Pages that search engines should find in every language, without the language prefix. Add /rent/<area> in SEO-1. */
-export const INDEXABLE_PATHS: readonly string[] = ['/'];
+export const INDEXABLE_PATHS: readonly string[] = ['/', '/about'];
 
 export function sitemapEntries(origin: string, indexable: boolean, paths: readonly string[]): MetadataRoute.Sitemap {
   if (!indexable || !origin) return [];

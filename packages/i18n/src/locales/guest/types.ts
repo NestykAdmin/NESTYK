@@ -628,6 +628,57 @@ export interface GuestCopy {
     srt_red_north: string;
     srt_red_west: string;
   };
+  /**
+   * About page /about (design A "AboutAWeb / AboutAPhone", Mos 2 Dec 2026). Listing services only: the Agent CRM is
+   * sold separately. Page title is nav.about; the closing band reuses home.ctaTitle / home.ctaButton.
+   */
+  aboutPage: {
+    eyebrow: string;
+    /** "Find Your Happy Nest" in every language: the word "Happy" is drawn in brand yellow. */
+    title: string;
+    /** Also the page's meta description. */
+    intro: string;
+    startSearch: string;
+    /** Jumps to the services section on the same page. */
+    seeServices: string;
+    logoAlt: string;
+    servicesTitle: string;
+    servicesTagline: string;
+    /** "{count}": the step number (1–3). */
+    step: string;
+    findTitle: string;
+    findBody: string;
+    viewingTitle: string;
+    viewingBody: string;
+    signTitle: string;
+    signBody: string;
+    toolsTitle: string;
+    toolSearchTitle: string;
+    toolSearchBody: string;
+    toolMapTitle: string;
+    toolMapBody: string;
+    toolFilterTitle: string;
+    toolFilterBody: string;
+    toolDetailTitle: string;
+    toolDetailBody: string;
+    toolSaveTitle: string;
+    toolSaveBody: string;
+    tryTitle: string;
+    /** What each part of the name means. The marks themselves (Nest, Y, K) are the brand name and are not copy. */
+    nameTitle: string;
+    nestTitle: string;
+    nestBody: string;
+    yourTitle: string;
+    yourBody: string;
+    keyTitle: string;
+    keyBody: string;
+    smileTitle: string;
+    smileBody: string;
+    /** "Meet Nesty": the mascot, a little key from the K of the name. */
+    nestyEyebrow: string;
+    nestyTitle: string;
+    nestyBody: string;
+  };
 }
 
 export interface AreaInfoCopy {
