@@ -1,6 +1,7 @@
 import type { APIResponse } from '@playwright/test';
 import type { LifecycleAgentApi } from '../../src/api/lifecycle-write.api';
 import { qaAccounts, qaE2eTenant } from '../../src/config/qa-accounts';
+import { isSit } from '../../src/config/target';
 import { expectCodedError, expectJson } from '../../src/support/http';
 import {
   bangkokDate,
@@ -37,6 +38,9 @@ import { expect, test } from '../../src/write/write.fixture';
  * แก้แถวที่มีอยู่แล้ว (วัดจากห้องทดลองที่ API 4bb69d3 บนสภาพเดียวกับ PROD หลัง W1 ถึง W4 เมื่อ 19 พ.ย. 2026 ตัวนับจำนวนแถวไม่เห็น)
  *   - แถว users ของ qa-tenant: ตอนสร้างหนังสือจองของ FX-003 API เติมเลขบัตรทดสอบ (TEST_THAI_ID) กับสัญชาติในช่องที่ว่าง
  *     (ensurePartyLogin ใน party-login.ts) บัญชีนี้ทีมใช้ทดสอบในแอปด้วย ; qa-landlord ไม่เปลี่ยน
+ *     บน SIT (develop d00d0f1) ensurePartyLogin เติมช่องที่ว่างของบัญชีที่มีอยู่ 5 ช่อง (เบอร์ ชื่อ นามสกุล เลขบัตร สัญชาติ)
+ *     ทั้งของ qa-tenant และ qa-landlord (party-login.ts:197-207) จะเปลี่ยนจริงหรือไม่ขึ้นกับว่าโปรไฟล์บน SIT มีช่องว่างหรือไม่
+ *     Mos อนุญาตแล้ว (Teams 2 ธ.ค. 2026)
  *   - ผู้ติดต่อเบอร์ TEST_PHONE ของ qa-agent: POST /agent/rooms ใช้แถวเดิมเมื่อเบอร์ตรง และเขียนชื่อใหม่ทุกครั้ง
  *     (agent-rooms.service.ts:607-620) หลังรันชื่อของผู้ติดต่อนี้เป็น "E2E-FX-<รหัสรอบ>-002 Owner" รวมถึงในห้องของวงจรเช่าห้องที่ใช้แถวเดียวกัน
  *
@@ -176,6 +180,8 @@ test('FX-003 an active lease without a move-out and an unpaid rent bill for qa-t
     const existing = [...(await contracts(tenant.contracts())), ...(await contracts(landlord.contracts()))];
     const foreign = [...new Set(existing.filter((c) => !(c.property ?? '').startsWith(FIXTURE_PROPERTY_PREFIX)).map((c) => c.id))];
     expect(foreign, 'qa-tenant หรือ qa-landlord มีสัญญาที่ไม่ใช่ของไฟล์นี้ (id ตามนี้) ให้ถามทีมก่อนรัน เพราะการออกบิลจะออกให้สัญญาเหล่านี้ด้วย').toEqual([]);
+    // E2E_ENV=sit: Mos ให้ลงข้อมูลตั้งต้นครั้งเดียว (2 ธ.ค. 2026) ถ้ามีสัญญาของไฟล์นี้อยู่แล้ว แปลว่าเคยรันแล้ว หยุดก่อนเขียน (บอกแค่ id)
+    if (isSit()) expect(existing.map((c) => c.id), 'SIT มีสัญญา E2E-FX- ของ qa-tenant หรือ qa-landlord อยู่แล้ว (เคยลงข้อมูลตั้งต้นแล้ว)').toEqual([]);
     const tenantBefore = existing.map((c) => c.id);
 
     const deal = await dealToTenant(agent, label, qaAccounts.tenant.email, startDate, rentDueDay);

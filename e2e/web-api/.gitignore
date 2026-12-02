@@ -17,3 +17,5 @@ test-results-web-ui-portal-agent/
 blob-report/
 # session ของบัญชี QA ตอนรันชุดเว็บกับ SIT (มี token: src/web-ui/sit-sessions.ts) ลบเองเมื่อจบรอบ
 .auth-sit/
+# รายงาน json ของรอบลงข้อมูลตั้งต้นบน SIT (ขั้นที่ 154: ป้ายของข้อมูลกับ id ที่สร้าง)
+test-results-write-sit/

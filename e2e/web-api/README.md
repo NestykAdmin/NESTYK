@@ -192,7 +192,7 @@ npm test
 
 ถ้าทีมเปลี่ยนรายการบทบาทของ `agent/leads/*` หรือ `contracts/mine*` (2 กลุ่มที่ global-setup ใช้ยืนยันว่าบัญชี QA มีอยู่) ชุดเทสจะหยุดทั้งชุดที่ global-setup พร้อมข้อความบอกเส้นทาง แทนที่จะเห็นเป็นเทสที่ล้มรายข้อ ตั้งใจให้หยุดก่อนเรียก `POST /auth/sync`
 
-## รันกับ SIT (เพิ่ม 2 ธ.ค. 2026 ช่วงที่ 1: ชุด API และชุดเว็บ อ่านอย่างเดียว)
+## รันกับ SIT (เพิ่ม 2 ธ.ค. 2026 ช่วงที่ 1: ชุด API และชุดเว็บ อ่านอย่างเดียว ยกเว้นข้อมูลตั้งต้นของขั้นที่ 154)
 
 SIT คือระบบทดสอบของทีมบนอินเทอร์เน็ต (Mos แจ้งใน Teams 1 ธ.ค. 2026) เว็บ `https://sit.nestyk.com` API `https://api.sit.nestyk.com/api/v1` โค้ดเป็น branch `sit` (= develop) งานใน feature branch ที่ยังไม่เข้า develop ยังต้องเทสบนเครื่อง
 
@@ -207,12 +207,24 @@ SIT คือระบบทดสอบของทีมบนอินเท�
   - ถ้าเทสหมดเวลาระหว่างที่คำขอค้างอยู่ Playwright พิมพ์หัว Authorization (มี token) ใน call log สคริปต์ขั้นงานจึงปิดค่าหลัง `Bearer ` ก่อนเขียนไฟล์ผล และใช้ `--reporter=list` อย่างเดียว (รายงาน html ใน `playwright-report/` เก็บ call log ดิบ) ถ้ารันเองนอกสคริปต์ ห้ามส่งผลรันดิบหรือรายงาน html ให้ใคร
 - ตัวแปรที่ต้องไม่ตั้งเมื่อ `E2E_ENV=sit` (global-setup หยุดก่อนส่งคำขอแรก): ที่อยู่ของระบบอื่น (`E2E_API_BASE_URL` ฯลฯ), uuid ของบัญชี QA ทุกตัว (ค่าใน `Claude outputs/local-qa-uuids.env` เป็นของฐานในเครื่อง), `E2E_ALLOW_WRITES`, `E2E_WRITE_DB`, `E2E_WRITE_TARGET` รายการเต็มอยู่ที่ `SIT_FORBIDDEN_VARIABLES`
 - ค่าลับ: `E2E_SIT_PASSWORD` (รหัสผ่านบัญชี QA บน SIT ทุกบัญชีใช้รหัสเดียวกัน) กับ `E2E_SIT_SUPABASE_ANON_KEY` (anon key ของ Supabase SIT จาก Project Settings > API Keys แท็บ Legacy) ให้สคริปต์ขั้นงานตั้ง ห้ามวางในแชตหรือเขียนลงไฟล์ที่ git เก็บ
-- ช่วงที่ 1 หยุดทันทีเมื่อ `E2E_ENV=sit`: `npm run test:write` กับ `npm run test:web-ui-write` (เขียนข้อมูล) ชุดเว็บ `npm run test:web-ui` รันได้ตั้งแต่ขั้นที่ 152 (หัวข้อย่อยด้านล่าง)
+- ช่วงที่ 1 หยุดทันทีเมื่อ `E2E_ENV=sit`: `npm run test:web-ui-write` (เขียนข้อมูล) และ `npm run test:write` ยกเว้นรอบลงข้อมูลตั้งต้นของขั้นที่ 154 (หัวข้อย่อยด้านล่าง) ชุดเว็บ `npm run test:web-ui` รันได้ตั้งแต่ขั้นที่ 152
 - ไฟล์ที่ไม่รันเมื่อ `E2E_ENV=sit` (`testIgnore` ใน `playwright.config.ts`) เพราะเขียนข้อมูลได้เมื่อใช้ token จริง
   - `account-deletion.spec.ts`: RecentAuthGuard รับ token ที่เพิ่งล็อกอินด้วยรหัสผ่าน (`apps/api/src/auth/recent-auth.ts` amr ภายใน 5 นาที) ข้อ REAUTH_REQUIRED ของบัญชีจริงจะนัดลบหรือลบ qa-agent2 บน SIT
   - `auth-register.spec.ts`, `profile-avatar.spec.ts`: ถ้าตัวตรวจของ API พลาด จะสร้างบัญชีหรือเปลี่ยนรูป (เหมือนรอบ PROD)
 - ข้อที่ข้ามเมื่อ `E2E_ENV=sit`: `auth.spec.ts` ข้อ "rejects the retired role name owner" (SIT ปิดการขอบทบาท) และข้อ @known-bug API-001 (เกิดเฉพาะ API ที่รับบัตรผ่านนักพัฒนา)
 - ไฟล์ที่รัน: ชุด API อ่านอย่างเดียว 15 ไฟล์ (รายการในสคริปต์ขั้นที่ 145) SIT ยังไม่มีข้อมูล ข้อที่ต้องใช้ลีด ห้อง หรือสัญญาของ qa-agent จะข้ามหรือไม่ผ่าน
+
+### ข้อมูลตั้งต้นบน SIT (`npm run test:write` ด้วย `E2E_ENV=sit` ครั้งเดียว ขั้นที่ 154)
+
+- Mos อนุญาตใน Teams 2 ธ.ค. 2026 ให้ลงข้อมูลตั้งต้น FX-001 ถึง FX-003 (`tests/write/prod-fixtures.write.spec.ts`) บน SIT **ครั้งเดียว**: qa-e2e-tenant, qa-tenant, qa-landlord ลงนามเอกสาร และ qa-tenant สั่งออกบิลของสัญญา E2E- ได้, API เติมเลขบัตรทดสอบกับสัญชาติลงโปรไฟล์ qa-tenant ได้, บิล FX-003 ค้างไม่ชำระได้ ; Mos ยืนยันเพิ่มวันเดียวกัน: API เติมช่องที่ว่างในโปรไฟล์ qa-tenant และ qa-landlord ได้ และไฟล์ใน Storage ของ SIT อยู่ในขอบเขต
+  - ไฟล์ FX ใช้ผู้เรียกแค่ qa-agent, qa-tenant, qa-landlord (qa-e2e-tenant ไม่ได้ลงนาม ใช้แค่อีเมลตอนสร้างผู้เช่าใน FX-001 กับ FX-002)
+  - สิ่งที่สร้าง: ห้อง ลีด ข้อเสนอ ผู้เช่า อย่างละ 3, หนังสือแต่งตั้ง 2, หนังสือจอง 1 พร้อมใบเสร็จ, สัญญาเช่า 1 พร้อมใบแจ้งหนี้และใบเสร็จมัดจำ, บิล 2 ใบ (เดือนแรกยอด 0 ชำระแล้ว กับเดือนนี้ค้างชำระ), ไฟล์อัปโหลด 6 ไฟล์ ภาพลายเซ็น และ PDF ที่ระบบสร้างใน Storage ของ SIT ; แก้แถวเดิม: API เติมช่องที่ว่าง (เบอร์ ชื่อ นามสกุล เลขบัตร สัญชาติ) ของโปรไฟล์ qa-tenant และ qa-landlord ตอนสร้างหนังสือจอง (`party-login.ts` ของ develop) และชื่อผู้ติดต่อเบอร์ทดสอบของ qa-agent
+- ตัวกัน (`assertSitFixtureEnvironment` ใน `src/write/write-guard.ts`) ต้องเห็นครบ: `E2E_ALLOW_WRITES=yes`, `E2E_WRITE_DB=sit`, `E2E_SIT_FIXTURES=yes`, `E2E_ALLOW_FIXTURE_WRITES=yes` ; API ต้องเป็นของ SIT ; `.env.api` ต้องไม่มีรหัส project ของ Supabase SIT ; ไม่เริ่มช่วง 23:50 ถึง 00:10
+- ตัวแปร 4 ตัวนี้ยังอยู่ในรายการต้องห้ามของทุกชุดเมื่อ `E2E_ENV=sit` ยกเว้นใน global-setup ของ `npm run test:write` หลังตัวกันผ่าน
+- รันได้ไฟล์เดียว: `testMatch` ใน `playwright.write.config.ts` และ fixture อื่นของ `src/write/write.fixture.ts` หยุดเมื่อ `E2E_ENV=sit` (ยอมเฉพาะ `fixtureParties`) ใช้ token จากการล็อกอินด้วยรหัสผ่านแทนบัตรผ่านนักพัฒนา
+- รายงานเป็น list กับ json (`test-results-write-sit/fixtures.json` git ไม่เก็บ) ไม่สร้าง html
+- รันผ่านสคริปต์ขั้นที่ 154 เท่านั้น ตัวกันรันซ้ำหลักคือไฟล์ `Claude outputs/results/step154_sit_fixtures.started` ที่สคริปต์สร้างก่อนรัน (ไม่ยอมรันซ้ำเมื่อมีไฟล์นี้) ; ด่านเสริมในโค้ด: FX-003 หยุดก่อนเขียนถ้า qa-tenant หรือ qa-landlord มีสัญญาอยู่แล้ว จับได้เฉพาะรอบก่อนที่ไปถึงหนังสือจองแล้ว ถ้า FX-003 หยุด FX-001 กับ FX-002 ข้าม (serial) แต่ FX-001 กับ FX-002 เองไม่มีด่านของโค้ด
+- ข้อมูลที่สร้างบันทึกในทะเบียนข้อมูลทดสอบของ SIT ไม่มีเส้นทางลบ
 
 ### ชุดเว็บกับ SIT (`npm run test:web-ui` ด้วย `E2E_ENV=sit` เพิ่มในขั้นที่ 152)
 

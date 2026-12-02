@@ -15,7 +15,8 @@ import { LeadViewingsApi } from '../api/viewings.api';
 import { SelfOwnerRoomsApi } from '../api/self-owner-rooms.api';
 import { PartyContractsApi } from '../api/party-contracts.api';
 import { env } from '../config/env';
-import { allQaAccounts, malformedSelfOwnerUuidVariables, qaAccounts, qaAgent2, qaDevToken, qaE2eLandlord, qaE2eTenant, qaSelfOwner, qaSelfOwner2, type QaAccount } from '../config/qa-accounts';
+import { allQaAccounts, malformedSelfOwnerUuidVariables, qaAccounts, qaAgent2, qaAuthorization, qaE2eLandlord, qaE2eTenant, qaSelfOwner, qaSelfOwner2, type QaAccount } from '../config/qa-accounts';
+import { isSit } from '../config/target';
 import { assertEnvFileStorageIsLocal, assertWriteSetupDone, TEAM_DB_VARIABLE } from './write-guard';
 
 /**
@@ -139,16 +140,31 @@ interface WriteWorkerFixtures {
   runId: string;
 }
 
-/** สร้างตัวส่งคำขอด้วยบัตรผ่านของบัญชี QA 1 บัญชี baseURL ต้องปิดท้ายด้วย / (ดู relativePath ใน api-client.ts) */
-function contextFor(playwright: PlaywrightWorkerArgs['playwright'], token: string | null): Promise<APIRequestContext> {
+/** สร้างตัวส่งคำขอด้วยหัว Authorization ของบัญชี QA 1 บัญชี (null = ไม่ล็อกอิน) baseURL ต้องปิดท้ายด้วย / (ดู relativePath ใน api-client.ts) */
+function contextFor(playwright: PlaywrightWorkerArgs['playwright'], authorization: string | null): Promise<APIRequestContext> {
   return playwright.request.newContext({
     baseURL: `${env.apiBaseUrl}/`,
-    extraHTTPHeaders: token === null ? { Accept: 'application/json' } : { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    extraHTTPHeaders: authorization === null ? { Accept: 'application/json' } : { Accept: 'application/json', Authorization: authorization },
   });
 }
 
-function tokenOf(account: QaAccount): string {
-  return qaDevToken(account);
+/**
+ * หัว Authorization ของบัญชี: ระบบเดิมใช้บัตรผ่านนักพัฒนา (Bearer dev|uuid|email) ส่วน E2E_ENV=sit ใช้ token จากการล็อกอินด้วยรหัสผ่าน
+ *   ที่ global-setup ทำไว้ (qaAuthorization ใน src/config/qa-accounts.ts) หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid
+ *   หรือบน SIT ถ้าบัญชีนั้นล็อกอินไม่ผ่าน
+ */
+function authorizationOf(account: Pick<QaAccount, 'uuid' | 'uuidVariable' | 'email'>): string {
+  return qaAuthorization(account);
+}
+
+/**
+ * E2E_ENV=sit ยอมเฉพาะ fixtureParties (tests/write/prod-fixtures.write.spec.ts) ตามที่ Mos อนุญาต fixture อื่นหยุดก่อนสร้างผู้เรียก
+ *   เป็นด่านที่ 2 ต่อจาก testMatch ใน playwright.write.config.ts
+ */
+function refuseOnSit(fixture: string): void {
+  if (isSit()) {
+    throw new Error(`หยุดก่อนเรียก API: fixture ${fixture} ใช้บน SIT ไม่ได้ (E2E_ENV=sit ยอมเฉพาะ fixtureParties ของไฟล์ prod-fixtures.write.spec.ts)`);
+  }
 }
 
 
@@ -187,9 +203,10 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   writer: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('writer');
       // ขอ runId ไว้เพื่อให้ตัวกันทำงานก่อนสร้างผู้เรียกเสมอ
       void runId;
-      const context = await contextFor(playwright, tokenOf(qaAccounts.agent));
+      const context = await contextFor(playwright, authorizationOf(qaAccounts.agent));
       const client = new ApiClient(context);
       await use({ leads: new LeadsApi(client), listings: new ListingsApi(client), leadsWrite: new LeadsWriteApi(client) });
       await context.dispose();
@@ -199,12 +216,13 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   lifecycle: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('lifecycle');
       void runId;
       // เทสนี้อัปโหลดไฟล์ ถ้าค่าคงที่เป็น false ต้องให้ที่เก็บไฟล์อยู่เครื่องนี้ (ตรวจก่อนสร้างผู้เรียก ตอนนี้ข้ามเพราะทีมตกลงแล้ว)
       assertEnvFileStorageIsLocal();
-      // qaDevToken หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของบัญชีนั้น จึงอ่านบัตรผ่านครบทั้ง 3 ก่อนสร้างตัวส่งคำขอ
-      const tokens = [tokenOf(qaAccounts.agent), tokenOf(qaE2eTenant), tokenOf(qaE2eLandlord)];
-      const contexts = await Promise.all(tokens.map((token) => contextFor(playwright, token)));
+      // authorizationOf หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของบัญชีนั้น จึงอ่านบัตรผ่านครบทั้ง 3 ก่อนสร้างตัวส่งคำขอ
+      const authorizations = [authorizationOf(qaAccounts.agent), authorizationOf(qaE2eTenant), authorizationOf(qaE2eLandlord)];
+      const contexts = await Promise.all(authorizations.map((authorization) => contextFor(playwright, authorization)));
       const [agent, tenant, landlord] = contexts.map((context) => new ApiClient(context));
       await use({ agent: new LifecycleAgentApi(agent), tenant: new LifecyclePartyApi(tenant), landlord: new LifecyclePartyApi(landlord) });
       for (const context of contexts) await context.dispose();
@@ -217,9 +235,9 @@ export const test = base.extend<object, WriteWorkerFixtures>({
       void runId;
       // ไฟล์ข้อมูลตั้งต้นอัปโหลดไฟล์เหมือนเทสวงจรเช่าห้อง จึงตรวจที่เก็บไฟล์แบบเดียวกันก่อนสร้างผู้เรียก (ตอนนี้ข้ามเพราะทีมตกลงแล้ว)
       assertEnvFileStorageIsLocal();
-      // ไฟล์นั้นข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง uuid ของ qa-tenant หรือ qa-landlord qaDevToken จึงเป็นตาข่ายสำรอง
-      const tokens = [tokenOf(qaAccounts.agent), tokenOf(qaAccounts.tenant), tokenOf(qaAccounts.landlord)];
-      const contexts = await Promise.all(tokens.map((token) => contextFor(playwright, token)));
+      // ไฟล์นั้นข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง uuid ของ qa-tenant หรือ qa-landlord authorizationOf จึงเป็นตาข่ายสำรอง
+      const authorizations = [authorizationOf(qaAccounts.agent), authorizationOf(qaAccounts.tenant), authorizationOf(qaAccounts.landlord)];
+      const contexts = await Promise.all(authorizations.map((authorization) => contextFor(playwright, authorization)));
       const [agent, tenant, landlord] = contexts.map((context) => new ApiClient(context));
       await use({
         agent: new LifecycleAgentApi(agent),
@@ -234,10 +252,11 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   crossAgent: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('crossAgent');
       void runId;
-      // เทสข้อนี้ข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง E2E_QA_AGENT2_UUID (ดู tests/write/cross-agent.write.spec.ts) qaDevToken จึงเป็นตาข่ายสำรอง
-      const tokens = [tokenOf(qaAccounts.agent), tokenOf(qaAgent2)];
-      const contexts = await Promise.all(tokens.map((token) => contextFor(playwright, token)));
+      // เทสข้อนี้ข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง E2E_QA_AGENT2_UUID (ดู tests/write/cross-agent.write.spec.ts) authorizationOf จึงเป็นตาข่ายสำรอง
+      const authorizations = [authorizationOf(qaAccounts.agent), authorizationOf(qaAgent2)];
+      const contexts = await Promise.all(authorizations.map((authorization) => contextFor(playwright, authorization)));
       const [owner, intruder] = contexts.map((context) => crossAgentApis(new ApiClient(context)));
       await use({ owner, intruder });
       for (const context of contexts) await context.dispose();
@@ -247,9 +266,10 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   agent2Auth: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('agent2Auth');
       void runId;
-      // เทสรูปโปรไฟล์ข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง E2E_QA_AGENT2_UUID qaDevToken จึงเป็นตาข่ายสำรอง
-      const context = await contextFor(playwright, tokenOf(qaAgent2));
+      // เทสรูปโปรไฟล์ข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง E2E_QA_AGENT2_UUID authorizationOf จึงเป็นตาข่ายสำรอง
+      const context = await contextFor(playwright, authorizationOf(qaAgent2));
       await use(new AuthApi(new ApiClient(context)));
       await context.dispose();
     },
@@ -258,8 +278,9 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   shareWriter: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('shareWriter');
       void runId;
-      const agentContext = await contextFor(playwright, tokenOf(qaAccounts.agent));
+      const agentContext = await contextFor(playwright, authorizationOf(qaAccounts.agent));
       const client = new ApiClient(agentContext);
       await use({
         listings: new ListingsApi(client),
@@ -275,9 +296,10 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   selfOwners: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('selfOwners');
       void runId;
       assertSelfOwnerLocal();
-      // qaDevToken หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของเจ้าของห้อง (ไฟล์เทสข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง)
+      // authorizationOf หยุดพร้อมชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid ของเจ้าของห้อง (ไฟล์เทสข้ามก่อนถึง fixture ถ้ายังไม่ได้ตั้ง)
       const others: Array<[string, QaAccount]> = [
         ['qa-agent', qaAccounts.agent],
         ['qa-tenant', qaAccounts.tenant],
@@ -287,10 +309,10 @@ export const test = base.extend<object, WriteWorkerFixtures>({
       ];
       const usable = others.filter(([, account]) => account.uuid !== null);
       const contexts = await Promise.all([
-        contextFor(playwright, qaDevToken(qaSelfOwner)),
-        contextFor(playwright, qaDevToken(qaSelfOwner2)),
+        contextFor(playwright, authorizationOf(qaSelfOwner)),
+        contextFor(playwright, authorizationOf(qaSelfOwner2)),
         contextFor(playwright, null),
-        ...usable.map(([, account]) => contextFor(playwright, tokenOf(account))),
+        ...usable.map(([, account]) => contextFor(playwright, authorizationOf(account))),
       ]);
       const [a, b, anon, ...rest] = contexts.map((context) => new ApiClient(context));
       await use({
@@ -307,13 +329,14 @@ export const test = base.extend<object, WriteWorkerFixtures>({
 
   selfOwnerContracts: [
     async ({ playwright, runId }, use) => {
+      refuseOnSit('selfOwnerContracts');
       void runId;
       assertSelfOwnerLocal();
       const optional = [qaAccounts.tenant, qaAccounts.landlord].map((account) => (account.uuid === null ? null : account));
       const contexts = await Promise.all([
-        contextFor(playwright, qaDevToken(qaSelfOwner)),
-        contextFor(playwright, qaDevToken(qaSelfOwner2)),
-        ...optional.flatMap((account) => (account === null ? [] : [contextFor(playwright, tokenOf(account))])),
+        contextFor(playwright, authorizationOf(qaSelfOwner)),
+        contextFor(playwright, authorizationOf(qaSelfOwner2)),
+        ...optional.flatMap((account) => (account === null ? [] : [contextFor(playwright, authorizationOf(account))])),
       ]);
       const [a, b, ...rest] = contexts.map((context) => new PartyContractsApi(new ApiClient(context)));
       const [tenant, landlord] = optional.map((account) => (account === null ? null : rest.shift() ?? null));

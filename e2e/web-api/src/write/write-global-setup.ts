@@ -1,13 +1,15 @@
 import type { FullConfig } from '@playwright/test';
 import baseGlobalSetup from '../global-setup';
 import { env } from '../config/env';
-import { assertNotSitForWrites } from '../config/target';
+import { allowSitFixtureVariables, isSit } from '../config/target';
+import { nearMidnightReason } from './lifecycle-data';
 import {
   assertTeamWriteTarget,
   assertWriteEnvironment,
   makeRunId,
   PROD_WRITES_UNTIL,
   RUN_ID_VARIABLE,
+  SIT_WRITE_DB,
   TARGET_VARIABLE,
   TEAM_DB_VARIABLE,
   TEAM_DB_WRITES_AGREED,
@@ -25,9 +27,15 @@ import {
  *     และพิมพ์สถานะข้อตกลง ("ทีมตกลงแล้ว" กับฐานปลายทาง หรือสิ่งที่ผู้รันยืนยันเมื่อค่าคงที่เป็น false) กับที่อยู่ของ API ไว้ในผลรัน เพื่อตรวจย้อนหลังได้
  */
 export default async function writeGlobalSetup(config: FullConfig): Promise<void> {
-  // E2E_ENV=sit: ช่วงที่ 1 ของแผน SIT ไม่เขียนข้อมูล (src/config/target.ts)
-  assertNotSitForWrites('npm run test:write');
+  // E2E_ENV=sit: ยอมเฉพาะรอบลงข้อมูลตั้งต้นครั้งเดียวของขั้นที่ 154 (assertSitFixtureEnvironment ใน write-guard.ts)
   assertWriteEnvironment();
+  if (isSit()) {
+    // ตรวจตอนเริ่มรอบ ส่วนแต่ละข้อในไฟล์เทสตรวจซ้ำก่อนเริ่มข้อนั้น
+    const midnight = nearMidnightReason();
+    if (midnight !== null) throw new Error(`หยุดก่อนเรียก API: ${midnight}`);
+    // ตัวแปรของรอบนี้ผ่านตัวกันแล้ว จึงยกเว้นจากรายการต้องห้ามของ global-setup เดิม (sitConflicts) เฉพาะใน process นี้
+    allowSitFixtureVariables();
+  }
   if (config.workers !== 1) {
     throw new Error(
       `หยุดก่อนเรียก API: เทสที่เขียนข้อมูลต้องรันด้วย worker เดียว แต่รอบนี้ตั้งไว้ ${config.workers} worker\n` +
@@ -37,7 +45,9 @@ export default async function writeGlobalSetup(config: FullConfig): Promise<void
   await baseGlobalSetup();
   const runId = makeRunId();
   process.env[RUN_ID_VARIABLE] = runId;
-  const target = TEAM_DB_WRITES_AGREED
+  const target = isSit()
+    ? `ข้อมูลตั้งต้นบน SIT ครั้งเดียว (Mos อนุญาต FX-001 ถึง FX-003 วันที่ 2 ธ.ค. 2026) | ${TEAM_DB_VARIABLE}=${SIT_WRITE_DB}`
+    : TEAM_DB_WRITES_AGREED
     ? `ทีมตกลงแล้ว | ฐานปลายทาง ${describeWriteDb()}`
     : `ผู้รันยืนยัน ${TARGET_VARIABLE}=${process.env[TARGET_VARIABLE]} | DATABASE_URL ใน .env.api ชี้เครื่องนี้`;
   console.log(`[เทสเขียนข้อมูล] รหัสรอบ ${runId} | ${target} | API ${env.apiBaseUrl}`);

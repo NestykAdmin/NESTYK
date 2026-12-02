@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env } from '../config/env';
+import { ENV_VARIABLE, isSit, SIT, SIT_FIXTURES_VARIABLE } from '../config/target';
 
 /**
  * ตัวกันของเทสที่เขียนข้อมูลจริง (tests/write)
@@ -15,6 +16,7 @@ import { env } from '../config/env';
  *      เมื่อเป็น false: ผู้รันต้องตั้ง E2E_WRITE_TARGET=own-db เพื่อยืนยันว่า API ต่อฐานข้อมูลที่ QA เป็นเจ้าของ ไม่ใช่ของทีม
  *        และ DATABASE_URL ทุกบรรทัดในไฟล์ .env.api ที่รากของ repo ต้องชี้ไปที่เครื่องนี้ (assertEnvFileDatabaseIsLocal)
  *   3. API อยู่ในเครื่องที่รัน (localhost, 127.0.0.1 หรือ [::1])
+ *   ข้อยกเว้น E2E_ENV=sit (ขั้นที่ 154): ข้อ 2 กับ 3 ใช้ assertSitFixtureEnvironment แทน ยอมเฉพาะรอบลงข้อมูลตั้งต้นครั้งเดียวที่ Mos อนุญาต
  *   เทสที่อัปโหลดไฟล์ (วงจรเช่าห้อง) ตรวจเพิ่มใน fixture เฉพาะเมื่อ TEAM_DB_WRITES_AGREED = false: SUPABASE_URL ทุกบรรทัดใน .env.api
  *   ต้องชี้เครื่องนี้ด้วย (assertEnvFileStorageIsLocal)
  * ข้อจำกัด: API อ่าน .env.api ที่รากของ repo ครั้งเดียวตอนเปิด (apps/api/src/main.ts บรรทัด 5-21 ที่ qa/e2e a7eb77c) ส่วนตัวกันอ่านไฟล์ตอนรันเทส
@@ -296,8 +298,55 @@ export function assertTeamWriteTarget(now: Date = new Date(), path: string = ROO
   return declared;
 }
 
-/** ข้อ 1 ถึง 3: เรียกก่อนส่งคำขอแรกไปที่ API (รวมคำขอของ global-setup) */
+/** ค่าของ E2E_WRITE_DB ในรอบลงข้อมูลตั้งต้นบน SIT (ไม่ใช่ WriteDb เพราะไม่ได้เทียบกับ .env.api: ไม่มี API ในเครื่องที่ต่อ SIT) */
+export const SIT_WRITE_DB = 'sit';
+
+/** ไฟล์เทสไฟล์เดียวที่รันได้บน SIT (playwright.write.config.ts ใช้ตัวเดียวกัน) */
+export const SIT_FIXTURE_SPEC = /[\\/]prod-fixtures\.write\.spec\.ts$/;
+
+/**
+ * ตัวกันของรอบลงข้อมูลตั้งต้นบน SIT (E2E_ENV=sit, ขั้นที่ 154) ใช้แทนข้อ 2 กับ 3 ของหัวไฟล์
+ *   1. ตั้งครบ: E2E_ALLOW_WRITES=yes, E2E_WRITE_DB=sit, E2E_SIT_FIXTURES=yes, E2E_ALLOW_FIXTURE_WRITES=yes
+ *   2. API คือ API ของ SIT (ค่าตายตัวใน src/config/target.ts) ไม่ใช่ API ในเครื่อง
+ *   3. .env.api ที่รากของ repo (ถ้ามี) ต้องไม่มีรหัส project ของ Supabase SIT เลย
+ *      เหตุผล: Mos ห้ามรัน API บนเครื่องต่อฐาน SIT (งานตั้งเวลาจะทำงานซ้ำกับ server) ตรวจทั้งไฟล์ ไม่พิมพ์ค่า
+ *   ข้ออื่นที่ทำที่อื่น: เฉพาะไฟล์ prod-fixtures (testMatch ใน playwright.write.config.ts และ fixture อื่นหยุดใน write.fixture.ts),
+ *   worker เดียว (write-global-setup.ts), ไม่เริ่มช่วง 23:50 ถึง 00:10 (write-global-setup.ts และในไฟล์เทส),
+ *   รันครั้งเดียว (สคริปต์ขั้นที่ 154 สร้างไฟล์บอกว่าเริ่มแล้วก่อนรัน และ FX-003 หยุดก่อนเขียนถ้า qa-tenant หรือ qa-landlord มีสัญญาอยู่แล้ว)
+ */
+export function assertSitFixtureEnvironment(path: string = ROOT_ENV_API): void {
+  const required: Array<[string, string]> = [
+    [WRITE_SWITCH, 'yes'],
+    [TEAM_DB_VARIABLE, SIT_WRITE_DB],
+    [SIT_FIXTURES_VARIABLE, 'yes'],
+    ['E2E_ALLOW_FIXTURE_WRITES', 'yes'],
+  ];
+  const missing = required.filter(([name, value]) => process.env[name] !== value).map(([name, value]) => `${name}=${value}`);
+  if (missing.length > 0) {
+    throw new Error(
+      `หยุดก่อนเรียก API: ตั้ง ${ENV_VARIABLE}=sit กับชุดเขียนข้อมูล ซึ่งยอมเฉพาะรอบลงข้อมูลตั้งต้น FX-001 ถึง FX-003 แต่ยังไม่ได้ตั้ง ${missing.join(', ')}\n` +
+        'รอบนี้ต้องรันผ่านสคริปต์ขั้นที่ 154 เท่านั้น (Mos ให้รันครั้งเดียว)',
+    );
+  }
+  // ด่านเผื่อ: env.ts ใช้ที่อยู่ตายตัวของ SIT อยู่แล้วเมื่อ E2E_ENV=sit ข้อนี้จับกรณีที่ใครแก้ env.ts ในอนาคต
+  if (env.apiBaseUrl !== SIT.apiBaseUrl) {
+    throw new Error(`หยุดก่อนเรียก API: รอบลงข้อมูลตั้งต้นบน SIT ต้องยิง ${SIT.apiBaseUrl} แต่ที่อยู่ของ API คือ ${env.apiBaseUrl}`);
+  }
+  const sitRef = new URL(SIT.supabaseUrl).hostname.split('.')[0].toLowerCase();
+  if (existsSync(path) && readFileSync(path, 'utf8').toLowerCase().includes(sitRef)) {
+    throw new Error(
+      'หยุดก่อนเรียก API: .env.api ที่รากของ repo มีรหัส project ของ Supabase SIT (ไม่พิมพ์ค่า)\n' +
+        'Mos ห้ามรัน API บนเครื่องต่อฐาน SIT ให้เปลี่ยน .env.api กลับเป็นฐานในเครื่อง แล้วปิด API ที่เปิดค้างไว้ก่อนรัน',
+    );
+  }
+}
+
+/** ข้อ 1 ถึง 3: เรียกก่อนส่งคำขอแรกไปที่ API (รวมคำขอของ global-setup) E2E_ENV=sit ใช้ assertSitFixtureEnvironment แทน */
 export function assertWriteEnvironment(): void {
+  if (isSit()) {
+    assertSitFixtureEnvironment();
+    return;
+  }
   if (process.env[WRITE_SWITCH] !== 'yes') {
     throw new Error(
       `หยุดก่อนเรียก API: ยังไม่ได้ตั้ง ${WRITE_SWITCH}=yes\n` +
