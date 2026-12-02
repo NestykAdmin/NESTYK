@@ -42,3 +42,16 @@ test('viewings refresh the overview and only published rooms link to a listing',
   assert.match(page, /room\.published[\s\S]*?href=\{[^\n]*room\.publicPath[^\n]*\} target="_blank"/);
   assert.match(page, /<AdminDealViewingDialog[\s\S]*?roomId=\{room\.id\}[\s\S]*?onSaved=\{\(\) => \{[\s\S]*?reload\(\)/);
 });
+
+// QA Aof 2 Dec 2026: the tenant's requested time shows until an admin confirms it in the request queue.
+test('the deal shows the tenant\'s requested time only while the request is not confirmed', () => {
+  assert.match(page, /request && !\['scheduled', 'viewed', 'cancelled', 'closed'\]\.includes\(request\.status\)/);
+  assert.match(page, /copy\.requestedTime\.replace\('\{time\}', formatDateTime\(request\.preferredAt, locale\)/);
+  assert.match(page, /copy\.requestUnconfirmed/);
+  const root = path.resolve(__dirname, '../../..');
+  for (const lang of ['th', 'en', 'ja', 'zh']) {
+    const s = fs.readFileSync(path.join(root, `packages/i18n/src/locales/${lang}.ts`), 'utf8');
+    assert.match(s, /requestedTime: "[^"]*\{time\}[^"]*"/, lang);
+    assert.match(s, /requestUnconfirmed: "[^"]+"/, lang);
+  }
+});

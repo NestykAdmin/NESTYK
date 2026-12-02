@@ -552,6 +552,8 @@ export const th: TranslationSchema = {
       startDate: "วันเริ่มสัญญา",
       viewings: "นัดดูห้อง",
       noViewings: "ยังไม่มีนัดดูห้อง",
+      requestedTime: "ผู้เช่าขอเวลา {time}",
+      requestUnconfirmed: "ยังไม่ยืนยัน · ยืนยันเวลาได้ที่คิวคำร้องนัดดูห้อง",
       copied: "คัดลอกเบอร์โทรแล้ว",
       steps: {
         viewing: "นัดดูห้อง",
@@ -736,6 +738,13 @@ export const th: TranslationSchema = {
     },
   },
   selfOwnerWeb: {
+    viewingsPage: {
+      headerHint: 'นัดดูห้องของคุณ · NESTYK เป็นผู้นัดและพาผู้เช่าเข้าชม หน้านี้ดูได้อย่างเดียว',
+      emptyHint: 'เมื่อ NESTYK ยืนยันนัดดูห้องของคุณ นัดจะขึ้นที่นี่',
+      searchPlaceholder: 'ค้นหาห้องหรือชื่อผู้ชม',
+      visitor: 'คุณ{name}',
+      loadError: 'โหลดนัดดูห้องไม่สำเร็จ กรุณาลองใหม่',
+    },
     brandTag: 'OWNER WORKSPACE',
     workspaceLabel: 'พื้นที่เจ้าของ',
     main: 'ห้องของฉัน',

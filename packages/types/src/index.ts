@@ -12,5 +12,6 @@ export type { NearbyPlace, FacilityOption } from './nearby';
 export * from './agent-contracts';
 export * from './agent-tenants';
 export * from './self-owner-deal';
+export * from './self-owner-viewings';
 
 export * from './agent-dashboard';

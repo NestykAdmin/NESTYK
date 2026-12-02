@@ -160,6 +160,13 @@ test('the service reads one self owner deal: room, owner, tenant, documents and 
     ]],
     [E('self-owner-room-media').SelfOwnerRoomMediaEntity, [{ room_id: 15, is_cover: true, media_url: 'https://cdn/x.jpg' }]],
     [E('master-contract-type').MasterContractTypeEntity, [{ id: 6, term_months: 6 }, { id: 12, term_months: 12 }]],
+    // QA Aof 2 Dec 2026: the person's latest request on the room (other phones and rooms are not theirs).
+    [E('viewing-request').ViewingRequestEntity, [
+      { id: 2, self_owner_room_id: 15, contact_phone: '099', status: 'cancelled', preferred_at: new Date('2026-12-20T03:00:00Z'), scheduled_at: null },
+      { id: 7, self_owner_room_id: 15, contact_phone: '099', status: 'admin_handling', preferred_at: new Date('2026-12-31T02:00:00Z'), scheduled_at: null },
+      { id: 8, self_owner_room_id: 15, contact_phone: '081', status: 'new', preferred_at: new Date('2026-12-31T05:00:00Z'), scheduled_at: null },
+      { id: 9, self_owner_room_id: 11, contact_phone: '099', status: 'new', preferred_at: new Date('2026-12-31T06:00:00Z'), scheduled_at: null },
+    ]],
   ]);
   const service = new O.SelfOwnerDealOverviewService(fakeDb(tables));
   const o = await service.overview(21);
@@ -172,6 +179,7 @@ test('the service reads one self owner deal: room, owner, tenant, documents and 
   assert.deepEqual(o.documents.map((d) => [d.kind, d.contract?.contractNo ?? null]), [['broker_appointment', 'BA-1'], ['reservation', null], ['lease', null], ['renewal', null]]);
   assert.equal(o.documents[0].contract.ownerSignedAt, '2026-12-01T10:05:00.000Z');
   assert.deepEqual(o.viewings, [{ id: 3, scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', note: 'x' }]);
+  assert.deepEqual(o.request, { id: 7, status: 'admin_handling', preferredAt: '2026-12-31T02:00:00.000Z', scheduledAt: null });
   // The cancelled letter is not counted; the tenant has no ID number yet.
   assert.deepEqual(o.next, { kind: 'complete_tenant_profile', tenantId: 30 });
   await assert.rejects(service.overview(5), /Lead not found/);

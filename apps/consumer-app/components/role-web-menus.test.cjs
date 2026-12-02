@@ -74,8 +74,8 @@ test('self owner sidebar: my rooms (overview and rooms work, 19 Nov 2026), then 
   overview.onPress();
   listings.onPress();
   assert.deepEqual(calls, ['dashboard', 'listingRoom']);
-  // Contracts and bills/income open read-only pages since 24 Nov 2026; the rest stays "coming soon".
-  for (const item of rest.filter((i) => !['contracts', 'billsIncome'].includes(i.id))) {
+  // Contracts and bills/income open read-only pages since 24 Nov 2026, viewings since 2 Dec 2026; the rest stays "coming soon".
+  for (const item of rest.filter((i) => !['contracts', 'billsIncome', 'viewings'].includes(i.id))) {
     assert.equal(item.disabled, true, item.id);
     assert.equal(item.title, `${item.label} · Coming soon`);
   }
@@ -116,5 +116,22 @@ test('self owner sidebar opens the contracts and the bills and income pages (24 
   income.onPress();
   assert.deepEqual(calls, ['contracts', 'income']);
   assert.equal(items('dashboard').find((i) => i.id === 'contracts').active, false);
-  for (const id of ['interested', 'viewings', 'tenants', 'repairs']) assert.equal(items('dashboard').find((i) => i.id === id).disabled, true, id);
+  for (const id of ['interested', 'tenants', 'repairs']) assert.equal(items('dashboard').find((i) => i.id === id).disabled, true, id);
+});
+
+// «นัดดูห้อง» (Jom 2 Dec 2026): read-only viewings of the owner's rooms, on the agent calendar page.
+test('self owner sidebar opens the viewings calendar', () => {
+  const calls = [];
+  const items = (tab) => selfOwnerWebNavSections(copy, tab, (next) => calls.push(next)).flatMap((s) => s.items);
+  const viewings = items('calendar').find((i) => i.id === 'viewings');
+  assert.equal(viewings.disabled, undefined);
+  assert.equal(viewings.badge, undefined);
+  assert.equal(viewings.active, true);
+  assert.equal(items('dashboard').find((i) => i.id === 'viewings').active, false);
+  viewings.onPress();
+  assert.deepEqual(calls, ['calendar']);
+  const index = fs.readFileSync(path.join(__dirname, '../app/index.tsx'), 'utf8');
+  assert.match(index, /activeRole === 'self_owner' && activeTab === 'calendar'\) \{[\s\S]{0,200}<AgentCalendarPage[\s\S]{0,120}variant="selfOwner"/);
+  const routes = fs.readFileSync(path.join(__dirname, '../lib/app-routes.ts'), 'utf8');
+  assert.match(routes, /\{ path: \['viewings'\], state: \{ tab: 'calendar' \} \}/);
 });

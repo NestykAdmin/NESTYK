@@ -355,6 +355,8 @@ const ROUTE_PAGES: Record<UserRole, RoutePage[]> = {
     { path: ['rooms'], state: { tab: 'listingRoom' } },
     // Add a room (listing UI round, 20 Nov 2026, ClickUp z8rcteng6d)
     { path: ['rooms', 'new'], state: { tab: 'createListing' } },
+    // Viewings of the owner's rooms, read only (Jom 2 Dec 2026)
+    { path: ['viewings'], state: { tab: 'calendar' } },
     // Contracts and income, read only (24 Nov 2026, ClickUp z8rcteng6e / z8rcteng6f)
     { path: ['contracts'], state: { tab: 'contracts' } },
     { path: ['income'], state: { tab: 'income' } },

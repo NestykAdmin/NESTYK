@@ -552,6 +552,8 @@ export const en: TranslationSchema = {
       startDate: "Lease start",
       viewings: "Viewings",
       noViewings: "No viewings yet",
+      requestedTime: "Tenant asked for {time}",
+      requestUnconfirmed: "Not confirmed · confirm the time in the viewing request queue",
       copied: "Phone number copied",
       steps: {
         viewing: "Viewing",
@@ -736,6 +738,13 @@ export const en: TranslationSchema = {
     },
   },
   selfOwnerWeb: {
+    viewingsPage: {
+      headerHint: 'Viewings of your rooms · NESTYK books them and shows the room; this page is view only',
+      emptyHint: 'Viewings show here once NESTYK confirms them',
+      searchPlaceholder: 'Search a room or visitor',
+      visitor: '{name}',
+      loadError: 'Could not load viewings. Please try again.',
+    },
     brandTag: 'OWNER WORKSPACE',
     workspaceLabel: 'Owner workspace',
     main: 'My rooms',

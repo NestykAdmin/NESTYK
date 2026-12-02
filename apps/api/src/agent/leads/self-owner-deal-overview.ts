@@ -19,6 +19,7 @@ import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
 import { SelfOwnerRoomMediaEntity } from '../../entities/self-owner-room-media.entity';
 import { SelfOwnerRoomPriceEntity } from '../../entities/self-owner-room-price.entity';
 import { TenantEntity } from '../../entities/tenant.entity';
+import { ViewingRequestEntity } from '../../entities/viewing-request.entity';
 
 /**
  * C2 (admin web, Jom 1 Dec 2026): the admin's page of one self owner deal. The steps follow the self owner flow
@@ -144,7 +145,7 @@ export class SelfOwnerDealOverviewService {
     });
     if (!room) throw new NotFoundException('Room not found');
 
-    const [tenant, viewings, offer, contracts, prices, cover, yearTypes] = await Promise.all([
+    const [tenant, viewings, offer, contracts, prices, cover, yearTypes, request] = await Promise.all([
       lead.tenant_id != null ? m.findOne(TenantEntity, { where: { id: lead.tenant_id } }) : Promise.resolve(null),
       m.find(LeadViewingEntity, { where: { lead_id: lead.id, self_owner_room_id: room.id }, order: { scheduled_at: 'DESC', id: 'DESC' } }),
       m.findOne(DealOfferEntity, { where: { lead_id: lead.id, self_owner_room_id: room.id, status: Not('cancelled') }, order: { id: 'DESC' } }),
@@ -156,6 +157,10 @@ export class SelfOwnerDealOverviewService {
       m.find(SelfOwnerRoomPriceEntity, { where: { room_id: room.id }, order: { id: 'ASC' } }),
       m.findOne(SelfOwnerRoomMediaEntity, { where: { room_id: room.id, is_cover: true } }),
       m.find(MasterContractTypeEntity, { where: { term_months: 12 } }),
+      // QA Aof 2 Dec 2026: the person's latest request on the room (how createFromViewingRequest finds their deal).
+      lead.phone
+        ? m.findOne(ViewingRequestEntity, { where: { self_owner_room_id: room.id, contact_phone: lead.phone }, order: { id: 'DESC' } })
+        : Promise.resolve(null),
     ]);
     const yearIds = new Set(yearTypes.map((t) => t.id));
     const price = prices.find((p) => yearIds.has(p.contract_type_id)) ?? prices[0] ?? null;
@@ -237,6 +242,9 @@ export class SelfOwnerDealOverviewService {
           }
         : null,
       viewings: viewings.map((v) => ({ id: v.id, scheduledAt: iso(v.scheduled_at)!, status: v.status, note: v.note })),
+      request: request
+        ? { id: request.id, status: request.status, preferredAt: iso(request.preferred_at)!, scheduledAt: iso(request.scheduled_at) }
+        : null,
       offer: offer
         ? {
             id: offer.id,

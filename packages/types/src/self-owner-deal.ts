@@ -1,5 +1,6 @@
 import type { AgentContractStatus, DealOfferStatus } from "./agent-contracts";
 import type { LeadStatus, LeadViewingStatus } from "./leads";
+import type { ViewingRequestStatus } from "./viewing-requests";
 
 /**
  * C2 (admin web, Jom 1 Dec 2026): one self owner deal as the admin's deal page shows it
@@ -102,6 +103,16 @@ export type SelfOwnerDealOverview = {
     hasIdentityNumber: boolean;
   } | null;
   viewings: { id: number; scheduledAt: string; status: LeadViewingStatus; note: string | null }[];
+  /**
+   * QA Aof 2 Dec 2026: the person's latest viewing request on this room (same room and phone). While it is not
+   * confirmed, `preferredAt` is only what the tenant asked for: the admin confirms it in the request queue.
+   */
+  request: {
+    id: number;
+    status: ViewingRequestStatus;
+    preferredAt: string;
+    scheduledAt: string | null;
+  } | null;
   /** The deal's latest offer that is not cancelled; null when none was made. */
   offer: {
     id: number;

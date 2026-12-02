@@ -118,7 +118,7 @@ export function AdminSelfOwnerDealPage({
   const publicBase = guestWebBase(process.env.EXPO_PUBLIC_GUEST_WEB_URL) ?? '';
   const parties = new Intl.ListFormat(tags);
 
-  const renderOverview = ({ room, owner, tenant, offer, documents, steps, next, viewings }: SelfOwnerDealOverview) => {
+  const renderOverview = ({ room, owner, tenant, offer, documents, steps, next, viewings, request }: SelfOwnerDealOverview) => {
     const runAction = (action: SelfOwnerDealNextAction) => {
       if (action.kind === 'schedule_viewing') {
         setViewingDialog({ viewing: viewings.find((viewing) => viewing.status === 'scheduled') ?? null });
@@ -218,6 +218,15 @@ export function AdminSelfOwnerDealPage({
             <WebCard title={copy.viewings} testID="admin-deal-viewings" actions={next?.kind === 'schedule_viewing' ? (
               <button type="button" className="awu-btn" onClick={() => runAction(next)}>{viewingCopy.book}</button>
             ) : undefined}>
+              {/* QA Aof 2 Dec 2026: the time the tenant asked for, until an admin confirms it in the request queue. */}
+              {request && !['scheduled', 'viewed', 'cancelled', 'closed'].includes(request.status) ? (
+                <div className="asd-row asd-request" data-testid="admin-deal-requested-time">
+                  <div>
+                    <strong>{copy.requestedTime.replace('{time}', formatDateTime(request.preferredAt, locale) ?? '')}</strong>
+                    <span className="asd-muted">{copy.requestUnconfirmed}</span>
+                  </div>
+                </div>
+              ) : null}
               {viewings.length ? (
                 <ul className="asd-list">
                   {viewings.map((viewing) => {

@@ -551,6 +551,8 @@ export const zh: TranslationSchema = {
       startDate: "租约开始日",
       viewings: "看房预约",
       noViewings: "暂无看房预约",
+      requestedTime: "租客希望时间 {time}",
+      requestUnconfirmed: "尚未确认 · 请在看房申请队列中确认时间",
       copied: "电话号码已复制",
       steps: {
         viewing: "看房",
@@ -735,6 +737,13 @@ export const zh: TranslationSchema = {
     },
   },
   selfOwnerWeb: {
+    viewingsPage: {
+      headerHint: '您房间的看房预约 · 由 NESTYK 预约并带看，本页仅供查看',
+      emptyHint: 'NESTYK 确认看房后会显示在这里',
+      searchPlaceholder: '搜索房间或看房人',
+      visitor: '{name}',
+      loadError: '看房预约加载失败，请重试。',
+    },
     brandTag: 'OWNER WORKSPACE',
     workspaceLabel: '房东工作区',
     main: '我的房间',

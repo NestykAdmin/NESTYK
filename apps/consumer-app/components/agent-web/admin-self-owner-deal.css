@@ -171,3 +171,10 @@
   .asd-columns { grid-template-columns: minmax(0, 1fr); }
   .asd-row { flex-wrap: wrap; }
 }
+
+/* QA Aof 2 Dec 2026: the tenant's requested time, not confirmed yet. */
+.asd-request {
+  border-left: 3px solid var(--aw-warn, #f0b33a);
+  padding-left: var(--aw-s3);
+}
+.asd-request > div { display: flex; flex-direction: column; gap: 2px; }

@@ -16,6 +16,7 @@ import { isNestyk, roomRowScope, roomRowScopeSql, userIdOf, type DealActor } fro
 import { roomColumns } from '../deal-room';
 import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
 import { ViewingRequestEntity } from '../../entities/viewing-request.entity';
+import { requestViewingNote } from '../../viewing-requests/request-deal-sync';
 
 const LEAD_MAX_PINS = 3;
 
@@ -348,7 +349,7 @@ export class AgentLeadsService {
         order: { id: 'DESC' },
       });
       if (existing) return existing.id;
-      const note = `จากคำร้องนัดดูห้อง #${request.id}`;
+      const note = requestViewingNote(request.id);
       const notes = [note, request.message?.trim()].filter(Boolean).join(' · ').slice(0, 500);
       const input = {
         name: request.contact_name, phone: request.contact_phone, email: request.contact_email,

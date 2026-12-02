@@ -5,6 +5,7 @@ import { AgentLeadFormPage } from '../components/agent-web/AgentLeadFormPage';
 import type { LeadFormBind } from '../components/agent-web/AgentLeadFormPage.types';
 import { calendarDateKey } from '../lib/agent-calendar-demo';
 import { useAgentCalendarViewings } from '../lib/agent-calendar-viewings';
+import { selfOwnerViewingRows, useSelfOwnerViewings } from '../lib/self-owner-viewings';
 import { getAgentLead } from '../lib/agent-leads-api';
 import { tenantRoomOptions } from '../lib/agent-tenants-api';
 import { useLeadRoomViewing } from '../lib/use-lead-room-viewing';
@@ -976,7 +977,9 @@ export function AppHomeScreen() {
           ? t.selfOwnerWeb.contracts // the agent's "contracts" tab title is "tenants"; the owner's page is contracts (24 Nov 2026)
           : activeRole === 'self_owner' && activeTab === 'income'
             ? t.selfOwnerWeb.billsIncome
-            : getScreenTitle(activeTab, t);
+            : activeRole === 'self_owner' && activeTab === 'calendar'
+              ? t.selfOwnerWeb.viewings
+              : getScreenTitle(activeTab, t);
   /** Contract side shown in the party inbox ('owner' = landlord side of a contract, not a role). */
   const partyRole: ContractParty = activeRole === 'tenant' ? 'tenant' : 'owner';
   const partyAccent = tokens.colors.roles[CONTRACT_PARTY_ROLE[partyRole]];
@@ -1261,6 +1264,13 @@ export function AppHomeScreen() {
     refreshToken: calendarReloadToken,
     onSettled: finishPageRefresh,
   });
+  // Self owner «นัดดูห้อง» (Jom 2 Dec 2026): the viewings NESTYK booked on the owner's rooms, read only.
+  const selfOwnerViewings = useSelfOwnerViewings({
+    enabled: activeRole === 'self_owner' && activeTab === 'calendar' && isAuthenticated,
+    accountId: session?.userId ?? null,
+    refreshToken: calendarReloadToken,
+    onSettled: finishPageRefresh,
+  });
 
   useEffect(() => {
     // A completion from a previous tab/role must never stop a newer refresh.
@@ -1280,7 +1290,7 @@ export function AppHomeScreen() {
       void selfOwnerRoomStore.refresh().finally(() => finishPageRefresh(token));
     } else if (activeRole === 'agent' && activeTab === 'dashboard') {
       setDashboardRefreshKey(token);
-    } else if (activeRole === 'agent' && activeTab === 'calendar') {
+    } else if ((activeRole === 'agent' || activeRole === 'self_owner') && activeTab === 'calendar') {
       setCalendarReloadToken(token);
     } else if ((activeRole === 'tenant' || activeRole === 'landlord') && activeTab === 'dashboard') {
       setBillsReloadToken(token);
@@ -1441,6 +1451,24 @@ export function AppHomeScreen() {
 
   const renderTabBody = () => {
     // Self owner pages first: the landlord's "income" tab and the agent's "contracts" card below match any role.
+    if (activeRole === 'self_owner' && activeTab === 'calendar') {
+      // «นัดดูห้อง» (Jom 2 Dec 2026): the agent's calendar page, read only (no move/cancel: NESTYK books viewings).
+      return (
+        <AgentCalendarPage
+          key={session?.userId ?? 'guest'}
+          variant="selfOwner"
+          viewings={selfOwnerViewingRows(selfOwnerViewings.rows, t.selfOwnerWeb.viewingsPage.visitor)}
+          status={selfOwnerViewings.status}
+          onRetry={() => setCalendarReloadToken(++refreshSequence.current)}
+          onSaved={() => undefined}
+          selectedDate={calendarSelectedDate}
+          onSelectDate={setCalendarSelectedDate}
+          visibleMonth={calendarMonth}
+          onMonthChange={setCalendarMonth}
+        />
+      );
+    }
+
     if (activeRole === 'self_owner' && activeTab === 'contracts') {
       // Read-only contracts (24 Nov 2026, ClickUp z8rcteng6e): NESTYK admin will create them; demo until then.
       return isSelfOwnerWeb ? (

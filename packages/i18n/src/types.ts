@@ -548,6 +548,9 @@ export interface TranslationSchema {
       startDate: string;
       viewings: string;
       noViewings: string;
+      /** QA Aof 2 Dec 2026: the tenant's requested time, not confirmed yet ({time}). */
+      requestedTime: string;
+      requestUnconfirmed: string;
       copied: string;
       steps: {
         viewing: string;
@@ -737,6 +740,15 @@ export interface TranslationSchema {
   };
   /** Self owner copy (round 2). Also used by the phone home card, not only by the web shell. */
   selfOwnerWeb: {
+    /** «นัดดูห้อง» (Jom 2 Dec 2026): the agent calendar, read only, for the viewings NESTYK booked on the owner's rooms. */
+    viewingsPage: {
+      headerHint: string;
+      emptyHint: string;
+      searchPlaceholder: string;
+      /** The visitor, first name only: "{name}". */
+      visitor: string;
+      loadError: string;
+    };
     brandTag: string;
     workspaceLabel: string;
     main: string;

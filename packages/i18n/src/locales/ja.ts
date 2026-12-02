@@ -552,6 +552,8 @@ export const ja: TranslationSchema = {
       startDate: "契約開始日",
       viewings: "内見",
       noViewings: "内見の予定はまだありません",
+      requestedTime: "入居希望者の希望日時 {time}",
+      requestUnconfirmed: "未確定 · 内見リクエスト一覧で日時を確定してください",
       copied: "電話番号をコピーしました",
       steps: {
         viewing: "内見",
@@ -736,6 +738,13 @@ export const ja: TranslationSchema = {
     },
   },
   selfOwnerWeb: {
+    viewingsPage: {
+      headerHint: 'お部屋の内見予定 · 予約と案内はNESTYKが行います（閲覧のみ）',
+      emptyHint: 'NESTYKが内見を確定すると、ここに表示されます',
+      searchPlaceholder: '部屋名・内見者名で検索',
+      visitor: '{name}様',
+      loadError: '内見予定を読み込めませんでした。もう一度お試しください。',
+    },
     brandTag: 'OWNER WORKSPACE',
     workspaceLabel: 'オーナーワークスペース',
     main: 'マイルーム',
