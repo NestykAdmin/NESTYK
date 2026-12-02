@@ -47,7 +47,14 @@ function mockRooms(template: SoRoomRow, count: number): SoRoomRow[] {
 }
 
 /** งวด (YYYY-MM) ของเดือนนี้กับเดือนก่อน และวันสุดท้ายของเดือนนี้ ตามเวลากรุงเทพ (แอปใช้ bangkokToday ; lib/self-owner-contracts.ts) */
-function bangkokPeriods(): { thisPeriod: string; prevPeriod: string; prevPrevPeriod: string; lastDay: string; thisMonthName: string } {
+function bangkokPeriods(): {
+  thisPeriod: string;
+  prevPeriod: string;
+  prevPrevPeriod: string;
+  lastDay: string;
+  thisMonthName: string;
+  prevMonthName: string;
+} {
   const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);
   const pad = (n: number) => String(n).padStart(2, '0');
   const back = (k: number) => {
@@ -55,9 +62,12 @@ function bangkokPeriods(): { thisPeriod: string; prevPeriod: string; prevPrevPer
     return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
   };
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  // ชื่อเดือนแบบเดียวกับ nameOf ของหน้า (SelfOwnerIncomePage.web.tsx:75-77 ; en-GB จาก SELF_OWNER_LOCALE_TAG lib/self-owner-dashboard.ts:37)
-  const thisMonthName = new Date(Date.UTC(year, month - 1, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
-  return { thisPeriod: back(0), prevPeriod: back(1), prevPrevPeriod: back(2), lastDay: `${year}-${pad(month)}-${pad(days)}`, thisMonthName };
+  // ชื่อเดือนแบบเดียวกับ nameOf ของหน้า (SelfOwnerIncomePage.web.tsx:79-80 ที่ 5dfe967 ; en-GB จาก SELF_OWNER_LOCALE_TAG lib/self-owner-dashboard.ts:37)
+  const nameOf = (k: number) => {
+    const index = year * 12 + (month - 1) - k;
+    return new Date(Date.UTC(Math.floor(index / 12), index % 12, 15)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+  };
+  return { thisPeriod: back(0), prevPeriod: back(1), prevPrevPeriod: back(2), lastDay: `${year}-${pad(month)}-${pad(days)}`, thisMonthName: nameOf(0), prevMonthName: nameOf(1) };
 }
 
 /** บิลจำลองของ GET /bills/received (ชนิด TenantBill: packages/types/src/contracts.ts:44-82) ห้อง self-owner ตั้งต้น id 1 */
@@ -332,7 +342,7 @@ test.describe('contracts and income pages', () => {
     //   แอปเรียก POST /bills/received/refresh (ออกบิลที่ถึงกำหนด) แล้วตามด้วย GET /bills/received
     //   POST ถูกตัวกันตัดเป็นชนิด bill-write เสมอ (guard.ts:121) แอปข้ามความล้มเหลวนั้น (STORE:633 ที่ 614e7fa) จึงไม่มีการเขียนฐาน
     //   GET จำลองคำตอบด้วย page.route (ไม่ถึง API) เพื่อคุมสถานะของแต่ละแถวได้ ; ข้อความของสถานะ en.ts:766-770
-    const { thisPeriod, prevPeriod, prevPrevPeriod, lastDay, thisMonthName } = bangkokPeriods();
+    const { thisPeriod, prevPeriod, prevPrevPeriod, lastDay, thisMonthName, prevMonthName } = bangkokPeriods();
     const nowIso = new Date().toISOString();
     const bills = [
       mockBill(910001, thisPeriod, { status: 'paid', paidAt: nowIso, slipSubmittedAt: nowIso }),
@@ -361,13 +371,26 @@ test.describe('contracts and income pages', () => {
     const rows = page.locator('[data-testid^="self-owner-income-table.row."]');
     const prev = root.getByRole('button', { name: SO.income.prevMonth });
     const monthOfTable = page.getByTestId('self-owner-income-table').locator('table');
+    // ช่องเลือกเดือน: option ทุกตัวใช้ชื่อเดือนแบบเดียวกับป้ายตาราง (nameOf SelfOwnerIncomePage.web.tsx:79-80 ที่ 5dfe967) ค่าคือเลขลำดับ (:142-144)
+    const monthSelect = root.getByRole('combobox', { name: SO.income.month, exact: true });
+    const pickedMonth = monthSelect.locator('option:checked');
 
-    // เดือนที่แสดงกับลูกศร: หน้าจำเดือนเป็นเลขลำดับที่คิดครั้งเดียวตอนเปิดหน้า (SelfOwnerIncomePage.web.tsx:45 ที่ 614e7fa)
-    //   แต่รายการเดือนเปลี่ยนหลังเปิดหน้า (ข้อมูลตัวอย่าง → กำลังโหลด → บิลจริง) ถ้าแดง 2 บรรทัดนี้ แปลว่าหน้าแสดงเดือนผิดหรือลูกศรค้าง
-    //   ซึ่งเป็นบั๊กของหน้า ไม่ใช่ของเทส (ป้ายเดือนคือ aria-label ของตาราง nameOf :75-77 ภาษา en-GB)
-    //   รอให้หน้าพร้อมก่อน (ตัวกรองปิดเมื่อยังโหลด :148) ไม่อย่างนั้นป้ายเดือนระหว่างโหลดเป็นเดือนนี้เสมอ (STORE:603)
+    // เดือนที่แสดง ลูกศร และช่องเลือกเดือน หลังรายการเดือนเปลี่ยน (ข้อมูลตัวอย่าง → กำลังโหลด → บิลจริง)
+    //   614e7fa: เลขลำดับคิดครั้งเดียวตอนเปิดหน้า ลูกศรเดือนก่อนค้าง (QA แจ้ง 1 ธ.ค. 2026 ขั้นที่ 136, 140)
+    //   5dfe967: เก็บเดือนที่เลือกเป็นปี/เดือน แล้วคิดเลขลำดับใหม่ทุกครั้งที่รายการเปลี่ยน (shownMonthIndex lib/self-owner-month-pick.ts ; หน้า :48)
+    //   Jom ขอให้ตรวจว่าช่องเลือกเดือนตรงกับเดือนที่แสดงด้วย (Teams NESTYK [DEV] 1 ธ.ค. 2026)
+    //   รอให้หน้าพร้อมก่อน (ตัวกรองปิดเมื่อยังโหลด :152) ไม่อย่างนั้นป้ายเดือนระหว่างโหลดเป็นเดือนนี้เสมอ
     await expect(root.getByRole('combobox', { name: SO.filterLabel, exact: true }), 'หน้ารายรับต้องโหลดบิลเสร็จ').toBeEnabled();
+    // ป้ายข้อมูลตัวอย่างหาย + ตัวกรองเปิดได้ = บิลจริงมาแล้ว (isDemoPreview เป็นเท็จเมื่อ source = api: STORE:690)
+    await expect(root.getByRole('note'), 'หน้าต้องเปลี่ยนจากข้อมูลตัวอย่างเป็นบิลจริง').toHaveCount(0);
+    // ถ้ารันคร่อมการขึ้นเดือนใหม่ตามเวลากรุงเทพ แอปจะคิดเดือนต่างจากเทส (ไม่ใช่บั๊ก) จึงข้ามแทนการแดง
+    test.skip(bangkokPeriods().thisPeriod !== thisPeriod, 'รันคร่อมการขึ้นเดือนใหม่ตามเวลากรุงเทพ ให้รันใหม่');
+    // ตัวเลือกมีแค่เดือนนี้กับเดือนก่อน (บิลห้องนายหน้า 2 เดือนก่อนไม่นับ) เรียงจากใหม่ไปเก่า
+    //   (Jom 24 พ.ย. 2026: "newest first" :138 ; option สร้างจาก months ที่เรียงเก่าไปใหม่แล้ว reverse :143)
+    //   ตรวจข้อนี้ก่อน เพราะยืนยันว่ารายการเดือนมาจากบิลจริงแล้ว ไม่ใช่ข้อมูลตัวอย่างหรือระหว่างโหลด
+    await expect(monthSelect.locator('option'), 'ตัวเลือกเดือนต้องมาจากบิลของห้อง self-owner เท่านั้น').toHaveText([thisMonthName, prevMonthName]);
     await expect(monthOfTable, 'หลังโหลดบิลต้องแสดงเดือนนี้').toHaveAttribute('aria-label', thisMonthName);
+    await expect(pickedMonth, 'ช่องเลือกเดือนต้องตรงกับเดือนที่แสดง').toHaveText(thisMonthName);
     await expect(prev, 'มีบิลเดือนก่อน ลูกศรเดือนก่อนต้องกดได้').toBeEnabled();
 
     // เดือนนี้: 4 แถวของห้อง self-owner พร้อมสถานะถูกต้อง ไม่มีบิลห้องนายหน้า และไม่มีป้ายข้อมูลตัวอย่างแล้ว
@@ -395,8 +418,17 @@ test.describe('contracts and income pages', () => {
     await prev.click();
     await expect(rows).toHaveCount(1);
     await expect(row(910006)).toContainText(SO.income.paid);
+    await expect(monthOfTable).toHaveAttribute('aria-label', prevMonthName);
+    await expect(pickedMonth, 'กดลูกศรแล้วช่องเลือกเดือนต้องเปลี่ยนตาม').toHaveText(prevMonthName);
     await expect(prev, 'ไม่มีเดือนที่เก่ากว่านี้ (บิลห้องนายหน้าไม่นับ)').toBeDisabled();
     await root.getByRole('button', { name: SO.income.nextMonth }).click();
     await expect(rows).toHaveCount(4);
+    await expect(pickedMonth).toHaveText(thisMonthName);
+
+    // เลือกจากช่องเลือกเดือนแทนลูกศร: ตาราง ป้าย และลูกศรต้องตามกัน (setIndex :142)
+    await monthSelect.selectOption({ label: prevMonthName });
+    await expect(rows).toHaveCount(1);
+    await expect(monthOfTable).toHaveAttribute('aria-label', prevMonthName);
+    await expect(prev).toBeDisabled();
   });
 });

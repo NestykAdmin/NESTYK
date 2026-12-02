@@ -74,20 +74,6 @@ async function startSigning(page: Page, guard: RequestGuard, contract: SoContrac
   return ui;
 }
 
-/**
- * รอ 2 เฟรมของเบราว์เซอร์แล้วอีก 1 รอบงาน ก่อนกด Escape หลังติ๊ก (ทางชั่วคราว: เป็นการรอเฟรม ไม่ใช่การรอเงื่อนไข)
- *   หน้าเซ็นบอกกล่องว่า "ติ๊กแล้ว" ผ่าน useEffect (onDirtyChange: SelfOwnerContractSignFlow.web.tsx:96-102 ที่ 614e7fa)
- *   และบนหน้าไม่มีสัญญาณให้รอว่ากล่องรับรู้แล้ว ทุกทางที่ตรวจได้ (Esc, X, คลิกนอกกล่อง, Back) ปิดกล่องถ้ายังไม่รับรู้
- *   ขั้นที่ 137 (1 ธ.ค. 2026): ติ๊กแล้วมี page.evaluate คั่น 2 ครั้งก่อนกด Escape กล่องปิดโดยไม่ถาม 2 รอบจาก 2
- *   ทั้งที่ Chrome ส่ง cancel ที่ยกเลิกได้และหน้ายกเลิกแล้ว ส่วนรอ 1 วินาทีก่อนกด และกดปุ่ม Back กล่องถามขึ้น
- *   (อนุมาน) กล่องยังไม่รู้ว่าติ๊กแล้วในช่วงนั้น ช่วงนี้ยาวเท่าไรยังไม่รู้ ขั้นที่ 138 วัดเพิ่ม และแจ้งทีมขอสัญญาณบนหน้าหรือส่ง dirty ทันที
- */
-async function settle(page: Page): Promise<void> {
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))),
-  );
-}
-
 /** ขั้นที่ 1 ครบ: เลื่อน PDF จนสุด ติ๊ก แล้วกดถัดไป */
 async function passReview(page: Page, ui: SelfOwnerContracts): Promise<void> {
   await ui.readToEnd();
@@ -189,6 +175,8 @@ test.describe('signing without saving a signature', () => {
   test('Escape closes signing at once before the tick, and asks first after the tick and on the pad', async ({ page, loginAs, guard }) => {
     // QA แจ้ง 1 ธ.ค. 2026 ทีมแก้ใน 614e7fa (SelfOwnerContractsPage.web.tsx:117-126, 160-186 ; SelfOwnerContractSignFlow.web.tsx:96)
     //   dirty = ติ๊กแล้ว หรืออยู่ขั้นวาดลายเซ็น ; Esc คลิกนอกกล่อง X หรือ Back เมื่อ dirty ขึ้นกล่อง self-owner-contract-leave ก่อน
+    //   5dfe967: ช่องติ๊กและปุ่ม Next บอกกล่องทันทีในตัวจัดการ event (reportDirty FLOW:100, :176, :187) ไม่ต้องรอ useEffect (:101-104)
+    //   ขั้นที่ 137-138 ที่ 614e7fa: กด Esc ทันทีหลังติ๊ก กล่องปิดโดยไม่ถาม 3/3 ; ข้อนี้จึงกด Esc ทันทีโดยไม่รอ เพื่อจับถ้าช่วงนั้นกลับมา
     //   Jom ขอให้ลอง Esc 3 จังหวะ: ก่อนติ๊ก หลังติ๊ก และตอนวาดลายเซ็น ทุกจังหวะต้องไม่ส่งลายเซ็น
     const sign = await fakeSign(page, 500);
     const renewal = unsignedRenewal(await openContracts(page, loginAs));
@@ -206,7 +194,6 @@ test.describe('signing without saving a signature', () => {
       const ui = await startSigning(page, guard, renewal);
       await ui.readToEnd();
       await page.getByTestId('soc-sign-accept').check();
-      await settle(page);
       await page.keyboard.press('Escape');
       await expect(leave).toBeVisible();
       await expect(leave).toContainText(SO.contracts.leave.title);
@@ -225,8 +212,6 @@ test.describe('signing without saving a signature', () => {
       const ui = await startSigning(page, guard, renewal);
       await passReview(page, ui);
       await ui.drawSignature();
-      // dirty ของขั้นนี้มาจาก shown === "sign" (FLOW:96) ผ่าน effect เดียวกัน จึงรอแบบเดียวกัน
-      await settle(page);
       await page.keyboard.press('Escape');
       await expect(leave).toBeVisible();
       await page.getByTestId('soc-leave-confirm').click();
@@ -240,7 +225,6 @@ test.describe('signing without saving a signature', () => {
       const ui = await startSigning(page, guard, renewal);
       await ui.readToEnd();
       await page.getByTestId('soc-sign-accept').check();
-      await settle(page);
       await page.keyboard.press('Escape');
       await expect(leave).toBeVisible();
       await page.keyboard.press('Escape');

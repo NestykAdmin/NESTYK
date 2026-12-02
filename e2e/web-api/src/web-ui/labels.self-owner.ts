@@ -45,8 +45,10 @@ export const SO = {
     signedAll: 'All parties have signed. The contract is in force.',
     waitingOthers: 'You have signed. Waiting for the other party.',
   },
-  /** selfOwnerIncome (en.ts:756-777 ที่ 614e7fa) */
+  /** selfOwnerIncome (en.ts:756-777 ที่ 614e7fa และ 5dfe967) */
   income: {
+    /** ป้ายของช่องเลือกเดือน (en.ts:773) */
+    month: 'Month',
     prevMonth: 'Previous month',
     nextMonth: 'Next month',
     // สถานะของแถว (en.ts:766-770 ที่ 614e7fa)
