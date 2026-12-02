@@ -1,6 +1,7 @@
 import webUiGlobalSetup from '../web-ui-global-setup';
 import { webUiEnv } from '../web-ui-env';
 import { assertWebWriteAllowed, WEB_WRITE_RUN_ID } from './web-write-env';
+import { assertNotSitForWrites } from '../../config/target';
 
 /**
  * global-setup ของเทสเขียนข้อมูลบนเว็บ (playwright.web-ui-write.config.ts)
@@ -10,6 +11,8 @@ import { assertWebWriteAllowed, WEB_WRITE_RUN_ID } from './web-write-env';
  *   3. ตั้งรหัสรอบ (วันเวลาที่เริ่มรัน) ให้ทุกข้อใส่ในข้อมูลที่เขียน และพิมพ์ไว้ในผลรัน
  */
 export default async function webWriteGlobalSetup(): Promise<void> {
+  // E2E_ENV=sit: ช่วงที่ 1 ของแผน SIT ไม่เขียนข้อมูล (src/config/target.ts)
+  assertNotSitForWrites('npm run test:web-ui-write');
   const runId = assertWebWriteAllowed();
   await webUiGlobalSetup();
   process.env[WEB_WRITE_RUN_ID] = runId;

@@ -1,5 +1,6 @@
 import { chromium, request } from '@playwright/test';
 import { checkQaAccount } from '../global-setup';
+import { ENV_VARIABLE, isSit } from '../config/target';
 import { BILL_READS_VARIABLE, classifyRequest } from './guard';
 import { malformedQaUuidVariables, qaAccounts, qaDevToken } from '../config/qa-accounts';
 import { LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiRole } from './web-ui-env';
@@ -19,6 +20,9 @@ import { LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeA
  *      ค่าใน process.env ที่ตั้งใน global-setup ส่งต่อถึง worker ของ Playwright
  */
 export default async function webUiGlobalSetup(): Promise<void> {
+  // E2E_ENV=sit: ชุดเว็บยังไม่รองรับ SIT (รอ Mos ตอบค่าที่เว็บ SIT ถูก build มา และยังไม่ได้เพิ่ม host ของ SIT ในตัวกัน)
+  //   หยุดก่อนเปิดเบราว์เซอร์ ดีกว่ารันกับเว็บในเครื่องโดยเข้าใจผิดว่าเป็น SIT (แผน claude/nestyk-sit-move-plan-phase1-2026-12-02.md)
+  if (isSit()) throw new Error(`หยุด: ตั้ง ${ENV_VARIABLE}=sit แต่ชุดเทสเว็บยังไม่รองรับ SIT รันได้เฉพาะชุด API อ่านอย่างเดียวในช่วงนี้`);
   const unsafe = unsafeApiOriginReason(webUiEnv.apiOrigin);
   if (unsafe) {
     throw new Error(

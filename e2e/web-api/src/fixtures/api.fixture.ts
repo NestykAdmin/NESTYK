@@ -16,7 +16,7 @@ import { RoomShareLinksApi } from '../api/share-links.api';
 import { TenantsApi } from '../api/tenants.api';
 import { LeadViewingsApi } from '../api/viewings.api';
 import { env } from '../config/env';
-import { qaAccounts, qaAgent2, qaDevToken, qaSkipReason, type QaRole } from '../config/qa-accounts';
+import { qaAccounts, qaAgent2, qaAuthorization, qaSkipReason, type QaRole } from '../config/qa-accounts';
 
 /** ชุดตัวเรียก API ของผู้เรียก 1 คน แยกตามเรื่อง */
 export interface ApiSession {
@@ -127,13 +127,13 @@ export const test = base.extend<ApiFixtures>({
   },
 
   agent: async ({ apiAs }, use) => {
-    // qaDevToken โยน error ที่บอกชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid (ปกติไม่ถึงจุดนี้ เพราะ global-setup หยุดก่อน)
-    await use(await apiAs(`Bearer ${qaDevToken(qaAccounts.agent)}`));
+    // qaAuthorization: บัตรผ่านนักพัฒนา หรือ token ของ SIT (E2E_ENV=sit) โยน error ที่บอกชื่อตัวแปรถ้ายังไม่ได้ตั้ง uuid (ปกติไม่ถึงจุดนี้ เพราะ global-setup หยุดก่อน)
+    await use(await apiAs(qaAuthorization(qaAccounts.agent)));
   },
 
   agent2: async ({ apiAs }, use, testInfo) => {
     testInfo.skip(qaAgent2.uuid === null, qaSkipReason(qaAgent2));
-    await use(await apiAs(`Bearer ${qaDevToken(qaAgent2)}`));
+    await use(await apiAs(qaAuthorization(qaAgent2)));
   },
 
   qa: async ({ apiAs }, use, testInfo) => {
@@ -141,7 +141,7 @@ export const test = base.extend<ApiFixtures>({
       const account = qaAccounts[role];
       // ข้ามเทสข้อนี้ทันทีถ้ายังไม่ได้ตั้ง uuid (testInfo.skip หยุดเทสที่จุดนี้)
       testInfo.skip(account.uuid === null, qaSkipReason(account));
-      return apiAs(`Bearer ${qaDevToken(account)}`);
+      return apiAs(qaAuthorization(account));
     });
   },
 });

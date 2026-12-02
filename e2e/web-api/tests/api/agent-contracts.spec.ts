@@ -1,7 +1,7 @@
 import type { APIResponse } from '@playwright/test';
 import type { AgreementDefaultsKind } from '../../src/api/contracts.api';
 import type { AgreementTemplate, AgreementType, AuthUser, Lead, NextDocumentNumber, OwnerUserOption, Paginated } from '../../src/api/types';
-import { qaAccounts, qaDevToken, qaE2eLandlord, qaSkipReason, type QaAccount } from '../../src/config/qa-accounts';
+import { qaAccounts, qaAuthorization, qaE2eLandlord, qaSkipReason, type QaAccount } from '../../src/config/qa-accounts';
 import { expect, test, type ApiSession } from '../../src/fixtures/api.fixture';
 import { expectError, expectJson } from '../../src/support/http';
 import { MAX_PAGE_SIZE, isDescending } from '../../src/support/pagination';
@@ -466,7 +466,7 @@ test.describe('GET /agent/contracts/owner-users', () => {
     const account = knownLandlord(landlord.email);
     if (account !== undefined) {
       test.skip(account.uuid === null, qaSkipReason(account));
-      const me = await landlordAccount(await apiAs(`Bearer ${qaDevToken(account)}`));
+      const me = await landlordAccount(await apiAs(qaAuthorization(account)));
       expect(rows[0].id, `id ต้องเป็นของ ${account.email}`).toBe(me.id);
     } else {
       expect(rows[0].id === null || Number.isInteger(rows[0].id), 'id ต้องเป็นตัวเลขหรือ null').toBe(true);

@@ -192,6 +192,28 @@ npm test
 
 ถ้าทีมเปลี่ยนรายการบทบาทของ `agent/leads/*` หรือ `contracts/mine*` (2 กลุ่มที่ global-setup ใช้ยืนยันว่าบัญชี QA มีอยู่) ชุดเทสจะหยุดทั้งชุดที่ global-setup พร้อมข้อความบอกเส้นทาง แทนที่จะเห็นเป็นเทสที่ล้มรายข้อ ตั้งใจให้หยุดก่อนเรียก `POST /auth/sync`
 
+## รันกับ SIT (เพิ่ม 2 ธ.ค. 2026 ช่วงที่ 1: ชุด API อ่านอย่างเดียว)
+
+SIT คือระบบทดสอบของทีมบนอินเทอร์เน็ต (Mos แจ้งใน Teams 1 ธ.ค. 2026) เว็บ `https://sit.nestyk.com` API `https://api.sit.nestyk.com/api/v1` โค้ดเป็น branch `sit` (= develop) งานใน feature branch ที่ยังไม่เข้า develop ยังต้องเทสบนเครื่อง
+
+- เปิดด้วย `E2E_ENV=sit` ที่อยู่ทุกตัวตายตัวใน `src/config/target.ts` ไม่อ่าน `E2E_API_BASE_URL` และตัวแปรที่อยู่อื่น
+- **ห้ามรัน API บนเครื่องต่อฐาน SIT** (ข้อห้ามของ Mos: งานตั้งเวลาจะทำงานซ้ำกับ server) ชุดเทสยิง API ของ SIT ตรง
+- ล็อกอินด้วยรหัสผ่าน (`src/support/sit-auth.ts`) แทนบัตรผ่านนักพัฒนา
+  - global-setup ล็อกอินทุกบัญชี QA ครั้งเดียวกับ Supabase SIT แล้วใช้ token นั้นทั้งรอบ (อายุราว 1 ชั่วโมง) uuid ของบัญชีมาจากผลล็อกอิน
+  - บัญชีที่ล็อกอินไม่ผ่านจะข้ามเทสที่ใช้บัญชีนั้น ยกเว้น qa-agent ที่ต้องผ่าน ส่วนบัญชีที่ล็อกอินผ่านแต่ยังไม่ผูกกับตาราง users ของ SIT หรือบทบาทไม่ตรง จะหยุดทั้งชุด
+  - หลังล็อกอินครบ global-setup ลบรหัสผ่านและ anon key ออกจาก process.env worker ได้แค่ token
+  - หลังตรวจบัญชี global-setup ส่งบัตรผ่านนักพัฒนาของ qa-agent 1 ครั้ง (GET /contracts/mine) ต้องได้ 401 "Invalid or expired token" ถ้าไม่ใช่ หยุดทั้งชุด เพราะแปลว่า SIT รับบัตรผ่านนักพัฒนา
+  - การล็อกอินสร้าง session ใน Supabase Auth ของ SIT บัญชีละ 1 ชุดต่อรอบ และ global-setup เรียก `POST /auth/sync` ของบัญชีที่มีอยู่แล้วเหมือนตอนล็อกอินบนเว็บ (ไม่สร้างแถวใหม่)
+  - ถ้าเทสหมดเวลาระหว่างที่คำขอค้างอยู่ Playwright พิมพ์หัว Authorization (มี token) ใน call log สคริปต์ขั้นงานจึงปิดค่าหลัง `Bearer ` ก่อนเขียนไฟล์ผล และใช้ `--reporter=list` อย่างเดียว (รายงาน html ใน `playwright-report/` เก็บ call log ดิบ) ถ้ารันเองนอกสคริปต์ ห้ามส่งผลรันดิบหรือรายงาน html ให้ใคร
+- ตัวแปรที่ต้องไม่ตั้งเมื่อ `E2E_ENV=sit` (global-setup หยุดก่อนส่งคำขอแรก): ที่อยู่ของระบบอื่น (`E2E_API_BASE_URL` ฯลฯ), uuid ของบัญชี QA ทุกตัว (ค่าใน `Claude outputs/local-qa-uuids.env` เป็นของฐานในเครื่อง), `E2E_ALLOW_WRITES`, `E2E_WRITE_DB`, `E2E_WRITE_TARGET` รายการเต็มอยู่ที่ `SIT_FORBIDDEN_VARIABLES`
+- ค่าลับ: `E2E_SIT_PASSWORD` (รหัสผ่านบัญชี QA บน SIT ทุกบัญชีใช้รหัสเดียวกัน) กับ `E2E_SIT_SUPABASE_ANON_KEY` (anon key ของ Supabase SIT จาก Project Settings > API Keys แท็บ Legacy) ให้สคริปต์ขั้นงานตั้ง ห้ามวางในแชตหรือเขียนลงไฟล์ที่ git เก็บ
+- ช่วงที่ 1 หยุดทันทีเมื่อ `E2E_ENV=sit`: `npm run test:write`, `npm run test:web-ui-write` (เขียนข้อมูล) และชุดเทสเว็บทุกชุด (ยังไม่รองรับ SIT)
+- ไฟล์ที่ไม่รันเมื่อ `E2E_ENV=sit` (`testIgnore` ใน `playwright.config.ts`) เพราะเขียนข้อมูลได้เมื่อใช้ token จริง
+  - `account-deletion.spec.ts`: RecentAuthGuard รับ token ที่เพิ่งล็อกอินด้วยรหัสผ่าน (`apps/api/src/auth/recent-auth.ts` amr ภายใน 5 นาที) ข้อ REAUTH_REQUIRED ของบัญชีจริงจะนัดลบหรือลบ qa-agent2 บน SIT
+  - `auth-register.spec.ts`, `profile-avatar.spec.ts`: ถ้าตัวตรวจของ API พลาด จะสร้างบัญชีหรือเปลี่ยนรูป (เหมือนรอบ PROD)
+- ข้อที่ข้ามเมื่อ `E2E_ENV=sit`: `auth.spec.ts` ข้อ "rejects the retired role name owner" (SIT ปิดการขอบทบาท) และข้อ @known-bug API-001 (เกิดเฉพาะ API ที่รับบัตรผ่านนักพัฒนา)
+- ไฟล์ที่รัน: ชุด API อ่านอย่างเดียว 15 ไฟล์ (รายการในสคริปต์ขั้นที่ 145) SIT ยังไม่มีข้อมูล ข้อที่ต้องใช้ลีด ห้อง หรือสัญญาของ qa-agent จะข้ามหรือไม่ผ่าน
+
 ## เทสที่เขียนข้อมูล
 
 เทสใน `tests/write` สร้างและแก้ข้อมูลจริงในฐานข้อมูลที่ API ต่ออยู่ ตอนนี้มี 8 ไฟล์

@@ -1,6 +1,7 @@
 import type { FullConfig } from '@playwright/test';
 import baseGlobalSetup from '../global-setup';
 import { env } from '../config/env';
+import { assertNotSitForWrites } from '../config/target';
 import {
   assertTeamWriteTarget,
   assertWriteEnvironment,
@@ -24,6 +25,8 @@ import {
  *     และพิมพ์สถานะข้อตกลง ("ทีมตกลงแล้ว" กับฐานปลายทาง หรือสิ่งที่ผู้รันยืนยันเมื่อค่าคงที่เป็น false) กับที่อยู่ของ API ไว้ในผลรัน เพื่อตรวจย้อนหลังได้
  */
 export default async function writeGlobalSetup(config: FullConfig): Promise<void> {
+  // E2E_ENV=sit: ช่วงที่ 1 ของแผน SIT ไม่เขียนข้อมูล (src/config/target.ts)
+  assertNotSitForWrites('npm run test:write');
   assertWriteEnvironment();
   if (config.workers !== 1) {
     throw new Error(

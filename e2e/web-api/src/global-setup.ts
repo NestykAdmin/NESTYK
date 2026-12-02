@@ -5,13 +5,18 @@ import {
   malformedQaUuidVariables,
   qaAccounts,
   qaAgent2,
+  qaAuthorization,
   qaDevToken,
   qaE2eLandlord,
   qaE2eTenant,
   QA_ROLES,
+  qaSelfOwner,
+  qaSelfOwner2,
   requestedQaAccounts,
   type QaAccount,
 } from './config/qa-accounts';
+import { ENV_VARIABLE, isSit, sitConflicts } from './config/target';
+import { forgetSitSecrets, resetSitSessions, sitSignIn } from './support/sit-auth';
 
 /**
  * ทำงาน 1 ครั้งก่อนเริ่มเทสทั้งชุด: ตรวจว่าระบบพร้อมให้เทส
@@ -20,6 +25,8 @@ import {
  * หรือ API เป็นรุ่นเก่า เทสหลายข้อจะล้มด้วยข้อความที่อ่านยาก ตรวจตรงนี้ก่อนจะได้ข้อความเดียวที่บอกสาเหตุและวิธีแก้
  *
  * ลำดับการตรวจ (ห้ามสลับ):
+ *   0. E2E_ENV=sit: ไม่มีตัวแปรของระบบอื่นค้าง (ก่อนคำขอแรก) แล้วหลังขั้นที่ 1 ล็อกอินด้วยรหัสผ่าน (prepareSit)
+ *      และหลังขั้นที่ 3 ยืนยันว่า SIT ไม่รับบัตรผ่านนักพัฒนา (assertSitRejectsDevToken)
  *   1. API ตอบที่ /health
  *   2. ตั้ง uuid ของ qa-agent แล้ว (ผู้เรียกหลักของชุดเทส: fixture agent)
  *   3. บัญชี QA ทุกบัญชีที่ตั้ง uuid (checkQaAccounts) ตรวจก่อนเรียกเส้นทางของนายหน้า
@@ -35,6 +42,7 @@ const MIN_API_COMMIT = 'f7d52ed';
 const ID_OUT_OF_RANGE = 'ID must be an integer between 1 and 2147483647';
 
 export default async function globalSetup(): Promise<void> {
+  if (isSit()) assertNoSitConflicts();
   const api = await request.newContext({ baseURL: `${env.apiBaseUrl}/` });
   try {
     // ขั้นที่ 1: API ต้องตอบที่ /health
@@ -49,6 +57,8 @@ export default async function globalSetup(): Promise<void> {
 
     // ขั้นที่ 2: เทสเกือบทุกข้อเรียก API ในบทบาทนายหน้าด้วย qa-agent ถ้าไม่ได้ตั้ง uuid ให้หยุดทั้งชุดตรงนี้
     //   ดีกว่าปล่อยให้เทส 200 กว่าข้อแดงพร้อมกันด้วยข้อความเดียวกัน
+    // E2E_ENV=sit: ล็อกอินด้วยรหัสผ่านก่อน แล้วใช้ uuid จากการล็อกอิน (ไม่ใช้ค่าจาก local-qa-uuids.env ซึ่งเป็นของฐานในเครื่อง)
+    if (isSit()) await prepareSit();
     const agent = qaAccounts.agent;
     if (agent.uuid === null) {
       throw new Error(
@@ -59,9 +69,11 @@ export default async function globalSetup(): Promise<void> {
 
     // ขั้นที่ 3: ตรวจบัญชี QA ทุกบัญชีที่ตั้ง uuid (รวม qa-agent) ด้วยคำขอแบบอ่านอย่างเดียวก่อน แล้วจึงเรียก POST /auth/sync
     await checkQaAccounts(api);
+    // E2E_ENV=sit: ทำหลังตรวจบัญชี เพื่อให้รู้แน่ว่า qa-agent มีในตาราง users ของ SIT (ถ้า SIT รับบัตรผ่านนักพัฒนา จะได้ 403 ไม่ใช่ 401)
+    if (isSit()) await assertSitRejectsDevToken(api);
 
     // ขั้นที่ 4: ตรวจว่า API อ่านลีดของนายหน้าได้ ด้วยคำขอแบบอ่านอย่างเดียว
-    const headers = { Authorization: `Bearer ${qaDevToken(agent)}` };
+    const headers = { Authorization: qaAuthorization(agent) };
     const leads = await api.get('agent/leads', { params: { limit: '1' }, headers });
     if (leads.status() >= 500) {
       throw new Error(
@@ -107,6 +119,79 @@ export default async function globalSetup(): Promise<void> {
   } finally {
     await api.dispose();
   }
+}
+
+/** E2E_ENV=sit ก่อนส่งคำขอแรก: หยุดถ้ามีตัวแปรของระบบอื่นหรือ uuid ค้างอยู่ (src/config/target.ts SIT_FORBIDDEN_VARIABLES) */
+function assertNoSitConflicts(): void {
+  const conflicts = sitConflicts();
+  if (conflicts.length > 0) {
+    throw new Error(
+      `หยุดก่อนส่งคำขอ: ตั้ง ${ENV_VARIABLE}=sit แล้วต้องไม่ตั้ง ${conflicts.join(', ')} (ค่าของระบบอื่นค้างอยู่ใน Terminal)\n` +
+        'วิธีแก้: เปิด Terminal ใหม่ แล้วรันผ่านสคริปต์ขั้นงานของ SIT (สคริปต์ไม่ source local-qa-uuids.env)',
+    );
+  }
+}
+
+/**
+ * เตรียมรอบที่ยิง SIT (E2E_ENV=sit) ก่อนตรวจบัญชีแบบเดิม
+ *   ล็อกอินทุกบัญชี QA ด้วยรหัสผ่านครั้งเดียว (src/support/sit-auth.ts) แล้วตั้ง uuid จากผลล็อกอิน
+ *   ทั้งในบัญชีของ process นี้และใน process.env ให้ worker อ่าน (qa-accounts.ts อ่าน uuid ตอน import)
+ *   บัญชีที่ล็อกอินไม่ผ่านคง uuid ว่าง เทสที่ใช้บัญชีนั้นจะข้ามพร้อมเหตุผลแบบเดิม ยกเว้น qa-agent ที่ต้องมี
+ *   บัญชีที่ล็อกอินผ่าน แต่ยังไม่ผูกกับตาราง users ของ SIT หรือบทบาทไม่ตรง จะหยุดทั้งชุดที่ checkQaAccounts (ไม่ใช่แค่ข้าม)
+ *   หลังล็อกอินครบ ลบรหัสผ่านและ anon key ออกจาก process.env เพื่อไม่ให้ worker ได้ค่าลับไปด้วย (ได้แค่ token)
+ *   ไม่พิมพ์ uuid token หรือรหัสผ่าน
+ */
+async function prepareSit(): Promise<void> {
+  resetSitSessions();
+  const accounts: Array<{ email: string; uuidVariable: string; uuid: string | null }> = [...allQaAccounts(), qaSelfOwner, qaSelfOwner2];
+  const signedIn: string[] = [];
+  const failed: string[] = [];
+  for (const account of accounts) {
+    const result = await sitSignIn(account.email);
+    if (result.ok) {
+      account.uuid = result.userId;
+      process.env[account.uuidVariable] = result.userId;
+      signedIn.push(account.email);
+    } else {
+      failed.push(`${account.email} (${result.reason})`);
+    }
+  }
+  if (qaAccounts.agent.uuid === null) {
+    throw new Error(
+      `ล็อกอิน ${qaAccounts.agent.email} บน SIT ไม่ผ่าน ชุดเทสต้องใช้บัญชีนี้เป็นผู้เรียกหลัก\n` +
+        `ผลของบัญชีที่ไม่ผ่าน: ${failed.join(' ; ')}\n` +
+        'ตรวจรหัสผ่านที่พิมพ์ (ห้ามวางรหัสผ่านในแชต) และ anon key ใน Claude outputs/sit.env',
+    );
+  }
+  forgetSitSecrets();
+  console.log(
+    `[SIT] ล็อกอินด้วยรหัสผ่านแล้ว ${signedIn.length} จาก ${accounts.length} บัญชี` +
+      (failed.length > 0 ? ` | ไม่ผ่าน (เทสที่ใช้บัญชีนี้จะข้าม): ${failed.join(' ; ')}` : ''),
+  );
+}
+
+/**
+ * ยืนยันว่า API ของ SIT ไม่รับบัตรผ่านนักพัฒนา (dev|uuid|email) ด้วยคำขออ่านอย่างเดียว 1 ครั้ง ถ้ารับหรือไม่แน่ใจ หยุดทั้งชุด
+ *   เรียกหลัง checkQaAccounts ซึ่งยืนยันแล้วว่า qa-agent มีในตาราง users ของ SIT
+ *   ส่ง GET /contracts/mine ด้วยบัตรผ่านนักพัฒนาของ qa-agent (uuid จริงจากการล็อกอิน)
+ *   - ไม่รับ: AuthGuard ส่งบัตรผ่านไปตรวจกับ Supabase แล้วตอบ 401 "Invalid or expired token" (apps/api/src/auth/guards/auth.guard.ts:87-89)
+ *   - รับ: qa-agent มีอยู่และไม่มีบทบาท tenant/landlord/self_owner จึงได้ 403 (existenceProbe) = ใครรู้ uuid ก็สวมเป็นผู้ใช้นั้นได้
+ *   ตรวจทั้งรหัสและข้อความ เพราะ 401 "Call POST /auth/sync first" ก็แปลว่ารับบัตรผ่าน (roles.guard.ts:28-30)
+ */
+const INVALID_TOKEN = 'Invalid or expired token';
+
+async function assertSitRejectsDevToken(api: APIRequestContext): Promise<void> {
+  const response = await api.get('contracts/mine', { headers: { Authorization: `Bearer ${qaDevToken(qaAccounts.agent)}` } });
+  const text = await response.text();
+  if (response.status() !== 401 || !text.includes(INVALID_TOKEN)) {
+    throw new Error(
+      `หยุด: API ของ SIT ตอบบัตรผ่านนักพัฒนาด้วยรหัส ${response.status()} (คาด 401 "${INVALID_TOKEN}" = ไม่รับ)` +
+        // พิมพ์เนื้อคำตอบเฉพาะรหัส 400 ขึ้นไป (รหัส 2xx อาจเป็นข้อมูลสัญญาจริง)
+        `${response.status() >= 400 ? ` คำตอบ: ${text.slice(0, 120)}` : ''}\n` +
+        'แปลว่า SIT อาจเปิด ALLOW_DEV_AUTH ไว้ ใครรู้ uuid ก็ใช้ API เป็นผู้ใช้นั้นได้ ให้แจ้ง Mos ก่อนรันต่อ',
+    );
+  }
+  console.log(`[SIT] API ไม่รับบัตรผ่านนักพัฒนา (ได้ 401 "${INVALID_TOKEN}") ตามที่ควร`);
 }
 
 /** ข้อความของ RolesGuard เมื่อบัตรผ่านไม่ตรงกับผู้ใช้คนไหนในตาราง users (apps/api/src/auth/guards/roles.guard.ts) */
@@ -195,7 +280,7 @@ export async function checkQaAccount(api: APIRequestContext, account: QaAccount)
       ? 'บัญชีที่ทีมสร้างตามคำขอฉบับที่ 8 (2 พ.ย. 2026)'
       : 'บัญชีที่ทีมสร้างตามคำขอฉบับที่ 10 (ส่ง 3 พ.ย. 2026)'
     : 'migration 20261019100000_link_qa_accounts.sql';
-  const headers = { Authorization: `Bearer ${qaDevToken(account)}` };
+  const headers = { Authorization: qaAuthorization(account) };
 
   // ขั้นที่ 1: ยืนยันว่าบัญชีมีในตาราง users แล้ว ด้วยคำขอแบบอ่านอย่างเดียว
   const { path, forbidden } = existenceProbe(account);
@@ -216,8 +301,11 @@ export async function checkQaAccount(api: APIRequestContext, account: QaAccount)
     // 401 ที่ไม่ใช่ข้อความข้างบนมาจาก AuthGuard ก่อนค้นตาราง users: API ไม่ได้อ่านบัตรผ่านนี้เป็นแบบนักพัฒนา
     //   (auth.guard.ts resolveIdentity: ถ้า ALLOW_DEV_AUTH ไม่ใช่ true บัตรผ่าน dev|... ถูกส่งไปตรวจกับ Supabase แล้วได้ 401)
     throw new Error(
-      `API ไม่รับบัตรผ่านแบบนักพัฒนาของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
-        'วิธีแก้: ตรวจว่า .env.api ตั้ง ALLOW_DEV_AUTH=true แล้วเปิด API ใหม่',
+      isSit()
+        ? `API ของ SIT ไม่รับ token จากการล็อกอินของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
+            'สาเหตุที่เป็นไปได้: API ของ SIT ตรวจ token กับ Supabase project อื่น หรือ token หมดอายุ ให้แจ้ง Mos พร้อมเวลาที่รัน'
+        : `API ไม่รับบัตรผ่านแบบนักพัฒนาของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
+            'วิธีแก้: ตรวจว่า .env.api ตั้ง ALLOW_DEV_AUTH=true แล้วเปิด API ใหม่',
     );
   }
   if (probe.status() === 200) {
