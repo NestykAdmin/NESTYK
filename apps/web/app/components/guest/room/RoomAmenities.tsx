@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { AMENITIES_FACILITY_GROUP_LABELS, AMENITIES_FACILITY_LABELS, useLocale } from '@nestyk/i18n';
+import { AMENITIES_FACILITY_GROUP_LABELS, AMENITIES_FACILITY_LABELS } from '@nestyk/i18n/src/amenities-catalog-labels';
+import { useLocale } from '../../GuestLocaleProvider';
 import { groupAmenityCodes } from '@nestyk/feature-listing/public';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '../GuestIcons';
 

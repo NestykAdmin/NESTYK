@@ -2,7 +2,8 @@
 
 import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import {
   matchRailStations,
   RAIL_LINES,

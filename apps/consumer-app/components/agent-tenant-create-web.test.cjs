@@ -40,6 +40,22 @@ test('like the app: clicking a lead opens the rooms, clicking a room opens the c
   assert.doesNotMatch(p, /c\.next\b/);
 });
 
+test('booking from an admin deal starts with the selected client and room and leaves earlier steps locked', () => {
+  const p = page();
+  assert.match(p, /const hasInitialSelection = !!initialLead && !!initialRoom;/);
+  assert.match(p, /useState<1 \| 2 \| 3>\(hasInitialSelection \? 3 : 1\)/);
+  assert.match(p, /useState<TenantProfileForm>\([^\n]*tenantProfileFromLead\(initialLead\)/);
+  assert.match(p, /if \(selectionLocked\) return false;/);
+  assert.match(p, /const CompletedStep = selectionLocked \? "span" : "button"/);
+  const screen = read('AgentTenantsScreen.tsx');
+  assert.match(screen, /initialLead=\{dealBooking\?\.lead\}/);
+  assert.match(screen, /initialRoom=\{dealBooking\?\.room\}/);
+  assert.match(screen, /lockSelection=\{!!dealBooking\}/);
+  const shell = read('../app/index.tsx');
+  assert.match(shell, /const returnTab = dealBooking\?\.returnTab \?\? 'leadRoom';/);
+  assert.match(shell, /openTenantPage\(\{[\s\S]*?startContract: next === 'reservation' \? 'reservation' : null,\s*\}, returnTab\)/);
+});
+
 test('steps rail: "step x of 3", picked values with "change", step 3 named like the app sheet', () => {
   const p = page();
   assert.match(p, /web\.stepOf\.replace\("\{step\}", String\(step\)\)/);

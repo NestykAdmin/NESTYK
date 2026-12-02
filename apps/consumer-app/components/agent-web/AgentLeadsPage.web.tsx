@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentLead, AgentLeadsPage as AgentLeadsResult, AgentLeadsSort, LeadDisplayStatus } from "@nestyk/types";
-import { MobileFilterChip, MobileIcon, useMobileTheme } from "@nestyk/ui/native";
+import { MobileFilterChip, MobileIcon, useDesktopLayout, useMobileTheme } from "@nestyk/ui/native";
 import { localizedError, useLocale } from "@nestyk/i18n";
 import { listAgentLeads } from "../../lib/agent-leads-api";
 import { leadMatchReady } from "../../lib/lead-match-preview";
+import { formatDateTime } from "../../lib/lead-format";
 import { pageButtons, pageRange } from "../../lib/agent-room-filters";
 import { LeadLocationPicker } from "../LeadLocationPicker";
 import { LeadNewBadge, LeadStatusBadge, leadAvatarInitials, leadDisplayStatus, leadStatusTone } from "../AgentLeadDetailBody";
@@ -28,20 +29,31 @@ type Memory = {
   location: LocationFilter;
 };
 /** The shell remounts the page when a lead opens; the list comes back with the same search, filters and page (as the app). */
-let memory: Memory | null = null;
+const memories: Record<"agent" | "admin", Memory | null> = { agent: null, admin: null };
 
 /**
  * Agent web leads (W2, Mos 5 Nov 2026): a table instead of the phone list. Same API, status chips with counts,
  * area filter, sorts and status badges as `AgentLeadsScreen`; a row opens the same lead detail. The phone screen is untouched.
  */
-export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled, onOpenLead, onAddLead }: AgentLeadsPageProps) {
+export function AgentLeadsPage(props: AgentLeadsPageProps) {
+  // This table is mounted only in the agent and admin shells; the desktop context is on only for admin here.
+  const adminDeals = useDesktopLayout();
+  return <AgentLeadsTable key={adminDeals ? "admin" : "agent"} {...props} adminDeals={adminDeals} />;
+}
+
+function AgentLeadsTable({
+  workFilter = null, reloadToken, onReloadSettled, onOpenLead, onAddLead, adminDeals,
+}: AgentLeadsPageProps & { adminDeals: boolean }) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const c = t.agent.leads;
   const web = c.web;
+  const deals = t.adminWeb.dealList;
   const pager = t.agent.listings.web;
   const dash = t.agent.dashboard;
   const localeTag = locale === "th" ? "th-TH-u-ca-gregory" : locale;
+  const memoryKey = adminDeals ? "admin" : "agent";
+  const memory = memories[memoryKey];
 
   const [query, setQuery] = useState(memory?.query ?? "");
   const [search, setSearch] = useState((memory?.query ?? "").trim());
@@ -63,8 +75,8 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
   const loadedOnce = useRef(false);
 
   useEffect(() => {
-    memory = { query, sort, status, page, location };
-  }, [query, sort, status, page, location]);
+    memories[memoryKey] = { query, sort, status, page, location };
+  }, [memoryKey, query, sort, status, page, location]);
 
   useEffect(() => setActiveWorkFilter(workFilter), [workFilter]);
 
@@ -84,9 +96,11 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
     if (loadedOnce.current) setBusy(true);
     else setState("loading");
     listAgentLeads(search, page, {
-      province: location.province,
-      locations: location.locations,
-      includeUnspecified: location.includeUnspecified,
+      ...(adminDeals ? {} : {
+        province: location.province,
+        locations: location.locations,
+        includeUnspecified: location.includeUnspecified,
+      }),
       sort,
       status: status ?? undefined,
     })
@@ -119,15 +133,17 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
     };
     // t / locale only change the error text; they must not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, page, sort, status, location, refresh, reloadToken]);
+  }, [adminDeals, search, page, sort, status, location, refresh, reloadToken]);
 
   const sortOptions: Array<{ value: AgentLeadsSort; label: string }> = [
     { value: "updated_desc", label: c.sortUpdatedDesc },
     { value: "created_desc", label: c.sortCreatedDesc },
     { value: "created_asc", label: c.sortCreatedAsc },
     { value: "name_asc", label: c.sortNameAsc },
-    { value: "budget_asc", label: c.sortBudgetAsc },
-    { value: "budget_desc", label: c.sortBudgetDesc },
+    ...(adminDeals ? [] : [
+      { value: "budget_asc", label: c.sortBudgetAsc },
+      { value: "budget_desc", label: c.sortBudgetDesc },
+    ] as const),
     { value: "status_asc", label: c.sortStatusAsc },
     { value: "status_desc", label: c.sortStatusDesc },
   ];
@@ -208,63 +224,95 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
     return <span className="awr-muted">{c.matchNotRun}</span>;
   };
 
-  const columns: WebTableColumn<AgentLead>[] = [
-    {
-      key: "lead",
-      header: web.colLead,
-      cell: (lead) => {
-        return (
-          <span className="awl-lead">
-            <span className="awl-avatar" aria-hidden="true">
-              {leadAvatarInitials(lead.name)}
-            </span>
-            <span className="awr-room">
-              <strong>{lead.name}</strong>
-              {lead.phone ? <small>{lead.phone}</small> : null}
-            </span>
+  const leadColumn: WebTableColumn<AgentLead> = {
+    key: "lead",
+    header: adminDeals ? deals.colTenant : web.colLead,
+    cell: (lead) => {
+      return (
+        <span className="awl-lead">
+          <span className="awl-avatar" aria-hidden="true">
+            {leadAvatarInitials(lead.name)}
           </span>
-        );
-      },
-    },
-    {
-      key: "area",
-      header: web.colArea,
-      // The area is on the lead page too; under 1280px the table keeps lead, budget, status and match.
-      hideBelow: "lg",
-      cell: (lead) => (
-        <span className="awr-room">
-          <span>{place(lead) ?? "—"}</span>
-          {roomType(lead) ? <small>{roomType(lead)}</small> : null}
+          <span className="awr-room">
+            <strong>{lead.name}</strong>
+            {lead.phone ? <small>{lead.phone}</small> : null}
+          </span>
         </span>
-      ),
+      );
     },
-    { key: "budget", header: web.colBudget, cell: (lead) => <span className="awr-nowrap">{budget(lead) ?? "—"}</span> },
-    {
-      key: "status",
-      header: web.colStatus,
-      cell: (lead) => {
-        const shown = leadDisplayStatus(lead);
-        return (
-          <span className="awl-status">
-            <span className="awl-badges">
-              <LeadStatusBadge status={shown} />
-              <LeadNewBadge lead={lead} />
-            </span>
-            {shown === "viewing" && lead.nextViewingAt ? (
-              <small>
-                {[day(lead.nextViewingAt), lead.nextViewingRoom].filter(Boolean).join(" · ")}
-              </small>
-            ) : null}
+  };
+  const areaColumn: WebTableColumn<AgentLead> = {
+    key: "area",
+    header: web.colArea,
+    // The area is on the lead page too; under 1280px the table keeps lead, budget, status and match.
+    hideBelow: "lg",
+    cell: (lead) => (
+      <span className="awr-room">
+        <span>{place(lead) ?? "—"}</span>
+        {roomType(lead) ? <small>{roomType(lead)}</small> : null}
+      </span>
+    ),
+  };
+  const budgetColumn: WebTableColumn<AgentLead> = {
+    key: "budget", header: web.colBudget, cell: (lead) => <span className="awr-nowrap">{budget(lead) ?? "—"}</span>,
+  };
+  const statusColumn: WebTableColumn<AgentLead> = {
+    key: "status",
+    header: web.colStatus,
+    cell: (lead) => {
+      const shown = leadDisplayStatus(lead);
+      return (
+        <span className="awl-status">
+          <span className="awl-badges">
+            <LeadStatusBadge status={shown} />
+            <LeadNewBadge lead={lead} />
           </span>
-        );
-      },
+          {!adminDeals && shown === "viewing" && lead.nextViewingAt ? (
+            <small>
+              {[day(lead.nextViewingAt), lead.nextViewingRoom].filter(Boolean).join(" · ")}
+            </small>
+          ) : null}
+        </span>
+      );
     },
-    { key: "match", header: web.colMatch, hideBelow: "md", cell: matchCell },
-    { key: "updated", header: web.colUpdated, hideBelow: "lg", cell: (lead) => <span className="awr-muted">{day(lead.updatedAt ?? lead.createdAt)}</span> },
-  ];
+  };
+  const matchColumn: WebTableColumn<AgentLead> = {
+    key: "match", header: web.colMatch, hideBelow: "md", cell: matchCell,
+  };
+  const updatedColumn: WebTableColumn<AgentLead> = {
+    key: "updated", header: web.colUpdated, hideBelow: adminDeals ? undefined : "lg",
+    cell: (lead) => <span className="awr-muted">{day(lead.updatedAt ?? lead.createdAt)}</span>,
+  };
+  const roomColumn: WebTableColumn<AgentLead> = {
+    key: "room",
+    header: deals.colRoom,
+    cell: (lead) => {
+      const room = lead.selfOwnerRoom;
+      if (!room) return <span className="awr-muted">—</span>;
+      const roomNumber = room.roomNumber ? c.viewing.roomNumber.replace("{number}", room.roomNumber) : null;
+      return (
+        <span className="awr-room awl-deal-room">
+          <strong>{[room.project, roomNumber].filter(Boolean).join(" · ") || "—"}</strong>
+          {room.title ? <small>{room.title}</small> : null}
+        </span>
+      );
+    },
+  };
+  const nextViewingColumn: WebTableColumn<AgentLead> = {
+    key: "nextViewing",
+    header: deals.colNextViewing,
+    cell: (lead) => {
+      const date = formatDateTime(lead.nextViewingAt, locale);
+      return date ? <time className="awr-nowrap" dateTime={lead.nextViewingAt ?? undefined}>{date}</time>
+        : <span className="awr-muted">—</span>;
+    },
+  };
+  const columns = adminDeals
+    ? [leadColumn, roomColumn, statusColumn, nextViewingColumn, updatedColumn]
+    : [leadColumn, areaColumn, budgetColumn, statusColumn, matchColumn, updatedColumn];
 
   return (
-    <div className="awr-page" ref={rootRef} data-testid="leads.page">
+    <div className={adminDeals ? "awr-page awl-deal-list" : "awr-page"} ref={rootRef} data-testid="leads.page">
       {activeWorkFilter === "lead_follow_up" ? (
         <div className="awl-work-filter" role="status">
           <span>{dash.filterActive.replace("{label}", dash.leadsFollowUp)}</span>
@@ -281,24 +329,26 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={c.search}
-            aria-label={c.search}
+            placeholder={adminDeals ? deals.search : c.search}
+            aria-label={adminDeals ? deals.search : c.search}
             data-testid="leads.search"
           />
         </label>
-        <button
-          type="button"
-          className={`awu-btn awr-filter-btn${chips.length ? " is-on" : ""}`}
-          onClick={() => {
-            setDraft(location);
-            setFilterOpen(true);
-          }}
-          data-testid="leads.filters"
-        >
-          <MobileIcon name="funnel" size={16} color="currentColor" />
-          {c.searchFilters}
-          {chips.length ? <span className="awr-filter-count">{chips.length}</span> : null}
-        </button>
+        {!adminDeals ? (
+          <button
+            type="button"
+            className={`awu-btn awr-filter-btn${chips.length ? " is-on" : ""}`}
+            onClick={() => {
+              setDraft(location);
+              setFilterOpen(true);
+            }}
+            data-testid="leads.filters"
+          >
+            <MobileIcon name="funnel" size={16} color="currentColor" />
+            {c.searchFilters}
+            {chips.length ? <span className="awr-filter-count">{chips.length}</span> : null}
+          </button>
+        ) : null}
         <div className="awr-sort-select awl-sort">
           <AgentSelect
             aria-label={c.sortTitle}
@@ -317,7 +367,7 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
           </AgentSelect>
         </div>
         <span className="awr-count" aria-live="polite">
-          {state === "ready" ? c.count.replace("{count}", total.toLocaleString(localeTag)) : " "}
+          {state === "ready" ? (adminDeals ? deals.count : c.count).replace("{count}", total.toLocaleString(localeTag)) : " "}
         </span>
       </div>
 
@@ -365,7 +415,7 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
       <div className={`awr-results${busy ? " is-busy" : ""}`} aria-busy={busy || state === "loading"}>
         <div className="awr-table-card">
           <WebTable
-            label={web.tableLabel}
+            label={adminDeals ? t.adminWeb.deals.leads : web.tableLabel}
             columns={columns}
             rows={items}
             rowKey={(lead) => lead.id}
@@ -374,8 +424,8 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
             filtered={filtered}
             onClearFilters={clearAll}
             empty={{
-              title: web.emptyTitle,
-              description: web.emptyBody,
+              title: adminDeals ? deals.emptyTitle : web.emptyTitle,
+              description: adminDeals ? deals.emptyBody : web.emptyBody,
               action: onAddLead ? (
                 <button type="button" className="awu-btn awu-btn-primary" onClick={onAddLead}>
                   {c.create}
@@ -435,7 +485,7 @@ export function AgentLeadsPage({ workFilter = null, reloadToken, onReloadSettled
       ) : null}
 
       <WebDialog
-        open={filterOpen}
+        open={!adminDeals && filterOpen}
         title={c.searchFilters}
         onClose={() => setFilterOpen(false)}
         size="md"

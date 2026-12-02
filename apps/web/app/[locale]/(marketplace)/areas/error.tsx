@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { usePathname } from 'next/navigation';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../../../components/GuestLocaleProvider';
 import { ErrorState } from '../../../components/guest/GuestStates';
 
 /** The public API could not be reached on the first render (as the room page, review R2). */

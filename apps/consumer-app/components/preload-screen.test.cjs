@@ -39,7 +39,7 @@ test('native splash: ink background and the logo for dark backgrounds', () => {
 
 test('guest web in the app: the page outline while it loads, not a spinner', () => {
   const view = read('components/GuestWebView.tsx');
-  assert.match(view, /renderLoading=\{\(\) => <GuestWebSkeleton \/>\}/);
+  assert.match(view, /\{ready \? null : <GuestWebSkeleton \/>\}/);
   assert.equal(/ActivityIndicator/.test(view), false);
   const skeleton = read('components/GuestWebSkeleton.tsx');
   assert.match(skeleton, /backgroundColor: INK/);

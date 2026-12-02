@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import type { GuestViewingRequest } from '@nestyk/types';
 import { buildPublicRoomSpecs, formatPublicPrice } from '@nestyk/feature-listing/public';
 import { Link } from '../../../i18n/navigation';

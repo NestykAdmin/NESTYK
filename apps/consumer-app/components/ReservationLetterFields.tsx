@@ -6,6 +6,7 @@ import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { searchOwnerUsers } from "../lib/agent-contracts-api";
 import { localeTag } from "../lib/lead-format";
 import { identityNumberProblem } from "../lib/identity-number";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 export function emptyReservationLetterForm(): ReservationLetterInput {
   return {
@@ -359,9 +360,11 @@ export function ReservationLetterFields({
   const renderField = (field: PartyField) => {
     const label = rc.fields[field.key];
     return (
-    <View
+    <DesktopGridField
       key={field.key}
-      style={{
+      full={field.multiline}
+      startRow={field.key === "termFrom"}
+      legacyStyle={{
         flexGrow: 1,
         flexBasis:
           field.multiline || field.email || field.key.endsWith("Id")
@@ -394,13 +397,13 @@ export function ReservationLetterFields({
         autoCapitalize={field.email ? "none" : "sentences"}
         style={{ borderRadius: 12 }}
       />
-    </View>
+    </DesktopGridField>
     );
   };
   const fields = (items: PartyField[]) => (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+    <DesktopFieldGrid legacyStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       {items.map(renderField)}
-    </View>
+    </DesktopFieldGrid>
   );
   const heading = {
     fontFamily: tokens.typography.native.headingTh,

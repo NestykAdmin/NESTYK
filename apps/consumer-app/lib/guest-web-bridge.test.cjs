@@ -143,6 +143,49 @@ test('the boot script marks the page as in the app and gives it the screen edges
   assert.deepEqual(other.attrs, {});
 });
 
+test('the page says when its first content is on screen, so the loading outline can go before the whole page has loaded (Mos 27 Nov 2026)', () => {
+  assert.deepEqual(B.parseWebMessage('{"type":"app.ready"}'), { type: 'app.ready' });
+  const run = (origin, { paintTiming = true } = {}) => {
+    const sent = [];
+    const observers = [];
+    const listeners = {};
+    const win = { ReactNativeWebView: { postMessage: (message) => sent.push(message) } };
+    if (paintTiming) {
+      win.PerformanceObserver = class {
+        constructor(callback) { this.callback = callback; observers.push(this); }
+        observe(options) { this.options = options; }
+      };
+    }
+    const doc = {
+      documentElement: { setAttribute() {}, style: { setProperty() {} } },
+      addEventListener: (name, listener) => { listeners[name] = listener; },
+    };
+    new Function('window', 'location', 'document', B.bootScript(ORIGIN, { top: 0, bottom: 0 }))(win, { origin }, doc);
+    return { sent, observers, listeners };
+  };
+  const entries = (name) => ({ getEntriesByName: (asked) => (asked === name ? [{}] : []) });
+
+  const page = run(ORIGIN);
+  assert.equal(page.observers.length, 1);
+  assert.deepEqual(page.observers[0].options, { type: 'paint', buffered: true });
+  page.observers[0].callback(entries('first-paint'));
+  assert.deepEqual(page.sent, [], 'a background colour alone is not content yet');
+  page.observers[0].callback(entries('first-contentful-paint'));
+  page.observers[0].callback(entries('first-contentful-paint'));
+  page.listeners.DOMContentLoaded();
+  assert.deepEqual(page.sent.map((message) => B.parseWebMessage(message)), [{ type: 'app.ready' }], 'said once');
+
+  const noTiming = run(ORIGIN, { paintTiming: false });
+  assert.deepEqual(noTiming.sent, []);
+  noTiming.listeners.DOMContentLoaded();
+  assert.deepEqual(noTiming.sent.map((message) => B.parseWebMessage(message)), [{ type: 'app.ready' }], 'without paint timing: the end of the HTML');
+
+  const other = run('https://evil.example');
+  assert.equal(other.observers.length, 0);
+  assert.deepEqual(other.listeners, {});
+  assert.deepEqual(other.sent, []);
+});
+
 test('the app can send the page to one of its own paths, never another site', () => {
   const calls = [];
   const win = { __nestykAppReceive: (raw) => calls.push(raw) };

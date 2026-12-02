@@ -2,9 +2,10 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { hasLocale } from 'next-intl';
-import { getTranslations } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
 import { routing } from '../../i18n/routing';
 import { guestSiteIndexable, guestSiteOrigin } from '../../lib/guest-seo';
+import { guestClientCopy } from '../../lib/guest-copy';
 import { RootDocument } from '../../lib/root-document';
 import { NAV_REVEAL_SCRIPT } from '../../lib/guest-transition';
 import { GuestLocaleProvider } from '../components/GuestLocaleProvider';
@@ -38,7 +39,9 @@ export default async function GuestRootLayout({ children, params }: Props) {
   return (
     // NAV_REVEAL_SCRIPT: page change animation on full page loads (design A, Mos 27 Nov 2026).
     <RootDocument lang={locale} headScript={NAV_REVEAL_SCRIPT}>
-      <GuestLocaleProvider locale={locale}>{children}</GuestLocaleProvider>
+      <GuestLocaleProvider locale={locale} copy={guestClientCopy(locale)}>
+        {children}
+      </GuestLocaleProvider>
     </RootDocument>
   );
 }

@@ -1,10 +1,15 @@
 import type React from "react";
-import type { AgentTenant } from "@nestyk/types";
+import type { AgentTenant, TenantLeadOption, TenantRoomOption } from "@nestyk/types";
 
 /** Where the agent goes after booking: the reservation letter, the tenant page, or back to the list ("later"). */
 export type TenantCreateNext = "reservation" | "tenant" | "list";
 
+export type TenantBookingSelection = { lead: TenantLeadOption; room: TenantRoomOption };
+
 export interface AgentTenantCreatePageProps {
+  initialLead?: TenantLeadOption;
+  initialRoom?: TenantRoomOption;
+  lockSelection?: boolean;
   onBusy?: (busy: boolean) => void;
   /** Shell header / browser back: returns true when it stepped back, false on the first step. */
   backRef?: React.MutableRefObject<(() => boolean) | null>;

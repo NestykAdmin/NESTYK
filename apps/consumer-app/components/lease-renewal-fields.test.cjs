@@ -16,6 +16,10 @@ const term = load(path.join(__dirname,'../lib/lease-term.ts'), require);
 const Input = () => null;
 const fields = load(path.join(__dirname,'LeaseRenewalFields.tsx'), id => {
   if (id === 'react') return React;
+  if (id === './DesktopFieldGrid') {
+    const PassThrough = ({ children }) => children;
+    return { DesktopFieldGrid: PassThrough, DesktopGridField: PassThrough };
+  }
   if (id === 'react-native') return { Text: 'span', View: 'div' };
   if (id === '@nestyk/ui/native') return { MobileInput: Input, useMobileTheme: () => ({ theme: {} }) };
   if (id === '@nestyk/i18n') return i18nMock();

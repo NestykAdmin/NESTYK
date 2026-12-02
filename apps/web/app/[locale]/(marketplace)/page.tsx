@@ -1,7 +1,8 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import type { SupportedLocale } from '@nestyk/i18n';
 import type { PublicFeaturedRail } from '@nestyk/types';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import { AreaCard } from '../../components/guest/AreaCard';

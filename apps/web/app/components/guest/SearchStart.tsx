@@ -1,7 +1,8 @@
 'use client';
 
 import React, { forwardRef, useEffect, useId, useRef, useState } from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { isRentPreset } from '@nestyk/feature-search';
 import { useRouter } from '../../../i18n/navigation';
 import { BEDROOM_CHOICES, findStartType, HOME_PROPERTY_TYPES, homeSearchHref, type HomeSearchInput } from '../../../lib/guest-home';
@@ -10,6 +11,7 @@ import { keyboardOffset } from '../../../lib/guest-keyboard';
 import { addRecentSearch, FIND_FROM_SITE, parseRecentSearches, RECENT_KEY, recentSearchLabel, type RecentSearch } from '../../../lib/guest-recent';
 import { RENT_PRESET_CHOICES, presetLabel, priceRangeLabel, type PriceWords } from '../../../lib/guest-search';
 import { BedIcon, CheckIcon, ClockIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, CondoIcon, SlidersIcon } from './GuestIcons';
+import { useGuestNavigate } from './GuestPageTransition';
 import { LocationPageBox, openPlaceBox, type LocationPageHandle } from './LocationCombobox';
 import { PriceRangeField, type Price } from './PriceRangeField';
 
@@ -99,6 +101,7 @@ export function SearchStart() {
   const copy = t.guest;
   const find = copy.find;
   const router = useRouter();
+  const navigate = useGuestNavigate();
   const id = useId();
   const [keyword, setKeyword] = useState('');
   const [place, setPlace] = useState<LocationChoice | null>(null);
@@ -197,7 +200,7 @@ export function SearchStart() {
   const open = (input: HomeSearchInput) => {
     const next = addRecentSearch(readRecent(), input);
     saveRecent(next);
-    router.push(homeSearchHref(input));
+    navigate(homeSearchHref(input));
   };
   const submit = () => {
     if (!place) {

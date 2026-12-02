@@ -41,6 +41,11 @@
   content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--aw-brand-text);
 }
 .awc-mini-day.is-selected.has-events::after { background: var(--aw-brand); }
+.awc-page[data-variant="selfOwner"] .awc-mini-day.has-events::after,
+.awc-page[data-variant="selfOwner"] .awc-dot,
+.awc-page[data-variant="selfOwner"] .awc-bar {
+  background: var(--aw-muted);
+}
 
 /* Left: status filter */
 .awc-check { display: flex; align-items: center; gap: var(--aw-s3); min-height: 32px; font-size: var(--aw-t-body); cursor: pointer; }

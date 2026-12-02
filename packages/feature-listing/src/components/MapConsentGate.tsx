@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { useLocale } from '@nestyk/i18n';
+// The context alone (no copy of every language): the guest web loads this file too (Mos 30 Nov 2026).
+import { useLocale } from '@nestyk/i18n/src/locale-context-core';
 import { allowCookieCategory, cookieConsentAllows, onCookieConsentChange } from '@nestyk/ui/cookie-consent';
 
 /** True once the user allowed the Google Maps cookie category (web). Starts false so a server render shows the gate. */

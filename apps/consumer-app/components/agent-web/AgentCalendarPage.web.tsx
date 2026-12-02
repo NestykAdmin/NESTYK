@@ -43,10 +43,14 @@ export function AgentCalendarPage({
   visibleMonth,
   onMonthChange,
   onOpenLeads,
+  variant = "agent",
 }: AgentCalendarPageProps) {
   const { t, locale } = useLocale();
-  const copy = t.agent.calendar;
-  const web = copy.web;
+  // The self owner's page is this calendar, read only, in the owner's words (Jom 2 Dec 2026).
+  const readOnly = variant === "selfOwner";
+  const owner = t.selfOwnerWeb.viewingsPage;
+  const copy = readOnly ? { ...t.agent.calendar, emptyHint: owner.emptyHint, loadError: owner.loadError } : t.agent.calendar;
+  const web = readOnly ? { ...copy.web, headerHint: owner.headerHint, searchPlaceholder: owner.searchPlaceholder } : copy.web;
   const tag = LOCALE_TAG[locale as keyof typeof LOCALE_TAG] ?? "en-GB";
   const [view, setView] = useState<View>("month");
   const [hidden, setHidden] = useState<ViewingStateKey[]>([]);
@@ -60,13 +64,13 @@ export function AgentCalendarPage({
     () => (ready ? viewings.filter((row) => row.status !== "cancelled").map(viewingToCalendarEvent) : []),
     [viewings, ready],
   );
-  const states = new Set(VIEWING_STATE_KEYS.filter((key) => !hidden.includes(key)));
+  const states = readOnly ? ALL_STATES : new Set(VIEWING_STATE_KEYS.filter((key) => !hidden.includes(key)));
   const shown = filterCalendarEvents(events, { states, query, now });
   const byDate = groupEventsByDate(shown);
   const monthShown = eventsInMonth(shown, visibleMonth);
   // Counts follow the search but not the status switches (each switch shows what it would bring back).
-  const counts = countByState(eventsInMonth(filterCalendarEvents(events, { states: ALL_STATES, query, now }), visibleMonth), now);
-  const filtered = hidden.length > 0 || query.trim() !== "";
+  const counts = readOnly ? null : countByState(eventsInMonth(filterCalendarEvents(events, { states: ALL_STATES, query, now }), visibleMonth), now);
+  const filtered = (!readOnly && hidden.length > 0) || query.trim() !== "";
   const cells = buildMonthGrid(visibleMonth, WEEK_START, now);
   const rows = Array.from({ length: cells.length / 7 }, (_, row) => cells.slice(row * 7, row * 7 + 7));
   const dayList = byDate.get(selectedDate) ?? [];
@@ -88,6 +92,7 @@ export function AgentCalendarPage({
   const intentOf = (event: CalendarViewingEvent) => viewingIntent(event.viewing.status, event.viewing.scheduledAt, now);
   // data-intent lets dark mode lift the near-black "prog" dot (agent-calendar.css); badges keep their own light fill.
   const dotProps = (intent: StatusIntent) => ({ style: { background: STATUS_INTENT_TONES[intent].dot }, "data-intent": intent });
+  const eventDotProps = (event: CalendarViewingEvent) => readOnly ? {} : dotProps(intentOf(event));
 
   const pickDay = (key: string) => {
     onSelectDate(key);
@@ -105,7 +110,7 @@ export function AgentCalendarPage({
   };
   // Only a viewing that is still scheduled can be moved or cancelled (same as the app).
   const manageButton = (event: CalendarViewingEvent) =>
-    event.viewing.status === "scheduled" ? (
+    !readOnly && event.viewing.status === "scheduled" ? (
       <button
         type="button"
         className="awu-btn awc-manage"
@@ -127,7 +132,7 @@ export function AgentCalendarPage({
   );
 
   return (
-    <div className="awc-page" data-testid="calendar.page">
+    <div className="awc-page" data-testid="calendar.page" data-variant={variant}>
       <div className="awc-head">
         <p className="awc-hint">{web.headerHint}</p>
         {onOpenLeads ? (
@@ -172,24 +177,26 @@ export function AgentCalendarPage({
             </div>
           </section>
 
-          <section className="awc-card" aria-labelledby="awc-status-title" data-testid="calendar.status">
-            <h2 id="awc-status-title" className="awc-card-title">
-              {web.statusTitle}
-            </h2>
-            {VIEWING_STATE_KEYS.map((key) => (
-              <label key={key} className="awc-check">
-                <input
-                  type="checkbox"
-                  checked={!hidden.includes(key)}
-                  onChange={() => toggleState(key)}
-                  data-testid={`calendar.status.${key}`}
-                />
-                <span className="awc-dot" {...dotProps(STATE_INTENT[key])} aria-hidden="true" />
-                <span className="awc-check-label">{stateLabel[key]}</span>
-                <b>{ready ? counts[key] : "–"}</b>
-              </label>
-            ))}
-          </section>
+          {counts ? (
+            <section className="awc-card" aria-labelledby="awc-status-title" data-testid="calendar.status">
+              <h2 id="awc-status-title" className="awc-card-title">
+                {web.statusTitle}
+              </h2>
+              {VIEWING_STATE_KEYS.map((key) => (
+                <label key={key} className="awc-check">
+                  <input
+                    type="checkbox"
+                    checked={!hidden.includes(key)}
+                    onChange={() => toggleState(key)}
+                    data-testid={`calendar.status.${key}`}
+                  />
+                  <span className="awc-dot" {...dotProps(STATE_INTENT[key])} aria-hidden="true" />
+                  <span className="awc-check-label">{stateLabel[key]}</span>
+                  <b>{ready ? counts[key] : "–"}</b>
+                </label>
+              ))}
+            </section>
+          ) : null}
 
           <section className="awc-card" aria-labelledby="awc-day-title" data-testid="calendar.dayList">
             <h2 id="awc-day-title" className="awc-card-title">
@@ -210,14 +217,16 @@ export function AgentCalendarPage({
               <ul className="awc-day-list">
                 {dayList.map((event) => (
                   <li key={event.id} className="awc-day-item">
-                    <i className="awc-bar" {...dotProps(intentOf(event))} aria-hidden="true" />
+                    <i className="awc-bar" {...eventDotProps(event)} aria-hidden="true" />
                     <div className="awc-day-main">
                       <strong>{event.location}</strong>
                       <span className="awc-muted">{`${event.time} · ${event.viewing.leadName}`}</span>
-                      <div className="awc-day-actions">
-                        <StatusBadge label={stateLabel[stateOf(event)]} intent={intentOf(event)} />
-                        {manageButton(event)}
-                      </div>
+                      {!readOnly ? (
+                        <div className="awc-day-actions">
+                          <StatusBadge label={stateLabel[stateOf(event)]} intent={intentOf(event)} />
+                          {manageButton(event)}
+                        </div>
+                      ) : null}
                     </div>
                   </li>
                 ))}
@@ -334,8 +343,8 @@ export function AgentCalendarPage({
                             >
                               <span className="awc-num">{cell.day}</span>
                               {list.slice(0, CHIPS_PER_DAY).map((event) => (
-                                <span key={event.id} className={`awc-chip is-${stateOf(event)}`} title={`${event.time} · ${event.title}`}>
-                                  <span className="awc-dot" {...dotProps(intentOf(event))} aria-hidden="true" />
+                                <span key={event.id} className={readOnly ? "awc-chip" : `awc-chip is-${stateOf(event)}`} title={`${event.time} · ${event.title}`}>
+                                  <span className="awc-dot" {...eventDotProps(event)} aria-hidden="true" />
                                   <span className="awc-chip-time">{event.time}</span>
                                   <span className="awc-chip-text">{event.viewing.roomTitle}</span>
                                 </span>
@@ -363,13 +372,13 @@ export function AgentCalendarPage({
                         <ul className="awc-ag-list">
                           {list.map((event) => (
                             <li key={event.id} className="awc-ag-item">
-                              <i className="awc-bar" {...dotProps(intentOf(event))} aria-hidden="true" />
+                              <i className="awc-bar" {...eventDotProps(event)} aria-hidden="true" />
                               <span className="awc-ag-time">{event.time}</span>
                               <span className="awc-ag-main">
                                 <strong>{web.viewingOf.replace("{room}", event.location)}</strong>
                                 <span className="awc-muted">{event.viewing.leadName}</span>
                               </span>
-                              <StatusBadge label={stateLabel[stateOf(event)]} intent={intentOf(event)} />
+                              {!readOnly ? <StatusBadge label={stateLabel[stateOf(event)]} intent={intentOf(event)} /> : null}
                               {manageButton(event)}
                             </li>
                           ))}
@@ -384,7 +393,7 @@ export function AgentCalendarPage({
         </section>
       </div>
 
-      {editing ? (
+      {editing && !readOnly ? (
         <LeadViewingSheet
           visible
           leadId={editing.leadId}

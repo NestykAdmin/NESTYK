@@ -3,7 +3,7 @@
  * on — later in the menu from the right, earlier from the left. Self owner only for now; other roles keep no slide.
  * Order: the web sidebar (Dashboard, my rooms, add room, documents, income), then the phone tab bar's services and menu.
  */
-const SELF_OWNER_ORDER = ['dashboard', 'listingRoom', 'createListing', 'contracts', 'income', 'services', 'menu'];
+const SELF_OWNER_ORDER = ['dashboard', 'listingRoom', 'createListing', 'calendar', 'contracts', 'income', 'services', 'menu'];
 
 export type TabSlideDirection = 'left' | 'right';
 

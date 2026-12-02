@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useLocale } from '@nestyk/i18n';
+import { useLocale } from '../GuestLocaleProvider';
 import {
   PRICE_SLIDER,
   moveSliderHandle,

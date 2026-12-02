@@ -497,6 +497,123 @@ export interface TranslationSchema {
     };
   };
   adminWeb: {
+    dealList: {
+      colTenant: string;
+      colRoom: string;
+      colNextViewing: string;
+      search: string;
+      count: string;
+      emptyTitle: string;
+      emptyBody: string;
+    };
+    dealOverview: {
+      title: string;
+      loadError: string;
+      progress: string;
+      next: string;
+      done: string;
+      room: string;
+      viewListing: string;
+      roomNumber: string;
+      monthlyRent: string;
+      deposit: string;
+      advanceRent: string;
+      size: string;
+      floor: string;
+      building: string;
+      bedrooms: string;
+      bathrooms: string;
+      availableFrom: string;
+      water: string;
+      electricity: string;
+      area: string;
+      months: string;
+      documents: string;
+      documentMissing: string;
+      signedBy: string;
+      noSignatures: string;
+      openDocument: string;
+      createDocument: string;
+      owner: string;
+      tenant: string;
+      tenantMissing: string;
+      email: string;
+      identityNumber: string;
+      present: string;
+      missing: string;
+      offer: string;
+      confirmedOffer: string;
+      noOffer: string;
+      term: string;
+      startDate: string;
+      viewings: string;
+      noViewings: string;
+      /** QA Aof 2 Dec 2026: the tenant's requested time, not confirmed yet ({time}). */
+      requestedTime: string;
+      requestUnconfirmed: string;
+      copied: string;
+      steps: {
+        viewing: string;
+        booking: string;
+        broker_appointment: string;
+        reservation: string;
+        lease: string;
+        nestyk_review: string;
+      };
+      states: {
+        done: string;
+        current: string;
+        blocked: string;
+        todo: string;
+      };
+      reasons: {
+        needs_viewing: string;
+        needs_booking: string;
+        needs_broker_appointment: string;
+        needs_tenant_profile: string;
+        needs_reservation: string;
+        needs_lease: string;
+        deal_closed: string;
+      };
+      actions: {
+        schedule_viewing: string;
+        book: string;
+        complete_tenant_profile: string;
+        create_document: string;
+        open_document: string;
+      };
+      actionHints: {
+        schedule_viewing: string;
+        book: string;
+        complete_tenant_profile: string;
+        create_document: string;
+        open_document: string;
+      };
+      documentKinds: {
+        broker_appointment: string;
+        reservation: string;
+        lease: string;
+        renewal: string;
+      };
+      contractStatuses: {
+        draft: string;
+        awaiting_signatures: string;
+        awaiting_agent_review: string;
+        awaiting_deposit: string;
+        awaiting_handover: string;
+        active: string;
+        cancelled: string;
+        expired: string;
+        terminated: string;
+      };
+      offerStatuses: {
+        draft: string;
+        awaiting_landlord: string;
+        confirmed: string;
+        room_taken: string;
+        cancelled: string;
+      };
+    };
     brandTag: string;
     workspaceLabel: string;
     main: string;
@@ -623,6 +740,15 @@ export interface TranslationSchema {
   };
   /** Self owner copy (round 2). Also used by the phone home card, not only by the web shell. */
   selfOwnerWeb: {
+    /** «นัดดูห้อง» (Jom 2 Dec 2026): the agent calendar, read only, for the viewings NESTYK booked on the owner's rooms. */
+    viewingsPage: {
+      headerHint: string;
+      emptyHint: string;
+      searchPlaceholder: string;
+      /** The visitor, first name only: "{name}". */
+      visitor: string;
+      loadError: string;
+    };
     brandTag: string;
     workspaceLabel: string;
     main: string;
@@ -1762,6 +1888,8 @@ export interface TranslationSchema {
       preview: string;
       previewTitle: string;
       openExternally: string;
+      /** Desktop document viewer (admin and self owner web): opens the PDF in a browser tab. */
+      openInNewTab: string;
       upload: string;
       replace: string;
       reservationLetter: string;

@@ -79,7 +79,7 @@ export function adminWebNavSections(
 }
 
 /** Self owner tabs that have a page (19 Nov 2026: overview and rooms and listings; 24 Nov 2026: contracts and income). */
-export type SelfOwnerWebTab = "dashboard" | "listingRoom" | "createListing" | "contracts" | "income";
+export type SelfOwnerWebTab = "dashboard" | "listingRoom" | "createListing" | "calendar" | "contracts" | "income";
 
 export function selfOwnerWebNavSections(
   copy: RoleWebMenuCopy,
@@ -106,7 +106,8 @@ export function selfOwnerWebNavSections(
           ],
         },
         soon("interested", "clipboard", o.interested, s),
-        soon("viewings", "calendar", o.viewings, s),
+        // Read only (Jom 2 Dec 2026): the viewings NESTYK booked on the owner's rooms.
+        { id: "viewings", icon: "calendar", label: o.viewings, active: activeTab === "calendar", onPress: () => onSelect("calendar") },
       ],
     },
     {

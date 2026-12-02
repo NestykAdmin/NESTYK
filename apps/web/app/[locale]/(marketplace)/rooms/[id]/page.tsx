@@ -1,7 +1,9 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { fillTemplate, getTranslations, type SupportedLocale } from '@nestyk/i18n';
+import { getTranslations } from '@nestyk/i18n/src/translations';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import type { SupportedLocale } from '@nestyk/i18n';
 import type { PublicRoomDetail } from '@nestyk/types';
 import {
   buildPublicRoomSpecs,

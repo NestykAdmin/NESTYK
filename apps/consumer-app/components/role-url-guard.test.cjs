@@ -50,7 +50,7 @@ function setup({ roles, os = 'web', activeRole = 'guest' }) {
   };
   for (const name of ['setDrawerOpen', 'setPartyInbox', 'setContractHistory', 'setSelectedPartyRoom', 'setOpenedPartyContract',
     'setBillHistory', 'setSelectedBillRoom', 'setLeadsWorkFilter', 'setClientsWorkFilter', 'setSecondaryReturnTab', 'setLeadEdit',
-    'setMatchRoomId', 'setMatchRoomPreview', 'setCreatingTenant', 'setSettingsSection', 'setCalendarSelectedDate', 'setCalendarMonth', 'setActiveRole', 'setActiveTab']) {
+    'setMatchRoomId', 'setMatchRoomPreview', 'setDealBooking', 'setCreatingTenant', 'setSettingsSection', 'setCalendarSelectedDate', 'setCalendarMonth', 'setActiveRole', 'setActiveTab']) {
     deps[name] = set(name);
   }
   const make = (code) => new Function(...Object.keys(deps), `return (${js(code)});`)(...Object.values(deps));
@@ -74,6 +74,13 @@ test('a page of a role the account has, or a guest page, opens as before', () =>
     assert.ok(calls.some(([name, value]) => name === 'setActiveRole' && value === role), role);
     assert.ok(!calls.some(([name]) => name === 'replace'), role);
   }
+});
+
+test('opening the admin tenants URL clears the previous deal selection', () => {
+  const { apply, calls } = setup({ roles: ['guest', 'admin'], activeRole: 'admin' });
+  apply({ role: 'admin', tab: 'clients', creatingTenant: true });
+  assert.deepEqual(calls.filter(([name]) => name === 'setDealBooking' || name === 'setCreatingTenant'),
+    [['setDealBooking', null], ['setCreatingTenant', true]]);
 });
 
 test('before the saved sign-in has loaded (no roles yet) the URL opens; the effect corrects it once roles arrive', () => {

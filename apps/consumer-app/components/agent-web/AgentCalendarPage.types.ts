@@ -14,4 +14,9 @@ export interface AgentCalendarPageProps {
   onMonthChange: (date: string) => void;
   /** Desktop web: viewings are scheduled from a lead (as in the app), so the page links to the leads list. */
   onOpenLeads?: () => void;
+  /**
+   * "selfOwner" (Jom 2 Dec 2026): the owner's «นัดดูห้อง», read only: no move/cancel, the owner's own wording.
+   * Default "agent" is the agent calendar unchanged.
+   */
+  variant?: "agent" | "selfOwner";
 }

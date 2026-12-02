@@ -21,7 +21,7 @@ test('/find: a pick fills the box only; "ดูห้อง" and recent searches
   const page = read('app/components/guest/SearchStart.tsx');
   const pick = page.slice(page.indexOf('const pickLocation'), page.indexOf('const open = '));
   assert.equal(/router\.push/.test(pick), false, 'picking a place never leaves the page');
-  assert.match(page, /const open = \(input: HomeSearchInput\) => \{\s*const next = addRecentSearch\(readRecent\(\), input\);\s*saveRecent\(next\);\s*router\.push\(homeSearchHref\(input\)\);/);
+  assert.match(page, /const open = \(input: HomeSearchInput\) => \{\s*const next = addRecentSearch\(readRecent\(\), input\);\s*saveRecent\(next\);\s*navigate\(homeSearchHref\(input\)\);/);
   assert.match(page, /onClick=\{submit\}\s*disabled=\{!place\}[\s\S]*?data-testid="find\.submit"/);
   assert.match(page, /onClick=\{\(\) => open\(item\)\} data-testid="find\.recent"/);
   assert.match(page, /menuRole = 'radiogroup'/);

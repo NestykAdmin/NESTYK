@@ -423,7 +423,7 @@ test('desktop shell is used for the Agent, Landlord, Tenant, Admin and Self owne
         const desktop = agent || landlord || tenant || admin || selfOwner;
         assert.deepEqual(
           select({ OS: platform }, role, width, minWidth, 'WebPage', 'NativePage', 'WebHeader', 'NativeHeader'),
-          [wide, agent, landlord, tenant, admin, selfOwner, desktop, desktop ? 'WebPage' : 'NativePage', agent ? 'WebHeader' : 'NativeHeader'],
+          [wide, agent, landlord, tenant, admin, selfOwner, desktop, desktop ? 'WebPage' : 'NativePage', agent || admin ? 'WebHeader' : 'NativeHeader'],
         );
       }
     }

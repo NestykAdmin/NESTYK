@@ -1,0 +1,42 @@
+.admin-deal-room-card {
+  display: grid;
+  gap: var(--aw-s4);
+  padding: var(--aw-s5);
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 14px;
+}
+.admin-deal-room-card h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-family: "Mitr_500Medium", "NotoSansThai_600SemiBold", sans-serif;
+  font-size: var(--aw-t-page);
+  font-weight: 500;
+}
+.admin-deal-room-card p,
+.admin-deal-viewing-day {
+  margin: 0;
+  color: var(--aw-muted);
+  font-size: var(--aw-t-body);
+}
+.admin-deal-room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aw-s2);
+}
+.admin-deal-viewing-day {
+  margin-top: var(--aw-s4);
+}
+.admin-deal-viewing-day p,
+.admin-deal-viewing-day ul {
+  margin: var(--aw-s2) 0 0;
+}
+.admin-deal-viewing-day ul {
+  padding-inline-start: var(--aw-s4);
+}
+.admin-deal-viewing-warning {
+  padding: var(--aw-s3);
+  background: var(--aw-hover);
+  border-inline-start: 3px solid var(--aw-brand);
+  font-size: var(--aw-t-body);
+}

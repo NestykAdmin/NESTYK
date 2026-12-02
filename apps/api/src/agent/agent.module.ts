@@ -64,6 +64,7 @@ import { AgentPlacesController } from './places/agent-places.controller';
 import { AgentPlacesService } from './places/agent-places.service';
 import { GeminiModule } from '../gemini/gemini.module';
 import { ADMIN_SELF_OWNER_CONTROLLERS } from './admin-self-owner.controllers';
+import { SelfOwnerDealOverviewService } from './leads/self-owner-deal-overview';
 
 @Module({
   imports: [
@@ -98,7 +99,7 @@ import { ADMIN_SELF_OWNER_CONTROLLERS } from './admin-self-owner.controllers';
     ]),
   ],
   controllers: [AgentDashboardController, AgreementAttachmentsController, AgentTenantsController, AgentContractsController, DealOffersController, AgentRemindersController, PartyContractsController, AgentLeadsController, LeadMatchingController, LeadViewingsController, AgentRoomsController, AgentRoomShareLinksController, PublicRoomShareController, AgentListingsController, AgentPlacesController, ...ADMIN_SELF_OWNER_CONTROLLERS],
-  providers: [AgentDashboardService, AgreementAttachmentsService, AgentTenantsService, AgentContractsService, ContractDocumentStorageService, HandoverService, DepositSettlementService, DealOffersService, ContractRemindersService, ContractRemindersScheduler, AgentLeadsService, LeadMatchingService, LeadViewingsService, RoomPhotoStorageService, ListingPromoService, AgentRoomsService, AgentListingsService, RoomShareLinksService, AgentPlacesService],
+  providers: [AgentDashboardService, AgreementAttachmentsService, AgentTenantsService, AgentContractsService, ContractDocumentStorageService, HandoverService, DepositSettlementService, DealOffersService, ContractRemindersService, ContractRemindersScheduler, AgentLeadsService, LeadMatchingService, LeadViewingsService, RoomPhotoStorageService, ListingPromoService, AgentRoomsService, AgentListingsService, RoomShareLinksService, AgentPlacesService, SelfOwnerDealOverviewService],
   exports: [AgentRoomsService, AgentListingsService, AgentPlacesService, RoomShareLinksService],
 })
 export class AgentModule {}

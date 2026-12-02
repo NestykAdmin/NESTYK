@@ -8,6 +8,7 @@ import { ViewingRequestEntity } from '../entities/viewing-request.entity';
 import { ViewingRequestEventEntity } from '../entities/viewing-request-event.entity';
 import { OPEN_STATUSES, type RoomInfo, type ViewingRequestRecord } from './viewing-request-rules';
 import type { Change, NewRow, ViewingRequestsStoreLike } from './viewing-requests.service';
+import { dealViewingSyncFor, syncDealViewing } from './request-deal-sync';
 
 /** Lists stop here; the queue and an account's own list stay far below it in practice. */
 const LIST_LIMIT = 200;
@@ -153,6 +154,9 @@ export class ViewingRequestsStore implements ViewingRequestsStoreLike {
           : null;
       const { patch, event } = change(toRecord({ ...row, rent_room: undefined as never, self_owner_room: undefined as never, agent: null, handled_by_admin: null }), room);
       if (Object.keys(patch).length) await em.getRepository(ViewingRequestEntity).update({ id }, { ...patch, updated_at: new Date() });
+      // QA Aof 2 Dec 2026: the deal made from this request follows its confirmed time, viewed or cancelled state.
+      const sync = dealViewingSyncFor(row, patch);
+      if (sync) await syncDealViewing(em, row, sync, event.actorUserId);
       await em.getRepository(ViewingRequestEventEntity).insert({
         request_id: id,
         actor_user_id: event.actorUserId,

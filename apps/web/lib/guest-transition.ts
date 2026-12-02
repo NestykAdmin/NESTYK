@@ -42,6 +42,14 @@ export function ownCsp(pathname: string): boolean {
 }
 
 /**
+ * An in-page change keeps the CSP of the page loaded first (A1, Mos 30 Nov 2026): into a page with its own CSP (maps)
+ * from one without it, the change must be a full load or the map script is blocked. `to` may carry ?query or #hash.
+ */
+export function needsFullLoad(from: string, to: string): boolean {
+  return ownCsp(to.split(/[?#]/)[0]) && !ownCsp(from);
+}
+
+/**
  * Deeper (or a room from a room) slides in; shallower slides back, except back to a tab from a middle page, which
  * fades like a tab change; the same level fades. Unknown pages and the same page are not animated.
  */

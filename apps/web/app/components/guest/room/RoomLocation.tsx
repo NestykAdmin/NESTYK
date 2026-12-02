@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { useLocale } from '@nestyk/i18n';
-import { PublicRoomAreaMap } from '@nestyk/feature-listing/desktop';
+import { useLocale } from '../../GuestLocaleProvider';
+import { PublicRoomAreaMap } from '@nestyk/feature-listing/maps';
 
 /** Map part of "ทำเล": a circle for the rough area, after the maps cookie is allowed (plan D1). */
 export function RoomLocationMap({ latitude, longitude }: { latitude: number | null; longitude: number | null }) {

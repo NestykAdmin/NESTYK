@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { fillTemplate, useLocale } from '@nestyk/i18n';
+import { fillTemplate } from '@nestyk/i18n/src/template';
+import { useLocale } from '../GuestLocaleProvider';
 import { guestRoleChoices } from '../../../lib/guest-session';
 import { guestAccountOrigin } from '../../../lib/guest-site';
 import { AccountAvatar } from './AccountMenu';

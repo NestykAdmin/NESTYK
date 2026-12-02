@@ -86,6 +86,8 @@ export type AgentLead = Required<Omit<CreateLeadInput, 'budgetMin' | 'budgetMax'
   rentRoomId?: number | null;
   /** C2.2: the self owner room a NESTYK (admin) lead was opened for; null on agent leads. */
   selfOwnerRoomId?: number | null;
+  /** C2 (admin web): that room's names, for the deals list and deal page (list and view; null elsewhere). */
+  selfOwnerRoom?: { project: string; title: string | null; roomNumber: string | null } | null;
 };
 
 /** Per-lead room-matching preferences (docs/new-project/agent/leads/match-settings.md). */

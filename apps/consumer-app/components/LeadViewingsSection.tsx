@@ -5,6 +5,7 @@ import { useLocale } from '@nestyk/i18n';
 import { getCardElevation, MobileIcon, tokens, useMobileTheme } from '@nestyk/ui/native';
 import type { LeadRoomMatch } from '../lib/lead-match-preview';
 import { LeadViewingSheet } from './LeadViewingSheet';
+import { AdminDealViewingDialog } from './agent-web/AdminDealViewingDialog';
 import { ViewingDateTile, type ViewingDateTileTone } from './ViewingDateTile';
 
 const { boxShadow: _webShadow, ...cardShadow } = getCardElevation(1);
@@ -41,12 +42,14 @@ export function viewedRoomIds(viewings: LeadViewing[]): Set<number> {
 /** Every viewing of the lead. A row opens the matched room, or the move/cancel sheet when the room is not in the match list. */
 export function LeadViewingsSection({
   lead,
+  adminWeb = false,
   viewings,
   matches,
   onOpenMatch,
   onSaved,
 }: {
   lead: AgentLead;
+  adminWeb?: boolean;
   viewings: LeadViewing[];
   matches: LeadRoomMatch[];
   onOpenMatch?: (match: LeadRoomMatch) => void;
@@ -115,17 +118,32 @@ export function LeadViewingsSection({
         })}
       </View>
 
-      <LeadViewingSheet
-        visible={!!editing}
-        leadId={lead.id}
-        roomId={editing?.rentRoomId ?? 0}
-        viewing={editing}
-        onClose={() => setEditing(null)}
-        onSaved={(saved) => {
-          setEditing(null);
-          onSaved(saved);
-        }}
-      />
+      {adminWeb ? (
+        editing ? (
+          <AdminDealViewingDialog
+            leadId={lead.id}
+            roomId={editing.rentRoomId}
+            viewing={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(saved) => {
+              setEditing(null);
+              onSaved(saved);
+            }}
+          />
+        ) : null
+      ) : (
+        <LeadViewingSheet
+          visible={!!editing}
+          leadId={lead.id}
+          roomId={editing?.rentRoomId ?? 0}
+          viewing={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setEditing(null);
+            onSaved(saved);
+          }}
+        />
+      )}
     </View>
   );
 }
