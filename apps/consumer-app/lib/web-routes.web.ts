@@ -14,6 +14,7 @@ import {
   NO_ACCESS_PATH,
   roleHomePath,
   guestWebBase,
+  guestWebHandOff,
   guestWebUrlFor,
   signInTarget,
 } from './app-routes';
@@ -125,14 +126,45 @@ function trackUrl(stack: SeenStack, key: string): void {
  * and the user never saw /login (A0.1, 9 Nov 2026). The sign-out code holds that one shell move instead.
  */
 let heldShellMove: string | null = null;
+/** Sign-out to /login holds the guest hand-off too (review R1, 3 Dec 2026): until a role other than guest is open. */
+let guestHandOffHeld = false;
 export function holdShellMove(href: string): void {
   heldShellMove = href;
+  guestHandOffHeld = true;
+}
+
+/** True once this page has started loading the guest web: the shell then shows the loading screen until it goes. */
+let leftForGuestWeb = false;
+if (typeof window !== 'undefined') {
+  // Back to this page from the browser's cache after leaving: load it again, so it is not stuck on the loading screen.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && leftForGuestWeb) window.location.reload();
+  });
 }
 
 /** Load the guest web page. Already on that path (sign-out after router.replace('/')): no second history entry. */
 function leaveToGuestWeb(url: string): void {
+  if (leftForGuestWeb) return;
+  leftForGuestWeb = true;
   if (window.location.pathname === new URL(url, window.location.href).pathname) window.location.replace(url);
   else window.location.assign(url);
+}
+
+/**
+ * Guest on the web with the guest web on (Mos 3 Dec 2026): true while the page hands off to the guest web, so the
+ * shell draws the loading screen and never this app's old guest home. The route sync usually starts the load; this
+ * also covers a guest page opened in this app from the start. False where this app must show the guest home itself.
+ */
+export function useGuestWebHandOff(activeRole: UserRole, routeHref: string | null): boolean {
+  if (activeRole !== 'guest') guestHandOffHeld = false;
+  const url =
+    typeof window === 'undefined' || guestHandOffHeld
+      ? null
+      : guestWebHandOff(activeRole, routeHref, GUEST_WEB_BASE, window.location.href);
+  useEffect(() => {
+    if (url) leaveToGuestWeb(url);
+  }, [url]);
+  return leftForGuestWeb || url !== null;
 }
 
 export function useAppRouteSync(

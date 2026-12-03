@@ -69,6 +69,11 @@ export function roleSiteHref(_role: UserRole): string | null {
 /** Web only (sign out to /login): mobile has no URL to keep. */
 export function holdShellMove(_href: string): void {}
 
+/** The phone shows the guest web in its own view (GuestWebView): no hand-off here. */
+export function useGuestWebHandOff(_activeRole: UserRole, _routeHref: string | null): boolean {
+  return false;
+}
+
 export function openRoleElsewhere(_role: UserRole): boolean {
   return false;
 }

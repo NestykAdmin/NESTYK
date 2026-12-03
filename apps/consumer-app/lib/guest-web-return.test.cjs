@@ -11,7 +11,7 @@ const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, 'app-rout
 }).outputText;
 const mod = { exports: {} };
 new Function('require', 'module', 'exports', source)(() => { throw new Error('app-routes must stay dependency free'); }, mod, mod.exports);
-const { guestWebBase, guestWebPath, signInTarget, withNextParam, guestWebUrlFor, authPageLocale, GUEST_WEB_PAGES, GUEST_WEB_TREES, GUEST_WEB_LOCALES } = mod.exports;
+const { guestWebBase, guestWebPath, signInTarget, withNextParam, guestWebUrlFor, guestWebHandOff, authPageLocale, GUEST_WEB_PAGES, GUEST_WEB_TREES, GUEST_WEB_LOCALES } = mod.exports;
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('EXPO_PUBLIC_GUEST_WEB_URL: unset = off, "/" = this same site, an http(s) address = that site', () => {
@@ -145,4 +145,32 @@ test('D6: the root layout uses it on the web before the saved language', () => {
   const layout = read('app/_layout.tsx');
   assert.match(layout, /authPageLocale\(window\.location\.pathname, window\.location\.search\)/);
   assert.match(layout, /setInitialLocale\(fromUrl \?\? saved \?\? deviceLocale\)/);
+});
+
+// Mos 3 Dec 2026: switching to Guest on the web showed this app's old guest home (demo "Featured Listings") until the
+// guest web had loaded. With the guest web on, the guest role hands off to it and the old home is never drawn.
+test('guest web hand-off: the guest role leaves for the guest web; never a reload of the page it is on', () => {
+  const here = 'https://dev.nestyk.com/agent';
+  assert.equal(guestWebHandOff('guest', '/', '', here), '/', 'same site: the guest web home');
+  assert.equal(guestWebHandOff('guest', '/', 'http://localhost:3000', 'http://localhost:8081/'), 'http://localhost:3000/', 'local: the other server');
+  assert.equal(guestWebHandOff('guest', null, '', here), '/', 'no route yet: the guest web home');
+  assert.equal(guestWebHandOff('guest', '/', null, here), null, 'guest web off: this app as before');
+  assert.equal(guestWebHandOff('agent', '/agent', '', here), null, 'other roles stay');
+  // The same page again would be served by this app on a site without the hand-over: no reload loop.
+  assert.equal(guestWebHandOff('guest', '/', '', 'https://dev.nestyk.com/'), null);
+  assert.equal(guestWebHandOff('guest', '/', '', 'https://dev.nestyk.com/?x=1#y'), null);
+  // A guest page the guest web does not have (the app's old Services tab): the guest web home.
+  assert.equal(guestWebHandOff('guest', '/services', '', 'https://dev.nestyk.com/services'), '/');
+});
+
+test('guest web hand-off: waits for the sign-out to /login, and the shell never draws the old guest home meanwhile', () => {
+  const routes = read('lib/web-routes.web.ts');
+  // Review R1: holdShellMove (sign-out to /login) holds the hand-off until a role other than guest is open.
+  assert.match(routes, /export function holdShellMove\(href: string\): void \{\s*heldShellMove = href;\s*guestHandOffHeld = true;/);
+  assert.match(routes, /if \(activeRole !== 'guest'\) guestHandOffHeld = false;/);
+  assert.match(routes, /guestHandOffHeld\s*\? null/);
+  // The loading screen is the shell's last word: after every hook, right before its main return.
+  const shell = read('app/index.tsx');
+  assert.match(shell, /if \(guestWebHandOff\) return <MobilePreloadScreen \/>;\s*\n\s*return \(/);
+  assert.ok(shell.indexOf('useGuestWebHandOff(activeRole, routeHref)') < shell.indexOf('if (guestWebHandOff) return'));
 });

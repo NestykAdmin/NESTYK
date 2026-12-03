@@ -100,6 +100,7 @@ import {
   MobileNotificationsBody,
   MobileAppTab,
   MobileIcon,
+  MobilePreloadScreen,
   useMobileTheme,
   DesktopLayoutProvider,
   getDefaultTabForRole,
@@ -148,6 +149,7 @@ import {
   portalSwitcherRoles,
   roleRedirect,
   useAppRouteSync,
+  useGuestWebHandOff,
   useInitialRouteState,
 } from '../lib/web-routes';
 import {
@@ -909,6 +911,8 @@ export function AppHomeScreen() {
         })
       : null;
   useAppRouteSync(routeHref, activeRole, applyRoute);
+  // Web: Guest goes to the guest web; meanwhile the loading screen, never this app's old guest home (Mos 3 Dec 2026).
+  const guestWebHandOff = useGuestWebHandOff(activeRole, routeHref);
 
   const accentColor =
     tokens.colors.roles[activeRole as keyof typeof tokens.colors.roles] || tokens.colors.accent;
@@ -2185,6 +2189,9 @@ export function AppHomeScreen() {
   // whichever role is open (web workspace and phone drawer alike).
   const isAdminAccount = (session?.roles ?? []).includes('admin');
   const selfDeletion = accountDeletionMenu && !isAdminAccount;
+
+  // The guest web is loading in place of this page: the ink loading screen (loading design A), as when the app opens.
+  if (guestWebHandOff) return <MobilePreloadScreen />;
 
   return (
     // Desktop pages for the admin and self owner web (Jom 1 Dec 2026); the agent web keeps the app layout.

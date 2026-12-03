@@ -184,6 +184,25 @@ export function guestWebUrlFor(appHref: string, base: string | null): string | n
   return `${base}${guestWebPath(appHref) ?? '/'}`;
 }
 
+/**
+ * Where the web shell hands the guest role off to the guest web, or null to draw this app's old guest home as before
+ * (Mos 3 Dec 2026: switching to Guest showed that home, with demo listings, until the guest web had loaded).
+ * Null when the guest web is off, for other roles, and when the target is the page already open (same origin and
+ * path): on a site where this app serves "/" itself, leaving would only reload it again and again.
+ */
+export function guestWebHandOff(role: string, appHref: string | null, base: string | null, currentHref: string): string | null {
+  if (role !== 'guest' || base === null) return null;
+  const url = guestWebUrlFor(appHref ?? '/', base) ?? `${base}/`;
+  try {
+    const target = new URL(url, currentHref);
+    const here = new URL(currentHref);
+    if (target.origin === here.origin && target.pathname === here.pathname) return null;
+  } catch {
+    return null;
+  }
+  return url;
+}
+
 export type SignInTarget = { kind: 'app'; href: string } | { kind: 'guestWeb'; url: string };
 
 /**
