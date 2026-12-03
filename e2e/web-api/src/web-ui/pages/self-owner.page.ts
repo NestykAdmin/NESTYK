@@ -52,6 +52,7 @@ export class SelfOwnerRooms {
   readonly table: Locator;
   readonly rows: Locator;
   readonly pager: Locator;
+  readonly pagerRange: Locator;
 
   constructor(readonly page: Page) {
     this.root = page.getByTestId('self-owner-rooms-page');
@@ -61,12 +62,21 @@ export class SelfOwnerRooms {
     this.table = page.getByTestId('self-owner-rooms-table');
     // แถวของ WebTable มี testID <testID>.row.<id> (agent-web/ui/WebTable.tsx:169)
     this.rows = page.locator('[data-testid^="self-owner-rooms-table.row."]');
-    // ตัวแบ่งหน้าของหน้าห้อง (ROOMS:437-468) ใช้ข้อความ agent.listings.web ชุดเดียวกับหน้าของนายหน้า (en.ts:2348-2351)
+    // ตัวแบ่งหน้าของหน้าห้อง (ROOMS:437-468) ใช้ข้อความ agent.listings.web ชุดเดียวกับหน้าของนายหน้า (en.ts:2348-2351 ; ที่ sit d00d0f1 อยู่ packages/i18n/src/locales/en.ts:2357-2359)
     this.pager = this.root.getByRole('navigation', { name: FLOW_EN.pagerNav });
+    // ข้อความช่วงของหน้าอยู่ใน span แยกจากปุ่มเลขหน้า (SelfOwnerRoomsPage.web.tsx:438-440 ที่ sit d00d0f1) ไม่มี testID จึงใช้ class
+    //   ข้อความของทั้งแถบรวมปุ่มเลขหน้าต่อท้าย เช่น "1–24 of 3212" (ผลรันขั้นที่ 152 รอบ 3 ธ.ค. 2026)
+    this.pagerRange = this.pager.locator('.awr-pager-range');
   }
 
   row(id: number): Locator {
     return this.page.getByTestId(`self-owner-rooms-table.row.${id}`);
+  }
+
+  /** id ของห้องทุกแถวที่แสดงอยู่ในหน้านี้ ตามลำดับบนจอ (จาก testID <testID>.row.<id>) ใช้หลังรอจำนวนแถวนิ่งแล้ว */
+  async rowIds(): Promise<number[]> {
+    const ids = await this.rows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-testid') ?? ''));
+    return ids.map((id) => Number(id.slice('self-owner-rooms-table.row.'.length)));
   }
 }
 

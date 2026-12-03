@@ -36,7 +36,8 @@ export const PASSWORD_VARIABLES: Record<WebUiRole, string> = {
 /**
  * บัญชีที่ loginAs รับ: 4 บทบาทของ PASSWORD_VARIABLES และ qa-self-owner (เพิ่ม 1 ธ.ค. 2026 สำหรับ tests/web-ui/self-owner.spec.ts)
  *   self_owner แยกจาก PASSWORD_VARIABLES โดยตั้งใจ: global-setup ตรวจบัญชีใน PASSWORD_VARIABLES ด้วย checkQaAccount ซึ่งรู้จักแค่บทบาทเดิม
- *   loginAs ตรวจบัญชี qa-self-owner เองก่อนล็อกอิน (web-ui.fixture.ts) และยอมเฉพาะ API กับ Supabase ในเครื่อง
+ *   loginAs ตรวจบัญชี qa-self-owner เองก่อนล็อกอิน (web-ui.fixture.ts) โหมดบนเครื่องยอมเฉพาะ API กับ Supabase ในเครื่อง
+ *   E2E_ENV=sit (ขั้นที่ 162 C): global-setup ตรวจบัญชีและเก็บ session ให้เหมือนบัญชีอื่น (prepareSitSessions)
  */
 export type WebUiLogin = WebUiRole | 'self_owner';
 export const SELF_OWNER_PASSWORD_VARIABLE = 'E2E_QA_SELF_OWNER_PASSWORD';
@@ -114,7 +115,7 @@ export const webUiEnv = {
    * ปลายทางหลังกด Sign Out ที่เว็บถูก build มา (ต้องตั้งให้ตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ใน .env ของเว็บ ชุดเทสไม่อ่าน .env)
    *   'login' = Aof ตั้ง E2E_WEB_SIGN_OUT_TO=login: แท็บที่กด Sign Out ต้องไป /login (lib/route-access.ts afterSignOutHref,
    *             app/index.tsx holdGuestHomeForSignOut ที่ pre/dev/review 7a9bf48)
-   *   'default' = ไม่ตั้ง หรือค่าอื่น: เว็บใช้ค่าเริ่มต้น (portal all ไป "/") ข้อในชุดเทสที่คาด /login ยังเป็น known-bug
+   *   'default' = ไม่ตั้ง หรือค่าอื่น: เว็บใช้ค่าเริ่มต้น (portal all ไป "/") ซึ่งเป็นปลายทางที่ถูกตามคำตอบของ Mos (2 ธ.ค. 2026, WEB-002 ไม่ใช่บั๊ก)
    */
   signOutTo: (!isSit() && process.env.E2E_WEB_SIGN_OUT_TO?.trim().toLowerCase() === 'login' ? 'login' : 'default') as 'login' | 'default',
 

@@ -4,6 +4,7 @@ import { FLOW_EN, UI_LOCALE } from '../../src/web-ui/labels';
 import { SO, SO_CONTRACT_FILTERS } from '../../src/web-ui/labels.self-owner';
 import { apiPath, fulfillJson, SelfOwnerContracts, SelfOwnerRooms, type SoContractRow, type SoRoomRow } from '../../src/web-ui/pages/self-owner.page';
 import { okJson, waitForApi } from '../../src/web-ui/support/api';
+import { isSit } from '../../src/config/target';
 
 /**
  * หน้าเว็บของเจ้าของที่ลงประกาศเอง (self-owner) แบบอ่านอย่างเดียว: เคส D1 ที่ Mos ฝาก QA 25 พ.ย. 2026 และหน้าสัญญา/รายรับ 27 พ.ย. 2026
@@ -15,10 +16,15 @@ import { okJson, waitForApi } from '../../src/web-ui/support/api';
  * ไม่เขียนข้อมูล: คำขอเขียนทุกตัวถูก guard ตัด ส่วนสถานะว่าง ผิดพลาด และ 25 ห้อง ใช้ page.route จำลองคำตอบของ GET (ไม่ถึง API)
  *   การเปิดไฟล์สัญญาและการเซ็นอยู่ใน tests/web-ui-write/self-owner-sign.write.spec.ts เพราะ POST .../document เขียนไฟล์ลง Storage
  *
- * สิ่งที่ต้องมีก่อนรัน: API และ Supabase ในเครื่อง (E2E_WEB_LOCAL_API=yes), E2E_QA_SELF_OWNER_UUID, E2E_QA_SELF_OWNER_PASSWORD
+ * สิ่งที่ต้องมีก่อนรัน (โหมดบนเครื่อง ; SIT ดูย่อหน้า E2E_ENV=sit ด้านล่าง): API และ Supabase ในเครื่อง (E2E_WEB_LOCAL_API=yes), E2E_QA_SELF_OWNER_UUID, E2E_QA_SELF_OWNER_PASSWORD
  *   ไม่ครบ = ข้อที่ล็อกอินเป็น qa-self-owner ข้าม (web-ui.fixture.ts assertSelfOwnerReady)
  *   หน้าสัญญาต้องมีสัญญาจากสคริปต์ db:self-owner-contracts (8 ฉบับบน 3 ห้อง) ถ้าไม่มี ข้อของหน้าสัญญาข้ามพร้อมเหตุผล
  *   ข้อความที่ตรวจเป็นภาษาอังกฤษ ชุด web-ui:th จึงข้ามทั้งไฟล์
+ *
+ * E2E_ENV=sit (ขั้นที่ 162 C, Aof อนุมัติ 3 ธ.ค. 2026): ล็อกอิน qa-self-owner ด้วย session ที่ global-setup เก็บ (ต้องตั้ง E2E_QA_SELF_OWNER_PASSWORD)
+ *   ใช้ห้อง "DEMO ·" 32 ห้องที่ Mos สร้างให้ qa-self-owner (Teams 2 ธ.ค. 2026: ห้ามแตะ) แบบอ่านอย่างเดียว ไม่แก้และไม่เพิ่มห้อง
+ *   ห้องเกิน 1 หน้า (24) ข้อ SOW-002 จึงเปิดทุกหน้าแล้วเทียบกับชุดที่คาด (expectRoomPages)
+ *   บน SIT ยังไม่มีสัญญาของห้อง self-owner (สร้างผ่าน API ไม่ได้ที่ sit d00d0f1 ถาม Mos แล้ว 3 ธ.ค.) ข้อของหน้าสัญญาที่ต้องใช้สัญญาจริงจึงข้าม
  */
 
 test.skip(UI_LOCALE !== 'en', 'ข้อความของหน้า self-owner ในชุดนี้มีเฉพาะภาษาอังกฤษ (labels.self-owner.ts)');
@@ -26,6 +32,58 @@ test.skip(UI_LOCALE !== 'en', 'ข้อความของหน้า self-o
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const SEED = 'self-owner-contracts';
+/** ขนาดหน้าของรายการห้องบนเว็บ (SELF_OWNER_ROOMS_WEB_PAGE_SIZE lib/self-owner-rooms.ts:44 ตรวจแล้วที่ sit d00d0f1) */
+const ROOMS_PAGE_SIZE = 24;
+/** ส่วนที่ตรวจงานแก้ของ Jom ที่ยังไม่ขึ้น SIT (sit d00d0f1 ; อยู่ใน feature/self-owner 2c1416e) เอาบรรทัดข้ามออกเมื่อ 2c1416e ขึ้น SIT แล้วรันยืนยัน */
+const NOT_ON_SIT_YET = (commit: string, what: string) =>
+  `บน SIT ยังไม่มีงานแก้ ${what} (${commit} อยู่ใน feature/self-owner ยังไม่ขึ้น sit d00d0f1: ผลรันขั้นที่ 152 วันที่ 3 ธ.ค. 2026) เอาบรรทัดข้ามนี้ออกเมื่อ 2c1416e ขึ้น SIT`;
+/** เหตุผลที่ข้อของหน้าสัญญาข้ามบน SIT (สร้างสัญญาของห้อง self-owner ผ่าน API ไม่ได้ที่ d00d0f1) */
+const NO_SIT_CONTRACTS = 'บน SIT ยังไม่มีสัญญาของห้อง self-owner (ถาม Mos 3 ธ.ค. 2026 ว่าจะสร้างอย่างไร)';
+/** ปุ่มหน้าก่อน (agent.listings.web.prevPage packages/i18n/src/locales/en.ts:2358 ที่ d00d0f1 ; ปุ่ม SelfOwnerRoomsPage.web.tsx:443) */
+const PREV_PAGE = 'Previous page';
+
+/** ข้อความช่วงของตัวแบ่งหน้าแบบเต็ม (pageRange en.ts:2357 ที่ d00d0f1) ใช้กับ ui.pagerRange แบบตรงทั้งข้อความ ("of 32" ไม่ตรงกับ "of 320")
+ *   ใช้ได้กับยอดไม่เกิน 999: แอปจัดตัวเลขด้วย toLocaleString ยอดตั้งแต่ 1000 จะมีตัวคั่นหลักพัน */
+function pageRangeText(from: number, to: number, total: number): string {
+  return FLOW_EN.pageRange.replace('{from}', String(from)).replace('{to}', String(to)).replace('{total}', String(total));
+}
+
+/**
+ * ตรวจรายการห้องทุกหน้าเทียบกับชุดที่คาด (ขั้นที่ 162 C)
+ *   ไม่เกิน 1 หน้า: ต้องเห็นครบทุกแถวของชุด (เหมือนเดิม)
+ *   เกิน 1 หน้า: เปิดทีละหน้าด้วยปุ่ม Next page แต่ละหน้าต้องมีจำนวนแถวและช่วงในตัวแบ่งหน้าตรงตามยอดรวม
+ *     ทุกแถวต้องอยู่ในชุด รวมทุกหน้าแล้วต้องได้ห้องครบชุดพอดีโดยไม่ซ้ำ แล้วกลับหน้าแรกด้วย Previous page
+ *   ตรวจด้วย id ของแถว (testID) ไม่ตรวจข้อความในแถว เพราะยังไม่ได้ตรวจว่าหน้าเว็บย่อชื่อห้องยาวหรือไม่
+ */
+async function expectRoomPages(ui: SelfOwnerRooms, expected: SoRoomRow[], label: string): Promise<void> {
+  if (expected.length <= ROOMS_PAGE_SIZE) {
+    await expect(ui.rows, label).toHaveCount(expected.length);
+    for (const room of expected) await expect(ui.row(room.id), `${label}: ${room.title}`).toBeVisible();
+    return;
+  }
+  const total = expected.length;
+  const pages = Math.ceil(total / ROOMS_PAGE_SIZE);
+  const allowed = new Set(expected.map((room) => Number(room.id)));
+  const seen: number[] = [];
+  for (let page = 1; page <= pages; page += 1) {
+    if (page > 1) await ui.pager.getByRole('button', { name: FLOW_EN.nextPage }).click();
+    const from = (page - 1) * ROOMS_PAGE_SIZE + 1;
+    const to = Math.min(page * ROOMS_PAGE_SIZE, total);
+    await expect(ui.pagerRange, `${label}: หน้า ${page} ต้องแสดงช่วง ${from}–${to} of ${total}`).toHaveText(pageRangeText(from, to, total));
+    await expect(ui.rows, `${label}: หน้า ${page}`).toHaveCount(to - from + 1);
+    const ids = await ui.rowIds();
+    for (const id of ids) expect(allowed.has(id), `${label}: หน้า ${page} แถว ${id} ต้องอยู่ในชุดที่คาด`).toBe(true);
+    seen.push(...ids);
+  }
+  expect(new Set(seen).size, `${label}: ทุกหน้ารวมกันต้องไม่มีห้องซ้ำ`).toBe(seen.length);
+  expect(seen.length, `${label}: ทุกหน้ารวมกันต้องได้ห้องครบ ${total} ห้อง`).toBe(total);
+  // กลับหน้าแรกทีละหน้า รอช่วงของแต่ละหน้าก่อนกดครั้งถัดไป
+  for (let page = pages - 1; page >= 1; page -= 1) {
+    await ui.pager.getByRole('button', { name: PREV_PAGE }).click();
+    const from = (page - 1) * ROOMS_PAGE_SIZE + 1;
+    await expect(ui.pagerRange, `${label}: ถอยกลับหน้า ${page}`).toHaveText(pageRangeText(from, Math.min(page * ROOMS_PAGE_SIZE, total), total));
+  }
+}
 // waitForApi ตั้งก่อน loginAs ซึ่งรวมการโหลดเว็บครั้งแรกและรอล็อกอินได้ถึง 45 วินาที (web-ui.fixture.ts LOGIN_WAIT_MS) ค่าตั้งต้น 30 วินาทีจึงสั้นไป
 const AFTER_LOGIN = { timeout: 90_000 };
 
@@ -167,12 +225,10 @@ test.describe('rooms page', () => {
   test('SOW-002 the list matches the API, search narrows it and the status filter keeps only that state', async ({ page, loginAs }) => {
     const { rooms: roomsResponse } = await openAsOwner(page, loginAs, '/self-owner/rooms');
     const rooms = await okJson<SoRoomRow[]>(await roomsResponse);
-    test.skip(rooms.length === 0, 'qa-self-owner ยังไม่มีห้อง (รันชุด write self-owner-rooms ก่อน)');
-    test.skip(rooms.length > 24, 'ห้องของ qa-self-owner เกิน 1 หน้า (24) ข้อนี้นับแถวทั้งหมดในหน้าเดียว');
+    test.skip(rooms.length === 0, isSit() ? 'qa-self-owner บน SIT ไม่มีห้อง (ห้อง DEMO ของ Mos หายไป ถาม Mos)' : 'qa-self-owner ยังไม่มีห้อง (รันชุด write self-owner-rooms ก่อน)');
     const ui = new SelfOwnerRooms(page);
     await expect(ui.root).toBeVisible();
-    await expect(ui.rows).toHaveCount(rooms.length);
-    for (const room of rooms) await expect(ui.row(room.id), room.title).toBeVisible();
+    await expectRoomPages(ui, rooms, 'ทั้งหมด');
 
     // ค้นหา: ช่องค้น ROOMS:314-321 หน่วง 250 ms (ROOMS:109-116) ค้นชื่อห้อง โครงการ และผู้เช่า ไม่สนตัวพิมพ์ (lib/self-owner-rooms.ts:111-115)
     //   ห้องจาก API ไม่มีชื่อผู้เช่า (roomFromSummary lib/self-owner-rooms-api.ts:23-35) ผลที่คาดจึงคิดจากชื่อห้องกับโครงการ
@@ -180,14 +236,13 @@ test.describe('rooms page', () => {
     const needle = target.title.trim().toLowerCase();
     const expectedHits = rooms.filter((room) => [room.title, room.project ?? ''].some((text) => text.toLowerCase().includes(needle)));
     await ui.search.fill(needle);
-    await expect(ui.rows).toHaveCount(expectedHits.length);
-    for (const room of expectedHits) await expect(ui.row(room.id), `ค้น "${needle}" ต้องเห็น ${room.title}`).toBeVisible();
+    await expectRoomPages(ui, expectedHits, `ค้น "${needle}"`);
     await ui.search.fill('E2E-NO-SUCH-ROOM-XYZ');
     await expect(page.getByTestId('state.filtered')).toBeVisible();
     await expect(ui.rows).toHaveCount(0);
     await ui.search.fill('');
 
-    await expect(ui.rows).toHaveCount(rooms.length);
+    await expectRoomPages(ui, rooms, 'ล้างคำค้น');
     // ตัวกรองสถานะ: ค่า occupied / listed / unlisted (lib/self-owner-rooms.ts:16 ; ROOMS:332-337)
     for (const state of ['unlisted', 'listed', 'occupied'] as const) {
       await ui.status.selectOption(state);
@@ -195,8 +250,7 @@ test.describe('rooms page', () => {
       if (expected.length === 0) {
         await expect(page.getByTestId('state.filtered'), state).toBeVisible();
       } else {
-        await expect(ui.rows, state).toHaveCount(expected.length);
-        for (const room of expected) await expect(ui.row(room.id), `${state} ${room.title}`).toBeVisible();
+        await expectRoomPages(ui, expected, `สถานะ ${state}`);
       }
     }
   });
@@ -230,10 +284,10 @@ test.describe('rooms page', () => {
     const ui = new SelfOwnerRooms(page);
     const range = (from: number, to: number) => FLOW_EN.pageRange.replace('{from}', String(from)).replace('{to}', String(to)).replace('{total}', '25');
     await expect(ui.rows).toHaveCount(24);
-    await expect(ui.pager).toContainText(range(1, 24));
+    await expect(ui.pagerRange).toHaveText(range(1, 24));
     await ui.pager.getByRole('button', { name: FLOW_EN.nextPage }).click();
     await expect(ui.rows).toHaveCount(1);
-    await expect(ui.pager).toContainText(range(25, 25));
+    await expect(ui.pagerRange).toHaveText(range(25, 25));
   });
 
   test('SOW-002 an empty list and a list that fails to load show their states, and Try again loads the list', async ({ page, loginAs }) => {
@@ -254,6 +308,8 @@ test.describe('rooms page', () => {
     await expect(error).toContainText(SO.states.errorTitle);
     // ปุ่ม "Try again" ของตารางห้อง: QA แจ้ง 1 ธ.ค. 2026 ทีมแก้ใน 614e7fa (ส่ง onRetry = selfOwnerRoomStore.refresh() ; SelfOwnerRoomsPage.web.tsx:428)
     //   ให้ API จริงตอบแล้วกด ต้องโหลดใหม่และสถานะผิดพลาดหายไป
+    //   บน SIT ข้ามตั้งแต่ตรงนี้: ที่ sit d00d0f1 ไม่มี onRetry ในไฟล์หน้าห้อง (สถานะว่างและสถานะผิดพลาดด้านบนยังตรวจ)
+    test.skip(isSit(), NOT_ON_SIT_YET('614e7fa', 'ปุ่ม Try again ของหน้าห้อง'));
     mode = 'real';
     const reload = waitForApi(page, 'GET', '/self-owner/rooms');
     await error.getByRole('button', { name: SO.states.retry }).click();
@@ -270,7 +326,7 @@ test.describe('contracts and income pages', () => {
     // หน้าแสดงเฉพาะสัญญาที่ผู้เรียกเป็น owner และผูกห้อง self-owner (STORE:369) แถวละ 1 ห้อง (STORE:267-286)
     const owned = contracts.filter((row) => row.myParties.includes('owner') && row.selfOwnerRoomId != null && row.status !== 'cancelled');
     const roomIds = [...new Set(owned.map((row) => row.selfOwnerRoomId))];
-    test.skip(!contracts.some((row) => row.data?.seed === SEED), 'ยังไม่มีสัญญาจากสคริปต์ db:self-owner-contracts');
+    test.skip(!contracts.some((row) => row.data?.seed === SEED), isSit() ? NO_SIT_CONTRACTS : 'ยังไม่มีสัญญาจากสคริปต์ db:self-owner-contracts');
     const ui = new SelfOwnerContracts(page);
     await expect(ui.root).toBeVisible();
     await expect(ui.rows).toHaveCount(roomIds.length);
@@ -298,7 +354,7 @@ test.describe('contracts and income pages', () => {
     const { contracts: response } = await openAsOwner(page, loginAs, '/self-owner/contracts');
     const contracts = await okJson<SoContractRow[]>(await response);
     const renewal = contracts.find((row) => row.data?.seed === SEED && row.formKind === 'renewal');
-    test.skip(!renewal, 'ยังไม่มีสัญญาต่ออายุจากสคริปต์ db:self-owner-contracts');
+    test.skip(!renewal, isSit() ? NO_SIT_CONTRACTS : 'ยังไม่มีสัญญาต่ออายุจากสคริปต์ db:self-owner-contracts');
     const ui = new SelfOwnerContracts(page);
     await ui.openContract(renewal!);
     // ผู้ลงนามของต่อสัญญา = owner + tenant (STORE:243-245) testID soc-signer-<ฝ่าย> (SelfOwnerContractSigning.web.tsx:12)
@@ -391,7 +447,6 @@ test.describe('contracts and income pages', () => {
     await expect(monthSelect.locator('option'), 'ตัวเลือกเดือนต้องมาจากบิลของห้อง self-owner เท่านั้น').toHaveText([thisMonthName, prevMonthName]);
     await expect(monthOfTable, 'หลังโหลดบิลต้องแสดงเดือนนี้').toHaveAttribute('aria-label', thisMonthName);
     await expect(pickedMonth, 'ช่องเลือกเดือนต้องตรงกับเดือนที่แสดง').toHaveText(thisMonthName);
-    await expect(prev, 'มีบิลเดือนก่อน ลูกศรเดือนก่อนต้องกดได้').toBeEnabled();
 
     // เดือนนี้: 4 แถวของห้อง self-owner พร้อมสถานะถูกต้อง ไม่มีบิลห้องนายหน้า และไม่มีป้ายข้อมูลตัวอย่างแล้ว
     await expect(row(910001)).toContainText(SO.income.paid);
@@ -414,6 +469,10 @@ test.describe('contracts and income pages', () => {
     await status.selectOption('all');
     await expect(rows).toHaveCount(4);
 
+    // ลูกศรเดือนก่อน: Jom แก้ใน 5dfe967 (git log d00d0f1..2c1416e ของ SelfOwnerIncomePage) ยังไม่ขึ้น SIT
+    //   บน SIT ข้ามตั้งแต่ตรงนี้ (เดือนนี้ แถว สถานะ ตัวกรอง และการตัด refresh ด้านบนยังตรวจ)
+    test.skip(isSit(), NOT_ON_SIT_YET('5dfe967', 'ลูกศรเดือนก่อนของหน้ารายรับ'));
+    await expect(prev, 'มีบิลเดือนก่อน ลูกศรเดือนก่อนต้องกดได้').toBeEnabled();
     // เดือนก่อน: มีแต่บิลของเดือนนั้น (incomeMonthsFromBills เริ่มจากเดือนเก่าสุดที่มีบิล STORE:599-607 ที่ 614e7fa)
     await prev.click();
     await expect(rows).toHaveCount(1);

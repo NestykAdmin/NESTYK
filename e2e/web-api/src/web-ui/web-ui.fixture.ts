@@ -195,12 +195,17 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
 
 /**
  * ตรวจก่อนล็อกอินเป็น qa-self-owner (บัญชีนี้ไม่อยู่ใน PASSWORD_VARIABLES จึงไม่ผ่าน checkQaAccount ของ global-setup)
- *   - ห้อง self-owner มีเฉพาะฐานในเครื่อง: ข้ามถ้าไม่ได้ตั้ง E2E_WEB_LOCAL_API=yes หรือ .env ของเว็บไม่ชี้ Supabase ในเครื่อง
+ *   - E2E_ENV=sit: ไม่ตรวจที่นี่ (ดูบรรทัดแรกของฟังก์ชัน) ใช้ห้อง DEMO ของ qa-self-owner บน SIT แบบอ่านอย่างเดียว
+ *   - โหมดบนเครื่อง: ห้อง self-owner มีเฉพาะฐานในเครื่อง ข้ามถ้าไม่ได้ตั้ง E2E_WEB_LOCAL_API=yes หรือ .env ของเว็บไม่ชี้ Supabase ในเครื่อง
  *   - การล็อกอินเรียก POST /auth/sync ถ้าบัญชีไม่มีในตาราง users จะสร้างผู้ใช้ใหม่ จึงถามก่อนด้วยคำขออ่านอย่างเดียว
  *     GET /self-owner/rooms ด้วยบัตรผ่านแบบนักพัฒนา ต้องได้ 200 (มีบัญชีและบทบาท self_owner: self-owner-rooms.controller.ts:16-18)
  *     401 "Call POST /auth/sync first" = ยังไม่มีแถว users (roles.guard.ts:28-29) หยุดก่อนล็อกอิน
  */
 async function assertSelfOwnerReady(page: Page): Promise<void> {
+  // E2E_ENV=sit (ขั้นที่ 162 C): SIT ไม่รับบัตรผ่านนักพัฒนา จึงไม่ตรวจด้วย GET ข้างล่าง
+  //   global-setup ตรวจแล้วว่า qa-self-owner มีในตาราง users ของ SIT ก่อนปล่อย sync (prepareSitSessions, existenceProbe 403)
+  //   ถ้าไม่ผ่าน บัญชีไม่อยู่ใน E2E_WEB_SIT_LINKED แล้ว loginAs ข้ามที่ sitLinked ก่อนล็อกอินเสมอ
+  if (isSit()) return;
   test.skip(!localApiMode() || !webSupabaseIsLocal(), 'เทสของ qa-self-owner ใช้ได้เฉพาะ API และ Supabase ในเครื่อง (E2E_WEB_LOCAL_API=yes และ .env ชี้ Supabase ในเครื่อง)');
   test.skip(qaSelfOwner.uuid === null, `ไม่ได้ตั้ง ${qaSelfOwner.uuidVariable} จึงตรวจบัญชี qa-self-owner ก่อนล็อกอินไม่ได้`);
   const malformed = malformedSelfOwnerUuidVariables();

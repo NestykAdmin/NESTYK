@@ -9,12 +9,17 @@ import { ACTIVITY_WRITE_MS, hasStoredSession, IN_WARNING_WINDOW, PAST_LIMIT, rea
 import { isSit } from '../../src/config/target';
 
 /**
- * E2E_ENV=sit: ปลายทางของ Sign out ตามคำตอบของ Mos (Teams NESTYK [DEV] 2 ธ.ค. 2026, Aof ให้ถือตามนี้ในขั้นที่ 160)
+ * ปลายทางของ Sign out ตามคำตอบของ Mos (Teams NESTYK [DEV] 2 ธ.ค. 2026, Aof ให้ถือตามนี้ในขั้นที่ 160)
  *   Sign out ไปหน้าแรก "/" โดยตั้งใจ ให้ตรงกับ prod (เว็บ SIT ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO)
  *   ถ้าแท็บอื่นไปจบคนละหน้ากับแท็บที่กด (/ กับ /login) ให้จดว่าแต่ละแท็บอยู่หน้าไหนแล้วลงเป็นบั๊ก
- *   ข้อตกลงเดิมของทีม (6 พ.ย. 2026: ทุกแท็บไปหน้า login, ที่มาของ WEB-002) ยังใช้กับโหมดบนเครื่องตามเดิม
+ *   ขั้นที่ 161 (Aof ปิด WEB-002 เป็น "ไม่ใช่บั๊ก" 2 ธ.ค. 2026): ข้อตกลงนี้ใช้กับเว็บทุกตัวที่ไม่ได้ตั้ง E2E_WEB_SIGN_OUT_TO=login
+ *   คือ SIT และเว็บบนเครื่องที่ใช้ค่าเริ่มต้น (signOutGoesHome) ส่วนเว็บบนเครื่องที่ build ด้วย EXPO_PUBLIC_WEB_SIGN_OUT_TO=login
+ *   ยังคาดว่าทุกแท็บไป /login ตามข้อตกลงเดิม (6 พ.ย. 2026) เพราะเป็นค่าตั้งที่ทีมทำไว้ใน 7a9bf48
  *   ผลรันขั้นที่ 152 รอบ 2 (ก่อน Mos ตอบ): แท็บอื่นไปทั้ง "/" และ /login ในรอบต่างกัน
+ *   โหมดบนเครื่องค่าเริ่มต้นยังไม่เคยรันหลังเปลี่ยนนี้
  */
+/** เว็บพาแท็บที่กด Sign out ไปหน้าแรก "/" (SIT บังคับ 'default' ใน web-ui-env.ts จึงรวมอยู่ในนี้เสมอ) */
+const signOutGoesHome = webUiEnv.signOutTo !== 'login';
 /** pathname ของหน้าในแท็บ (ไม่มี query ไม่มีค่าลับ) ใช้จดลงผลรัน */
 const pathOf = (tab: Page): string => new URL(tab.url()).pathname;
 /** หน้าในพื้นที่นายหน้า (/agent หรือ /agent/...) */
@@ -33,7 +38,7 @@ async function appOf(tab: Page): Promise<string> {
 /** จดหลักฐานทั้งใน annotation และในผลรันแบบ list (โหมด SIT ไม่สร้างรายงาน html จึงต้องพิมพ์ด้วย) ไม่มีค่าลับ */
 function note(type: string, description: string): void {
   test.info().annotations.push({ type, description });
-  console.log(`[SIT] ${test.info().title} | ${type}: ${description}`);
+  console.log(`[${isSit() ? 'SIT' : 'local'}] ${test.info().title} | ${type}: ${description}`);
 }
 
 /**
@@ -160,16 +165,15 @@ test.describe('two tabs', () => {
     await expect(second).toHaveURL((url) => url.pathname === '/agent', { timeout: 30_000 });
   });
 
-  // ออกจากระบบเมื่อเปิดไว้ 2 แท็บ: ทีมตอบ 6 พ.ย. 2026 ว่าทุกแท็บไปหน้า login รวมแท็บที่กด Sign Out
-  //   (claude/nestyk-web-review-648dd28-for-dev-2026-11-06.md เรื่องที่ 1) ผลรันก่อนตอบ: แท็บที่กดไป "/" แท็บอื่นไป /login?next=%2Fagent
-  //   พร้อมข้อความหมดเวลา เว็บค่าเริ่มต้นยังพาแท็บที่กดไป "/" (afterSignOutHref: lib/route-access.ts) ส่วนเว็บที่ตั้ง
-//   EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ไป /login ตั้งแต่ 7a9bf48 (ข้อแท็บที่กดเป็น known-bug เฉพาะเมื่อไม่ได้ตั้ง E2E_WEB_SIGN_OUT_TO=login)
-  // ทั้ง 3 ข้อออกจากระบบด้วยปุ่ม Sign Out ในเมนูบัญชี (scope local: AuthContext.tsx:344) ไม่ตัด session ของคนอื่น
-  // ข้อแรกกับข้อที่ 3 ผูกกัน (อนุมานจากโค้ด): ตอนนี้แท็บอื่นไปหน้า login ได้เพราะถูกนับเป็นหมดเวลา ซึ่งคือบั๊กของข้อที่ 3
-  //   เมื่อออกจากระบบตามปกติ เว็บค่าเริ่มต้นยังพาแท็บอื่นไป "/" (cross-tab-rules.ts:6-8, AuthContext.tsx:158-160) ถ้าทีมแก้ข้อที่ 3 แต่ไม่แก้ทางนี้ ข้อแรกจะแดง
-//   (เว็บที่ตั้ง login พาแท็บอื่นไป /login ทาง landElsewhere ใน app/index.tsx ที่ 7a9bf48 อยู่แล้ว)
+  // ออกจากระบบเมื่อเปิดไว้ 2 แท็บ (ทั้ง 3 ข้อออกจากระบบด้วยปุ่ม Sign Out ในเมนูบัญชี scope local: AuthContext.tsx:344 ไม่ตัด session ของคนอื่น)
+  //   ข้อตกลงปัจจุบัน (Mos 2 ธ.ค. 2026): Sign out ไปหน้าแรก "/" และแท็บอื่นต้องไปหน้าเดียวกับแท็บที่กด
+  //   ข้อตกลงเดิม (ทีมตอบ 6 พ.ย. 2026: ทุกแท็บไปหน้า login, claude/nestyk-web-review-648dd28-for-dev-2026-11-06.md เรื่องที่ 1)
+  //   ยังใช้เฉพาะกับเว็บที่ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login (พาทุกแท็บไป /login ตั้งแต่ 7a9bf48: afterSignOutHref ใน lib/route-access.ts
+  //   และ landElsewhere ใน app/index.tsx) จึงตรวจแบบเดิมเมื่อตั้ง E2E_WEB_SIGN_OUT_TO=login
+  // ข้อแรกกับข้อที่ 3 ผูกกัน (อนุมานจากโค้ด): เว็บค่าเริ่มต้นพาแท็บอื่นไป "/" เมื่อออกจากระบบตามปกติ (cross-tab-rules.ts:6-8, AuthContext.tsx:158-160)
+  //   แท็บอื่นไป /login ได้ทางเดียวคือถูกนับเป็นหมดเวลา ซึ่งคืออาการของ WEB-003 (ข้อที่ 3)
 
-  const otherTabTitle = isSit()
+  const otherTabTitle = signOutGoesHome
     ? 'signing out in one tab sends the other tab to the same page as the tab that signed out'
     : 'signing out in one tab sends the other tab to the login page';
   test(otherTabTitle, async ({ page, loginAs }) => {
@@ -178,12 +182,13 @@ test.describe('two tabs', () => {
     const second = await openSecondAgentTab(page);
     // ขั้นที่ 2: ออกจากระบบในแท็บที่ 1
     await new AgentShell(page).signOut();
-    if (isSit()) {
-      // บน SIT (Mos 2 ธ.ค.): แท็บอื่นต้องไปจบหน้าเดียวกับแท็บที่กด ถ้าไปคนละหน้าให้ลงเป็นบั๊ก
+    if (signOutGoesHome) {
+      // เว็บที่ Sign out ไป "/" (Mos 2 ธ.ค.): แท็บอื่นต้องไปจบหน้าเดียวกับแท็บที่กด ถ้าไปคนละหน้าให้ลงเป็นบั๊ก
       //   ข้อนี้ดูแค่ว่า 2 แท็บอยู่ path เดียวกัน ส่วนแท็บที่กดต้องอยู่ที่ "/" ตรวจในข้อ "tab that signed out" (ไม่ให้แดง 2 ข้อจากสาเหตุเดียว)
       //   ถ้าทั้ง 2 แท็บไป /login ข้อนี้ผ่าน แต่ข้อ "tab that signed out" แดง (ปลายทางของแท็บที่กดมาจากค่าตั้งของ build: route-access.ts:173-176)
-      //   เมื่อปลายทางของ build เป็น "/" (SIT) แท็บอื่นไป /login ได้ทางเดียวคือถูกนับเป็นหมดเวลา
+      //   เมื่อปลายทางของ build เป็น "/" (SIT และเว็บบนเครื่องค่าเริ่มต้น) แท็บอื่นไป /login ได้ทางเดียวคือถูกนับเป็นหมดเวลา
       //   (authEvent 'expired': AuthContext.tsx:157-166, app/index.tsx:720-733 ที่ sit d00d0f1) ซึ่งคืออาการของ WEB-003
+      //   เลขบรรทัดเป็นของ sit d00d0f1 ยังไม่ได้ตรวจกับโค้ดของเว็บบนเครื่อง (อาจ build จากคนละ commit)
       //   path "/" เหมือนกันอาจเป็นคนละแอป (เว็บ Next หรือหน้าผู้เยี่ยมชมของ consumer-app) จึงจดแอปของแต่ละแท็บด้วย (appOf)
       try {
         await expect(page).toHaveURL((url) => !isAgentPath(url), { timeout: 30_000 });
@@ -202,33 +207,32 @@ test.describe('two tabs', () => {
       }
       return;
     }
-    // แท็บที่ 2 ต้องไปหน้า login (ตรวจแค่ pathname ส่วน next= ไม่ได้ตกลงกับทีม)
+    // เว็บที่ตั้ง login: แท็บที่ 2 ต้องไปหน้า login (ตรวจแค่ pathname ส่วน next= ไม่ได้ตกลงกับทีม)
     await expect(second).toHaveURL((url) => url.pathname === '/login', { timeout: 30_000 });
   });
 
-  // ข้อนี้เป็น known-bug เฉพาะเมื่อไม่ได้ตั้ง E2E_WEB_SIGN_OUT_TO=login (เว็บที่ใช้ค่าเริ่มต้นไป "/")
-  //   ทีมแก้ที่ pre/dev/review 7a9bf48: เมื่อเว็บตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login แท็บที่กดไปถึง /login จริง
-  //   ผลรัน 9 พ.ย. 2026 (เว็บตั้ง login) ข้อนี้ขึ้น "Expected to fail, but passed" จึงเปลี่ยนเป็นเทสปกติเมื่อตั้งค่านี้
-  //   บน SIT: "/" คือผลที่ถูกต้องตามคำตอบของ Mos (2 ธ.ค. 2026) ข้อนี้จึงไม่ใช่ known-bug และตรวจว่าแท็บที่กดไป "/"
-  const signOutKnownBug = !isSit() && webUiEnv.signOutTo !== 'login';
-  const signingTabTitle = isSit()
+  // ปลายทางของแท็บที่กด: เว็บค่าเริ่มต้น (รวม SIT) ต้องไป "/" ตามคำตอบของ Mos (2 ธ.ค. 2026) เว็บที่ตั้ง login ต้องไป /login (7a9bf48)
+  //   เดิมข้อนี้เป็น known-bug WEB-002 เมื่อไม่ได้ตั้ง E2E_WEB_SIGN_OUT_TO=login ขั้นที่ 161 ปิด WEB-002 เป็น "ไม่ใช่บั๊ก" จึงเป็นเทสปกติทั้ง 2 โหมด
+  const signingTabTitle = signOutGoesHome
     ? 'signing out sends the tab that signed out to the home page "/"'
     : 'signing out sends the tab that signed out to the login page';
-  test(signingTabTitle, { tag: signOutKnownBug ? '@known-bug' : [] }, async ({ page, loginAs }) => {
+  test(signingTabTitle, async ({ page, loginAs }) => {
     // ขั้นที่ 1: ล็อกอินในแท็บที่ 1 แล้วเปิดแท็บที่ 2
     await signInAsAgent(page, loginAs);
     await openSecondAgentTab(page);
     // ขั้นที่ 2: ออกจากระบบในแท็บที่ 1 รอให้ถึงหน้าใดหน้าหนึ่งที่รู้จัก ("/" ของเว็บค่าเริ่มต้น หรือ /login ของเว็บที่ตั้ง login)
-    // ถ้าไปหน้าอื่น ข้อนี้แดงที่ขั้นนี้ ไม่ถูกนับเป็นบั๊กที่รู้แล้ว (ข้อสังเกตของ test-reviewer)
+    // ถ้าไปหน้าอื่น ข้อนี้แดงที่ขั้นนี้
     await new AgentShell(page).signOut();
     await expect(page).toHaveURL((url) => url.pathname === '/' || url.pathname === '/login', { timeout: 30_000 });
-    if (isSit()) {
-      // ขั้นที่ 3 บน SIT: แท็บที่กดต้องอยู่ที่ "/" (Mos 2 ธ.ค.)
-      await expect(page, 'บน SIT แท็บที่กด Sign out ต้องไปหน้าแรก "/" (Mos 2 ธ.ค.)').toHaveURL((url) => url.pathname === '/', { timeout: 10_000 });
+    if (signOutGoesHome) {
+      // ขั้นที่ 3 เว็บค่าเริ่มต้น (รวม SIT): แท็บที่กดต้องอยู่ที่ "/" (Mos 2 ธ.ค.)
+      await expect(
+        page,
+        'แท็บที่กด Sign out ต้องไปหน้าแรก "/" (Mos 2 ธ.ค.) บนเครื่อง: ถ้าไป /login ให้ตรวจว่าเว็บตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ไว้หรือไม่ ถ้าตั้งต้องตั้ง E2E_WEB_SIGN_OUT_TO=login ด้วย',
+      ).toHaveURL((url) => url.pathname === '/', { timeout: 10_000 });
       return;
     }
-    // ขั้นที่ 3: แท็บที่กดต้องอยู่ที่หน้า login
-    test.fail(signOutKnownBug, 'WEB-002: ไม่ได้ตั้ง E2E_WEB_SIGN_OUT_TO=login: เว็บค่าเริ่มต้นพาแท็บที่กด Sign Out ไป "/" ทีมตอบ 6 พ.ย. ว่าต้องไปหน้า login');
+    // ขั้นที่ 3 เว็บที่ตั้ง login: แท็บที่กดต้องอยู่ที่หน้า login
     await expect(page, 'ถ้าค้างที่ "/" ให้ตรวจว่าเว็บตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO=login ตรงกับ E2E_WEB_SIGN_OUT_TO').toHaveURL(
       (url) => url.pathname === '/login',
       { timeout: 10_000 },
@@ -243,14 +247,14 @@ test.describe('two tabs', () => {
     // ข้อความหมดเวลาขึ้นพร้อมฟอร์ม (อนุมานจากโค้ด): session กับสถานะหมดเวลาถูกตั้งในฟังก์ชันเดียวกัน (AuthContext.tsx:141-142, 162-164)
     // และหน้า login วาดข้อความ (login.tsx:91, 349-358) ในต้นไม้เดียวกับปุ่ม
     await new AgentShell(page).signOut();
-    if (isSit()) {
-      // บน SIT (Mos 2 ธ.ค.): แท็บที่ 2 อาจไป "/" ตามที่ตั้งใจ หน้านั้นไม่มีฟอร์ม login จึงตรวจข้อความหมดเวลาไม่ได้ ข้ามพร้อมจดหน้าไว้
+    if (signOutGoesHome) {
+      // เว็บค่าเริ่มต้น รวม SIT (Mos 2 ธ.ค.): แท็บที่ 2 อาจไป "/" ตามที่ตั้งใจ หน้านั้นไม่มีฟอร์ม login จึงตรวจข้อความหมดเวลาไม่ได้ ข้ามพร้อมจดหน้าไว้
       //   ถ้าไป /login ตรวจต่อแบบเดิม (ข้อ "signing out in one tab..." จับเรื่องที่แท็บไปคนละหน้าอยู่แล้ว)
       //   ข้อจำกัด: ถ้าทีมแก้ WEB-003 แล้ว แท็บที่ 2 จะไป "/" ทุกรอบ ข้อนี้จึงถูกข้ามและไม่ขึ้น "Expected to fail, but passed"
-      //   บน SIT เห็นการแก้ได้จากข้อ "signing out in one tab..." ผ่านต่อเนื่องเท่านั้น
+      //   ในโหมดนี้เห็นการแก้ได้จากข้อ "signing out in one tab..." ผ่านต่อเนื่องเท่านั้น
       await expect(second).toHaveURL((url) => url.pathname === '/' || url.pathname === '/login', { timeout: 30_000 });
       note('หน้าของแท็บที่ 2 หลัง Sign out', pathOf(second));
-      test.skip(pathOf(second) === '/', 'บน SIT แท็บที่ 2 ไปหน้าแรก "/" ตามที่ Mos ตั้งใจ (2 ธ.ค.) หน้านั้นไม่มีฟอร์ม login ให้ตรวจข้อความหมดเวลา');
+      test.skip(pathOf(second) === '/', 'แท็บที่ 2 ไปหน้าแรก "/" ตามที่ Mos ตั้งใจ (2 ธ.ค.) หน้านั้นไม่มีฟอร์ม login ให้ตรวจข้อความหมดเวลา');
     }
     await expect(second).toHaveURL((url) => url.pathname === '/login', { timeout: 30_000 });
     const login = new LoginPage(second);

@@ -3,9 +3,9 @@ import { checkQaAccount, existenceProbe } from '../global-setup';
 import { ENV_VARIABLE, isSit, SIT, sitConflicts } from '../config/target';
 import { BILL_READS_VARIABLE, classifyRequest, NEVER_ALLOWED, RequestGuard } from './guard';
 import { LoginPage } from './pages/login.page';
-import { clearSitSessions, loadSitSession, recordSitLogin, saveSitSession, SIT_LINKED_VARIABLE } from './sit-sessions';
-import { malformedQaUuidVariables, qaAccounts, qaDevToken } from '../config/qa-accounts';
-import { emailOf, LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiRole } from './web-ui-env';
+import { clearSitSessions, forgetSitSession, loadSitSession, recordSitLogin, saveSitSession, SIT_LINKED_VARIABLE } from './sit-sessions';
+import { malformedQaUuidVariables, qaAccounts, qaDevToken, qaSelfOwner } from '../config/qa-accounts';
+import { emailOf, LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiLogin, type WebUiRole } from './web-ui-env';
 
 /**
  * global-setup ของเทส UI เว็บ (playwright.web-ui.config.ts) ทำก่อนเริ่มทั้งชุด ถ้าไม่ผ่าน หยุดทั้งชุดและบอกสาเหตุ
@@ -116,7 +116,11 @@ export default async function webUiGlobalSetup(): Promise<void> {
   );
   if (isSit()) {
     try {
-      await prepareSitSessions(roles.filter((role) => passwordOf(role) !== null));
+      // qa-self-owner (ขั้นที่ 162 C, Aof อนุมัติ 3 ธ.ค. 2026): ล็อกอินเป็นบัญชีที่ 5 เมื่อตั้ง E2E_QA_SELF_OWNER_PASSWORD
+      //   ใช้ห้อง DEMO 32 ห้องของบัญชีนี้แบบอ่านอย่างเดียว (Mos 2 ธ.ค. 2026: ห้ามแตะห้อง "DEMO ·") ไม่ตั้ง = ข้อของ self-owner ข้ามเหมือนเดิม
+      const logins: WebUiLogin[] = roles.filter((role) => passwordOf(role) !== null);
+      if (passwordOf('self_owner') !== null) logins.push('self_owner');
+      await prepareSitSessions(logins);
     } catch (error) {
       // ไม่แน่ใจว่า Playwright เรียก globalTeardown เมื่อ globalSetup ล้ม จึงลบ session ที่เก็บไปแล้วเองก่อนหยุด (test-reviewer ข้อ 9)
       clearSitSessions();
@@ -190,11 +194,11 @@ async function assertSitRejectsDevToken(): Promise<void> {
  */
 const NOT_LINKED_MESSAGE = 'Call POST /auth/sync first';
 
-async function prepareSitSessions(roles: WebUiRole[]): Promise<void> {
+async function prepareSitSessions(roles: WebUiLogin[]): Promise<void> {
   process.env[SIT_LINKED_VARIABLE] = '';
   if (roles.length === 0) return;
   const browser: Browser = await chromium.launch();
-  const done: WebUiRole[] = [];
+  const done: WebUiLogin[] = [];
   try {
     for (const role of roles) {
       const context = await browser.newContext({ serviceWorkers: 'block', baseURL: webUiEnv.webUrl, locale: 'en-US', timezoneId: 'Asia/Bangkok' });
@@ -203,7 +207,8 @@ async function prepareSitSessions(roles: WebUiRole[]): Promise<void> {
         await guard.install(context);
         let linkCheck: 'pending' | 'linked' | string = 'pending';
         // ติดตั้งหลังตัวกัน จึงทำงานก่อนตัวกัน (route ที่ติดตั้งทีหลังได้คำขอก่อน) ผ่านแล้วส่งต่อให้ตัวกันด้วย fallback
-        const { path: probePath, forbidden: probeForbidden } = existenceProbe(qaAccounts[role]);
+        // qa-self-owner ไม่อยู่ใน qaAccounts: บทบาท guest + self_owner จึงตรวจด้วย GET /agent/leads/visa-types ต้องได้ 403 (ขั้นที่ 162 A1 เห็นแล้วบน SIT)
+        const { path: probePath, forbidden: probeForbidden } = existenceProbe(role === 'self_owner' ? qaSelfOwner : qaAccounts[role]);
         // เทียบ path แบบเดียวกับตัวกัน (ตัวพิมพ์เล็ก ไม่สน query และ / ท้าย: test-reviewer รอบ 2 ข้อ E)
         const isSync = (url: URL): boolean => url.origin === webUiEnv.apiOrigin && url.pathname.toLowerCase().replace(/\/+$/, '') === '/api/v1/auth/sync';
         await context.route(isSync, async (route) => {
@@ -251,11 +256,18 @@ async function prepareSitSessions(roles: WebUiRole[]): Promise<void> {
         }
         const forbidden = guard.blocked.filter((entry) => NEVER_ALLOWED.includes(entry.kind));
         if (forbidden.length > 0) {
-          throw new Error(`หยุด: ระหว่างล็อกอิน qa-${role} บน SIT ตัวกันตัดคำขอ ${forbidden.map((entry) => `${entry.kind} ${entry.method} ${entry.target}`).join(', ')}`);
+          throw new Error(`หยุด: ระหว่างล็อกอิน qa-${role.replace('_', '-')} บน SIT ตัวกันตัดคำขอ ${forbidden.map((entry) => `${entry.kind} ${entry.method} ${entry.target}`).join(', ')}`);
+        }
+        if (reason && role === 'self_owner') {
+          // qa-self-owner ล็อกอินไม่สำเร็จไม่หยุดทั้งชุด: ไม่จดใน E2E_WEB_SIT_LINKED ทุกข้อของ self-owner จึงข้ามที่ loginAs ไม่ล็อกอินจริงเอง
+          //   (ต่างจาก 4 บัญชีหลักที่หยุดทั้งชุด เพราะข้อของบัญชีหลักมีหลายร้อยข้อ) คำขอต้องห้ามยังหยุดทั้งชุดที่บรรทัดก่อนหน้า
+          console.log(`[เทส UI เว็บ] SIT: ล็อกอิน qa-self-owner ไม่สำเร็จ (${reason}) ข้อของ self-owner จะข้าม ถ้าเป็น "ยังไม่มีในตาราง users" ให้แจ้ง Mos`);
+          forgetSitSession(role);
+          continue;
         }
         if (reason) {
           throw new Error(
-            `หยุดก่อนรันเทส: ล็อกอิน qa-${role} บน SIT ผ่านหน้าเว็บไม่สำเร็จ (${reason})\n` +
+            `หยุดก่อนรันเทส: ล็อกอิน qa-${role.replace('_', '-')} บน SIT ผ่านหน้าเว็บไม่สำเร็จ (${reason})\n` +
               'ถ้าเป็น "ยังไม่มีในตาราง users" ห้ามล็อกอินบัญชีนี้บนเว็บเอง ให้แจ้ง Mos ; ถ้าเป็นรหัสผ่าน ตรวจรหัสที่ใส่ ; ถ้าขึ้นข้อความจำกัดจำนวนครั้ง รอ 5 นาที',
           );
         }
@@ -268,7 +280,7 @@ async function prepareSitSessions(roles: WebUiRole[]): Promise<void> {
     await browser.close();
   }
   process.env[SIT_LINKED_VARIABLE] = done.join(',');
-  console.log(`[เทส UI เว็บ] SIT: ตรวจบัญชีในตาราง users แล้ว ล็อกอินผ่านหน้าเว็บและเก็บ session ${done.length} บัญชี (${done.map((role) => `qa-${role}`).join(', ')})`);
+  console.log(`[เทส UI เว็บ] SIT: ตรวจบัญชีในตาราง users แล้ว ล็อกอินผ่านหน้าเว็บและเก็บ session ${done.length} บัญชี (${done.map((role) => `qa-${role.replace('_', '-')}`).join(', ')})`);
 }
 
 /**
