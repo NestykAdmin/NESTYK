@@ -71,7 +71,7 @@ export const DEV: DeployedTarget = {
   captchaToken: 'XXXX.DUMMY.TOKEN.XXXX',
   passwordVariable: 'E2E_DEV_PASSWORD',
   anonKeyVariable: 'E2E_DEV_SUPABASE_ANON_KEY',
-  runScript: 'ขั้นงานของ dev (ชุดเว็บ: ขั้นที่ 168 ; ชุด API ยังไม่มีสคริปต์ ต้องตรวจคำขอเขียนใน tests/api กับโค้ดของ dev ก่อน)',
+  runScript: 'ขั้นงานของ dev (ชุด API: ขั้นที่ 171 ; ชุดเว็บ: ขั้นที่ 168)',
 };
 
 /** ระบบที่ตั้งไว้ ค่าที่ไม่รู้จักหยุดทันที (ดีกว่าเผลอยิงระบบอื่น) */

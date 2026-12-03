@@ -154,8 +154,8 @@ export class ContractsApi {
 
   /**
    * POST /agent/contracts/:id/early-end : เลิกสัญญาเช่าก่อนกำหนด เนื้อคำขอ { date, reason } (controller บรรทัด 116)
-   * setEarlyEnd (agent-contracts.service.ts:2179) ตรวจเนื้อคำขอก่อนหาสัญญา: date ต้องเป็น YYYY-MM-DD ที่ไม่ก่อนวันนี้ตามเวลากรุงเทพ
-   * และ reason ไม่ว่างไม่เกิน 1,000 ตัวอักษร (บรรทัด 2183-2186) แล้วจึงหาสัญญา (บรรทัด 2193)
+   * setEarlyEnd (agent-contracts.service.ts:2269 ที่ 2c1416e) ตรวจเนื้อคำขอก่อนหาสัญญา: date ต้องเป็น YYYY-MM-DD
+   * (วันในอดีตบันทึกได้ตั้งแต่ Aof 29 ต.ค. 2026 บรรทัด 2276) และ reason ไม่ว่างไม่เกิน 1,000 ตัวอักษร (บรรทัด 2273-2274) แล้วจึงหาสัญญาใน transaction
    * id ที่ไม่มีจริงจึงได้ 404 เฉพาะเมื่อส่งเนื้อคำขอที่ผ่าน ถ้าสัญญามีอยู่จริง ระบบจะบันทึกวันเลิกสัญญาและปล่อยการจองห้อง
    */
   earlyEnd(id: number | string, body: unknown): Promise<APIResponse> {

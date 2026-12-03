@@ -246,7 +246,7 @@ SIT คือระบบทดสอบของทีมบนอินเท�
 - ไฟล์ `.auth-sit/*.json` มี token ห้ามเปิดดูหรือส่งให้ใคร ถ้าการรันถูกหยุดกลางทาง รอบถัดไปหรือสคริปต์ขั้นที่ 152 ลบให้
 
 
-## รันกับ dev (เพิ่ม 3 ธ.ค. 2026 ขั้นที่ 167: ชุดเว็บ อ่านอย่างเดียว ; ชุด API รองรับในโค้ดแต่ยังไม่เคยรัน ดูข้อค่าลับ)
+## รันกับ dev (เพิ่ม 3 ธ.ค. 2026 ขั้นที่ 167: อ่านอย่างเดียว ชุดเว็บ ขั้นที่ 168 ; ชุด API ขั้นที่ 171)
 
 ตั้งแต่ 3 ธ.ค. 2026 QA เทสบนเว็บที่ทีม deploy แล้ว (dev / SIT / prod) ไม่ดึงโค้ดของทีมมา merge แล้ว ตั้ง `E2E_ENV=dev` แล้วชุดเทสทำงานแบบเดียวกับ `E2E_ENV=sit` (หัวข้อด้านบน) ต่างกันตามนี้
 
@@ -254,8 +254,13 @@ SIT คือระบบทดสอบของทีมบนอินเท�
   - เว็บ `https://dev.nestyk.com` (apps/web Next.js ส่งหน้าบัญชีต่อให้ consumer-app เหมือน SIT)
   - API ตรง `https://nestyk-dev.up.railway.app/api/v1` เพราะ consumer-app ของ dev เรียก API ที่นี่ (อ่านจาก JS ของ `dev.nestyk.com/login` 3 ธ.ค. 2026) ส่วน `dev.nestyk.com/api/v1` (ที่ Mos ยืนยัน) เป็นทางส่งต่อของเว็บ global-setup ของชุดเว็บตรวจทั้ง 2 ทางว่าไม่รับบัตรผ่านนักพัฒนา ส่วน global-setup ของชุด API ตรวจเฉพาะ API ตรง
   - Supabase Dev `smlklxkvkfxkkldlqubm`
-- ล็อกอิน: dev เปิด captcha ของ Supabase (Cloudflare Turnstile key ทดสอบ ข้อตกลง D3) ชุด API ส่ง token ทดสอบ `XXXX.DUMMY.TOKEN.XXXX` ใน `gotrue_meta_security.captcha_token` (`src/support/sit-auth.ts`) ส่วนชุดเว็บ หน้า login ของ dev ใช้ site key ทดสอบ `1x00000000000000000000AA` ซึ่งผ่านเองในเบราว์เซอร์ (อนุมาน ยังไม่ได้รันกับ dev จริง)
-- ค่าลับ: ชุดเว็บใช้ `E2E_QA_<ROLE>_PASSWORD` ซึ่งสคริปต์ขั้นที่ 168 ตั้งให้ ; ชุด API ใช้ `E2E_DEV_PASSWORD` กับ `E2E_DEV_SUPABASE_ANON_KEY` (anon key อยู่ใน `Claude outputs/dev.env` git ไม่เก็บ) แต่**ยังไม่มีสคริปต์รันชุด API กับ dev และยังไม่เคยรัน** ต้องตรวจคำขอเขียนทุกตัวใน `tests/api` กับโค้ดรุ่นที่ dev ใช้ก่อน (คำขอที่เทสส่งให้ API ปฏิเสธ ตรวจไว้กับโค้ด develop/SIT ไม่ใช่ dev)
+- ล็อกอิน: dev เปิด captcha ของ Supabase (Cloudflare Turnstile key ทดสอบ ข้อตกลง D3) ชุด API ส่ง token ทดสอบ `XXXX.DUMMY.TOKEN.XXXX` ใน `gotrue_meta_security.captcha_token` (`src/support/sit-auth.ts`) ส่วนชุดเว็บ หน้า login ของ dev ใช้ site key ทดสอบ `1x00000000000000000000AA` ซึ่งผ่านเองในเบราว์เซอร์ (ขั้นที่ 168 ล็อกอิน 5 บัญชีผ่าน 3 ธ.ค. 2026 ; หน้าสมัครต้องรอ token ของ Turnstile ก่อนกดสร้างบัญชี: `cookie-consent.spec.ts`)
+- ค่าลับ: ชุดเว็บใช้ `E2E_QA_<ROLE>_PASSWORD` ซึ่งสคริปต์ขั้นที่ 168 ตั้งให้ ; ชุด API ใช้ `E2E_DEV_PASSWORD` กับ `E2E_DEV_SUPABASE_ANON_KEY` (anon key อยู่ใน `Claude outputs/dev.env` git ไม่เก็บ) ซึ่งสคริปต์ขั้นที่ 171 ตั้งให้
+- ชุด API บน dev: รันได้เฉพาะ 15 ไฟล์ในสคริปต์ขั้นที่ 171 (`Claude outputs/step171_api_dev_readonly.sh`) ห้ามรันทั้ง `tests/api` เพราะไฟล์อื่นยังไม่ได้ตรวจคำขอเขียนกับโค้ดของ dev
+  - ก่อนรันครั้งแรก ตรวจคำขอเขียนทุกตัวใน 15 ไฟล์กับโค้ด API `2c1416e` (= `d254d2f` ของ dev) แล้ว ทุกคำขอถูกปฏิเสธก่อนคำสั่งเขียนแรก (3 ธ.ค. 2026) ถ้า dev deploy โค้ดรุ่นใหม่ ต้องตรวจส่วนที่เปลี่ยนซ้ำก่อนรัน
+  - ปุ่มออกบิล `POST /bills/mine/refresh` กับ `/bills/received/refresh` (`roles.spec.ts`) กันด้วยการตรวจบทบาทอย่างเดียว ปลอดภัยเพราะ global-setup หยุดทั้งชุดถ้าบทบาทของบัญชีไม่ตรงพอดี
+  - CGP-038 ถึง 044 (`agent-contracts-gaps.spec.ts`) และข้อ share-links, lead-matching, lead-viewings บางข้อใช้ข้อมูลจริงของ qa-agent และล็อกแถวชั่วครู่ใน transaction ที่ถูกยกเลิก ห้ามรันพร้อมงานอื่นที่ใช้ qa-agent
+  - ผลรอบแรก (3 ธ.ค. 2026): 588 ผ่าน / 0 ไม่ผ่าน / 3 ข้าม
 - บัญชี: qa-* 9 บัญชีมีบน dev บทบาทตรงตามที่สคริปต์ขั้นที่ 166 ตรวจ (รอบ 3, 3 ธ.ค. 2026) qa-self-owner2 ล็อกอิน dev ไม่ได้ (ไม่อยู่ใน `apps/api/scripts/db-test-users.cjs` จึงน่าจะยังไม่มี) เทสที่ใช้บัญชีนี้ข้าม qa-self-owner บน dev มี 0 ห้อง ข้อที่ต้องมีห้องข้าม (รวม SOW-001 ที่ข้ามเมื่อ 0 ห้องบนระบบที่ deploy)
 - อ่านอย่างเดียว: ชุดเขียนข้อมูลทุกชุดหยุด (`assertWriteEnvironment` ใน `src/write/write-guard.ts`, `playwright.web-ui-write.config.ts`) ไม่มีข้อยกเว้นแบบรอบลงข้อมูลตั้งต้นของ SIT Mos อนุญาตเขียนข้อมูลชื่อขึ้นต้น `E2E-` บน dev แล้ว แต่ต้องมีแผนแยกก่อน
 - ข้อที่ข้ามเฉพาะ SIT (`NOT_ON_SIT_YET` ใน `self-owner.spec.ts`: ปุ่ม Try again 614e7fa และลูกศรเดือนก่อน 5dfe967) รันบน dev เพราะ dev มี `2c1416e` แล้ว (Mos 3 ธ.ค. 2026)
