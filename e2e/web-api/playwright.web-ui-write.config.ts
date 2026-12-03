@@ -1,5 +1,10 @@
 import { defineConfig } from '@playwright/test';
 import base from './playwright.web-ui.config';
+import { isDeployed } from './src/config/target';
+
+// E2E_ENV=sit หรือ dev: ชุดเขียนข้อมูลบนเว็บยังไม่รองรับระบบที่ deploy (ขั้นที่ 167) หยุดก่อนโหลดเทส
+//   (เดิมหยุดที่ตัวกันตัวแปรต้องห้ามของ global-setup เพราะ E2E_ALLOW_WRITES อยู่ในรายการ ตรงนี้หยุดก่อนถึงตรงนั้น)
+if (isDeployed()) throw new Error('หยุด: ชุดเขียนข้อมูลบนเว็บยังไม่รองรับ E2E_ENV=sit หรือ dev');
 
 /**
  * ค่าตั้งของเทสเขียนข้อมูลบนเว็บ consumer-app (tests/web-ui-write) รันด้วย npm run test:web-ui-write เท่านั้น

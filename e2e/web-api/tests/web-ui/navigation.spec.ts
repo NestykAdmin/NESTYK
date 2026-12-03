@@ -7,7 +7,7 @@ import { LegalPage, notFoundMessage } from '../../src/web-ui/pages/public.page';
 import { EN } from '../../src/web-ui/labels';
 import { SIT_GUEST_WEB_REASON, webUiEnv } from '../../src/web-ui/web-ui-env';
 import { hasStoredSession } from '../../src/web-ui/support/idle';
-import { isSit } from '../../src/config/target';
+import { deployed, isDeployed } from '../../src/config/target';
 
 /**
  * URL และการนำทางของเว็บ consumer-app (ผลเทสด้วยมือ 4 พ.ย. 2026 หัวข้อ "URL และการนำทาง" และบั๊กข้อ 9 [WEB-011])
@@ -87,7 +87,7 @@ test.describe('next= after signing in', () => {
 
   test('drops a path under /search that the app does not know', async ({ page, loginAs }) => {
     // บน SIT อาจผ่านได้แม้ consumer-app ผิด เพราะ /search เป็นของ Next (อนุมานจากข้อ tracking ที่ /search/?utm_source=x ไปจบที่ "/" ในขั้นที่ 152) (test-reviewer ขั้นที่ 153 ข้อ 6)
-    test.skip(isSit(), SIT_GUEST_WEB_REASON);
+    test.skip(isDeployed(), SIT_GUEST_WEB_REASON);
     // /search//evil.example ผ่าน safeNextPath (ไม่ขึ้นต้น //) แต่ไม่ตรงหน้าใดของผู้เยี่ยมชม routeToState จึงใช้หน้าแรก "/" (app-routes.ts:294 ?? pages[0])
     await loginAs('agent', { next: '/search//evil.example' });
     await expect(page).toHaveURL((url) => url.origin === webUiEnv.webUrl && url.pathname === '/');
@@ -97,7 +97,7 @@ test.describe('next= after signing in', () => {
 test.describe('paths', () => {
   for (const path of ['/foo', '/agentx/leads']) {
     test(`${path} shows the not-found page`, async ({ page }) => {
-      test.skip(isSit(), SIT_GUEST_WEB_REASON);
+      test.skip(isDeployed(), SIT_GUEST_WEB_REASON);
       // segment แรกที่ไม่รู้จัก: WebAppHost คืน null และ CatchAllRoute แสดง <Unmatched /> ของ expo-router (CatchAllRoute.web.tsx:7)
       await page.goto(path);
       await expect(notFoundMessage(page)).toBeVisible();
@@ -106,7 +106,7 @@ test.describe('paths', () => {
 
   test('drops tracking query parameters', async ({ page }) => {
     // บน SIT /search เป็นของเว็บผู้เยี่ยมชม และหน้าค้นหายังไม่ merge (Mos 2 ธ.ค. 2026) ผลรอบแรกคือถูกพาไป "/"
-    test.skip(isSit(), SIT_GUEST_WEB_REASON);
+    test.skip(isDeployed(), SIT_GUEST_WEB_REASON);
     // เก็บเฉพาะ date ของ calendar และ history ของบิลผู้เช่า (app-routes.ts:274-275, 297-298) ที่เหลือหายเมื่อ replace (web-routes.web.ts:109)
     await page.goto('/search/?utm_source=x');
     await expect(page).toHaveURL((url) => url.pathname === '/search' && url.search === '');
@@ -183,13 +183,13 @@ test.describe('history', () => {
     await expect.poll(() => hasStoredSession(page).catch(() => true), { message: 'หลัง Sign Out ต้องไม่มี session ในเบราว์เซอร์' }).toBe(false);
     // ขั้นที่ 2: กด Back ต้องไม่เห็นหน้าเดิม คำตอบที่คาดเลือกตามค่าตั้ง E2E_WEB_SIGN_OUT_TO
     await page.goBack();
-    if (isSit()) {
-      // บน SIT: "/" เป็นอีกเว็บ (Next.js) ยอมได้ 2 แบบ คือค้างที่ "/" (ผลขั้นที่ 153) หรือไป /login?next=/agent
+    if (isDeployed()) {
+      // บน SIT และ dev: "/" เป็นอีกเว็บ (Next.js) ยอมได้ 2 แบบ คือค้างที่ "/" (ผลขั้นที่ 153) หรือไป /login?next=/agent
       //   ทั้ง 2 แบบไม่แสดงหน้าของนายหน้า ถ้าได้แบบอื่นข้อนี้ไม่ผ่าน ; หน้าที่ได้จริงจดหลังการตรวจ (ใน finally) ทั้งใน annotation และผลรัน
       //   ข้อจำกัด: ข้อนี้ดูสภาพสุดท้ายเท่านั้น ไม่จับหน้านายหน้าที่แวบขึ้นมา (ข้อลีดด้านล่างจับการแวบได้)
       //   และเมื่ออยู่ที่ "/" ของ Next เอกสารนั้นไม่มีเมนูนายหน้าอยู่แล้ว ตัวตรวจจริงคือ URL
       try {
-        await expect(page, 'บน SIT Back หลัง Sign out ต้องอยู่ที่ "/" หรือ /login?next=/agent').toHaveURL(
+        await expect(page, `บน ${deployed().label} Back หลัง Sign out ต้องอยู่ที่ "/" หรือ /login?next=/agent`).toHaveURL(
           (url) => url.pathname === '/' || (url.pathname === '/login' && url.searchParams.get('next') === '/agent'),
         );
       } finally {
@@ -198,7 +198,7 @@ test.describe('history', () => {
         const next = after.searchParams.get('next');
         const seen = `${after.pathname}${next === null ? '' : ` next=${next}`}`;
         test.info().annotations.push({ type: 'หน้าหลังกด Back', description: seen });
-        console.log(`[SIT] ${test.info().title} | หน้าหลังกด Back: ${seen}`);
+        console.log(`[${deployed().label}] ${test.info().title} | หน้าหลังกด Back: ${seen}`);
       }
       // การตรวจเมนูนายหน้าอยู่ท้ายข้อ ใช้ร่วมกันทุกโหมด
     } else if (webUiEnv.signOutTo === 'login') {
@@ -237,8 +237,8 @@ test.describe('history', () => {
     await expect(page).toHaveURL((url) => url.pathname === '/agent/leads');
     // ไม่มีลีด (เช่น SIT ที่ยังไม่ลงข้อมูล) ข้ามพร้อมเหตุผล แทนที่จะแดงเพราะหาแถวไม่เจอ (ขั้นที่ 153)
     await expect(leads.rows.first().or(leads.state('empty'))).toBeVisible();
-    // ข้ามเฉพาะบน SIT ที่ยังไม่ลงข้อมูล ที่อื่น qa-agent ต้องมีลีดถาวร E2E-QA-LEAD-1 (หัวไฟล์) ถ้าไม่มีให้แดง
-    test.skip(isSit() && (await leads.rows.count()) === 0, 'บน SIT qa-agent ยังไม่มีลีด (ยังไม่ได้ลงข้อมูล) ข้อนี้ต้องมีอย่างน้อย 1 แถว');
+    // ข้ามเฉพาะบน SIT หรือ dev ที่ยังไม่ลงข้อมูล ที่อื่น qa-agent ต้องมีลีดถาวร E2E-QA-LEAD-1 (หัวไฟล์) ถ้าไม่มีให้แดง
+    test.skip(isDeployed() && (await leads.rows.count()) === 0, `บน ${isDeployed() ? deployed().label : ''} qa-agent ยังไม่มีลีด (ยังไม่ได้ลงข้อมูล) ข้อนี้ต้องมีอย่างน้อย 1 แถว`);
 
     // ขั้นที่ 2: เปิดตัวเฝ้าบนหน้าลีด แล้วพิสูจน์ว่าจับรายการที่มองเห็นได้จริง ผล "ไม่เห็น" ในขั้นที่ 4 จึงมีความหมาย
     const watched = { leads: LEAD_LIST_SELECTOR, shell: SHELL_CREATE_SELECTOR };

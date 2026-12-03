@@ -1,9 +1,9 @@
 import { chromium, request, type Browser } from '@playwright/test';
 import { checkQaAccount, existenceProbe } from '../global-setup';
-import { ENV_VARIABLE, isSit, SIT, sitConflicts } from '../config/target';
+import { deployed, e2eEnv, ENV_VARIABLE, isDeployed, sitConflicts } from '../config/target';
 import { BILL_READS_VARIABLE, classifyRequest, NEVER_ALLOWED, RequestGuard } from './guard';
 import { LoginPage } from './pages/login.page';
-import { clearSitSessions, forgetSitSession, loadSitSession, recordSitLogin, saveSitSession, SIT_LINKED_VARIABLE } from './sit-sessions';
+import { clearSitSessions, forgetSitSession, loadSitSession, recordSitLogin, saveSitSession, SIT_LINKED_VARIABLE, sitSessionKeyNames, sitSessionRefMatches } from './sit-sessions';
 import { malformedQaUuidVariables, qaAccounts, qaDevToken, qaSelfOwner } from '../config/qa-accounts';
 import { emailOf, LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf, unsafeApiOriginReason, webUiEnv, type WebUiLogin, type WebUiRole } from './web-ui-env';
 
@@ -20,12 +20,12 @@ import { emailOf, LOCAL_API_SWITCH, localApiMode, PASSWORD_VARIABLES, passwordOf
  *   4. พิมพ์บรรทัดสรุปว่าบัญชีไหนตั้งรหัสผ่านแล้ว (ไม่พิมพ์รหัส)
  *   5. ตรวจรุ่นของ API ว่า GET บิลอ่านอย่างเดียวหรือไม่ (probeBillReads) แล้วตั้ง E2E_WEB_BILL_READS ให้ตัวกันใน guard.ts
  *      ค่าใน process.env ที่ตั้งใน global-setup ส่งต่อถึง worker ของ Playwright
- *   E2E_ENV=sit (ขั้นที่ 152): ก่อนข้อ 1 ลบ session เก่า ตรวจตัวแปรค้าง (assertNoWebSitConflicts) และตรวจว่า SIT ปฏิเสธบัตรผ่านแบบนักพัฒนา
+ *   E2E_ENV=sit (ขั้นที่ 152) หรือ dev (ขั้นที่ 167): ก่อนข้อ 1 ลบ session เก่า ตรวจตัวแปรค้าง (assertNoWebSitConflicts) และตรวจว่า SIT ปฏิเสธบัตรผ่านแบบนักพัฒนา
  *      ข้ามการตรวจของ API บนเครื่อง และหลังข้อ 5 ล็อกอินผ่านหน้าเว็บบัญชีละครั้งเพื่อเก็บ session (prepareSitSessions)
  */
 export default async function webUiGlobalSetup(): Promise<void> {
-  // E2E_ENV=sit (ขั้นที่ 152): ตรวจก่อนส่งคำขอใด ๆ ว่าไม่มีตัวแปรของเครื่องนี้ค้าง และ SIT ไม่รับบัตรผ่านแบบนักพัฒนา
-  if (isSit()) {
+  // E2E_ENV=sit หรือ dev: ตรวจก่อนส่งคำขอใด ๆ ว่าไม่มีตัวแปรของเครื่องนี้ค้าง และระบบนั้นไม่รับบัตรผ่านแบบนักพัฒนา
+  if (isDeployed()) {
     clearSitSessions();
     assertNoWebSitConflicts();
     await assertSitRejectsDevToken();
@@ -64,8 +64,8 @@ export default async function webUiGlobalSetup(): Promise<void> {
       await page.goto(`${webUiEnv.webUrl}/`, { timeout: 120_000 });
     } catch (error) {
       throw new Error(
-        isSit()
-          ? `หยุดก่อนเริ่มเทส: เปิดเว็บ SIT ${webUiEnv.webUrl}/ ไม่ได้ (อาจกำลัง deploy 2-3 นาที) รอสักครู่แล้วรันใหม่`
+        isDeployed()
+          ? `หยุดก่อนเริ่มเทส: เปิดเว็บ ${deployed().label} ${webUiEnv.webUrl}/ ไม่ได้ (อาจกำลัง deploy 2-3 นาที) รอสักครู่แล้วรันใหม่`
           : `หยุดก่อนเริ่มเทส: เปิด ${webUiEnv.webUrl}/ ไม่ได้ ให้เปิดเว็บก่อนด้วย  cd apps/consumer-app && npm run web`,
         { cause: error },
       );
@@ -101,8 +101,8 @@ export default async function webUiGlobalSetup(): Promise<void> {
   process.env[BILL_READS_VARIABLE] = billReads.result;
   console.log(`[เทส UI เว็บ] API: ${webUiEnv.apiOrigin}${localApiMode() ? ' (API บนเครื่อง ต่อฐานข้อมูลของทีม ตรวจแล้วว่าปิดการขอบทบาท)' : ''}`);
   console.log(
-    isSit()
-      ? `[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (เว็บ SIT ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO: Mos ตอบข้อ 2)`
+    isDeployed()
+      ? `[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (เว็บ SIT ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO: Mos ตอบข้อ 2 ; dev ใช้ค่าเดียวกันไปก่อน)`
       : `[เทส UI เว็บ] ปลายทางหลัง Sign Out ที่คาด: ${webUiEnv.signOutTo} (ต้องตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ของเว็บ ตั้ง E2E_WEB_SIGN_OUT_TO=login ถ้าเว็บตั้ง login)`,
   );
   console.log(`[เทส UI เว็บ] ภาษาของเว็บ: ${process.env.E2E_WEB_LOCALE === 'th' ? 'ไทย (th)' : 'อังกฤษ (en)'}`);
@@ -114,7 +114,7 @@ export default async function webUiGlobalSetup(): Promise<void> {
     `[เทส UI เว็บ] ตั้งรหัสผ่านแล้ว ${roles.length - missing.length} จาก ${roles.length} บัญชี` +
       (missing.length ? ` (ไม่ได้ตั้ง ${missing.join(', ')}: เทสที่ใช้บัญชีนั้นจะข้าม)` : ''),
   );
-  if (isSit()) {
+  if (isDeployed()) {
     try {
       // qa-self-owner (ขั้นที่ 162 C, Aof อนุมัติ 3 ธ.ค. 2026): ล็อกอินเป็นบัญชีที่ 5 เมื่อตั้ง E2E_QA_SELF_OWNER_PASSWORD
       //   ใช้ห้อง DEMO 32 ห้องของบัญชีนี้แบบอ่านอย่างเดียว (Mos 2 ธ.ค. 2026: ห้ามแตะห้อง "DEMO ·") ไม่ตั้ง = ข้อของ self-owner ข้ามเหมือนเดิม
@@ -130,7 +130,7 @@ export default async function webUiGlobalSetup(): Promise<void> {
 }
 
 /**
- * ตัวแปรที่ต้องไม่ตั้งเมื่อรันชุดเว็บกับ SIT: รายการของชุด API (sitConflicts) บวกค่าตั้งของเว็บที่ SIT กำหนดตายตัว
+ * ตัวแปรที่ต้องไม่ตั้งเมื่อรันชุดเว็บกับ SIT หรือ dev: รายการของชุด API (sitConflicts) บวกค่าตั้งของเว็บที่ SIT กำหนดตายตัว
  *   E2E_WEB_PORTAL, E2E_WEB_SIGN_OUT_TO: เว็บ SIT เป็น portal all และ Sign out ไป "/" (Mos ตอบข้อ 2) ถ้าค้างค่าอื่นแปลว่าตั้งใจรันกับเว็บอื่น
  *   ไม่เพิ่มในรายการกลาง (target.ts) เพราะชุด API ไม่ใช้ 2 ตัวนี้ และสคริปต์ขั้นที่ 145 ไม่ได้ล้าง
  */
@@ -140,8 +140,8 @@ function assertNoWebSitConflicts(): void {
   const conflicts = [...sitConflicts(), ...WEB_SIT_FORBIDDEN_VARIABLES.filter((name) => process.env[name]?.trim())];
   if (conflicts.length > 0) {
     throw new Error(
-      `หยุดก่อนเรียก SIT: ตั้ง ${ENV_VARIABLE}=sit แต่ยังมีตัวแปรของระบบอื่นค้างอยู่: ${conflicts.join(', ')}\n` +
-        'เปิดหน้าต่าง Terminal ใหม่ หรือรันผ่านสคริปต์ขั้นที่ 152 ซึ่งล้างตัวแปรเหล่านี้ให้',
+      `หยุดก่อนเรียก ${deployed().label}: ตั้ง ${ENV_VARIABLE}=${e2eEnv()} แต่ยังมีตัวแปรของระบบอื่นค้างอยู่: ${conflicts.join(', ')}\n` +
+        `เปิดหน้าต่าง Terminal ใหม่ หรือรันผ่านสคริปต์${deployed().runScript} ซึ่งล้างตัวแปรเหล่านี้ให้`,
     );
   }
 }
@@ -154,11 +154,11 @@ function assertNoWebSitConflicts(): void {
 const SIT_DEV_PROBE_TOKEN = 'dev|00000000-0000-4000-8000-0000000e2e00|qa-agent@nestyk.test|QA|Probe';
 
 async function assertSitRejectsDevToken(): Promise<void> {
-  // ยิง 2 ทาง: API ของ SIT ตรง และทางส่งต่อ /api/* ของเว็บ SIT (ปลายทางตั้งที่ Vercel ชุดเทสอ่านไม่ได้: guard.ts isSitWebProxy)
+  // ยิง 2 ทาง: API ของระบบนั้นตรง และทางส่งต่อ /api/* ของเว็บระบบนั้น (SIT หรือ dev) (ปลายทางตั้งที่ Vercel ชุดเทสอ่านไม่ได้: guard.ts isSitWebProxy)
   //   ทางส่งต่อต้องปฏิเสธแบบเดียวกัน จึงพอเชื่อได้ว่าไปถึง API ที่ปิดบัตรผ่านนักพัฒนา (test-reviewer ขั้นที่ 152 รอบ 4 ข้อ 4)
   const targets = [
-    { label: 'API ของ SIT', url: `${webUiEnv.apiOrigin}/api/v1/contracts/mine` },
-    { label: 'ทางส่งต่อ /api ของเว็บ SIT', url: `${SIT.webUrl}/api/v1/contracts/mine` },
+    { label: `API ของ ${deployed().label}`, url: `${webUiEnv.apiOrigin}/api/v1/contracts/mine` },
+    { label: `ทางส่งต่อ /api ของเว็บ ${deployed().label}`, url: `${deployed().webUrl}/api/v1/contracts/mine` },
   ];
   for (const target of targets) {
     let status: number;
@@ -178,7 +178,7 @@ async function assertSitRejectsDevToken(): Promise<void> {
       throw new Error(`หยุดก่อนเปิดเว็บ: ${target.label} ตอบบัตรผ่านแบบนักพัฒนาด้วย ${status} (ต้องได้ 401 "Invalid or expired token") แจ้ง Mos ก่อนรันต่อ`);
     }
   }
-  console.log('[เทส UI เว็บ] SIT ไม่รับบัตรผ่านแบบนักพัฒนา ทั้ง API ตรงและทางส่งต่อ /api ของเว็บ (GET /contracts/mine ได้ 401 "Invalid or expired token")');
+  console.log(`[เทส UI เว็บ] ${deployed().label} ไม่รับบัตรผ่านแบบนักพัฒนา ทั้ง API ตรงและทางส่งต่อ /api ของเว็บ (GET /contracts/mine ได้ 401 "Invalid or expired token")`);
 }
 
 /**
@@ -226,8 +226,8 @@ async function prepareSitSessions(roles: WebUiLogin[]): Promise<void> {
                 : probe.status === 403 && text.includes(`"${probeForbidden}"`)
                   ? 'linked'
                   : probe.status === 401 && text.includes(NOT_LINKED_MESSAGE)
-                    ? 'ยังไม่มีในตาราง users ของ SIT'
-                    : `ตรวจบัญชีด้วย GET /${probePath} ได้ ${probe.status} ไม่ใช่ 403 "${probeForbidden}" (บทบาทบน SIT อาจไม่ตรงกับ qa-accounts.ts หรือ API เปลี่ยน)`;
+                    ? `ยังไม่มีในตาราง users ของ ${deployed().label}`
+                    : `ตรวจบัญชีด้วย GET /${probePath} ได้ ${probe.status} ไม่ใช่ 403 "${probeForbidden}" (บทบาทบน ${deployed().label} อาจไม่ตรงกับ qa-accounts.ts หรือ API เปลี่ยน)`;
           }
           if (linkCheck === 'linked') await route.fallback();
           else await route.abort('blockedbyclient');
@@ -249,6 +249,10 @@ async function prepareSitSessions(roles: WebUiLogin[]): Promise<void> {
           else if (!(await saveSitSession(context, role, loggedInAt))) reason = 'ไม่พบ session ใน localStorage หลังล็อกอิน';
           // ยืนยันว่าเก็บแล้วนำกลับมาใช้ได้ (เช่น expires_at อ่านได้และเหลือพอ) ไม่อย่างนั้นทุก loginAs จะล็อกอินจริงจนครบงบ (รอบ 2 ข้อ D)
           else if (loadSitSession(role) === null) reason = 'เก็บ session แล้วแต่นำกลับมาใช้ไม่ได้ (expires_at อ่านไม่ได้ หรือ token อายุไม่ถึง 10 นาที)';
+          // เว็บต้องใช้ Supabase project เดียวกับที่ตัวกันรู้จัก (ขั้นที่ 167) ไม่อย่างนั้นคำขอเขียนไป Supabase จะไม่ถูกตัด
+          else if (!sitSessionRefMatches(role)) {
+            reason = `session ของเว็บไม่ใช่ของ Supabase ${new URL(deployed().supabaseUrl).hostname} ที่ชุดเทสคาด (คีย์ที่เห็น: ${sitSessionKeyNames(role).join(', ') || 'ไม่มี'}) เว็บอาจเปลี่ยน project แจ้งบิวตี้`;
+          }
         } catch {
           await login.setPasswordHidden('').catch(() => undefined);
           const alert = await login.alert.allInnerTexts().catch(() => []);
@@ -256,18 +260,18 @@ async function prepareSitSessions(roles: WebUiLogin[]): Promise<void> {
         }
         const forbidden = guard.blocked.filter((entry) => NEVER_ALLOWED.includes(entry.kind));
         if (forbidden.length > 0) {
-          throw new Error(`หยุด: ระหว่างล็อกอิน qa-${role.replace('_', '-')} บน SIT ตัวกันตัดคำขอ ${forbidden.map((entry) => `${entry.kind} ${entry.method} ${entry.target}`).join(', ')}`);
+          throw new Error(`หยุด: ระหว่างล็อกอิน qa-${role.replace('_', '-')} บน ${deployed().label} ตัวกันตัดคำขอ ${forbidden.map((entry) => `${entry.kind} ${entry.method} ${entry.target}`).join(', ')}`);
         }
         if (reason && role === 'self_owner') {
           // qa-self-owner ล็อกอินไม่สำเร็จไม่หยุดทั้งชุด: ไม่จดใน E2E_WEB_SIT_LINKED ทุกข้อของ self-owner จึงข้ามที่ loginAs ไม่ล็อกอินจริงเอง
           //   (ต่างจาก 4 บัญชีหลักที่หยุดทั้งชุด เพราะข้อของบัญชีหลักมีหลายร้อยข้อ) คำขอต้องห้ามยังหยุดทั้งชุดที่บรรทัดก่อนหน้า
-          console.log(`[เทส UI เว็บ] SIT: ล็อกอิน qa-self-owner ไม่สำเร็จ (${reason}) ข้อของ self-owner จะข้าม ถ้าเป็น "ยังไม่มีในตาราง users" ให้แจ้ง Mos`);
+          console.log(`[เทส UI เว็บ] ${deployed().label}: ล็อกอิน qa-self-owner ไม่สำเร็จ (${reason}) ข้อของ self-owner จะข้าม ถ้าเป็น "ยังไม่มีในตาราง users" ให้แจ้ง Mos`);
           forgetSitSession(role);
           continue;
         }
         if (reason) {
           throw new Error(
-            `หยุดก่อนรันเทส: ล็อกอิน qa-${role.replace('_', '-')} บน SIT ผ่านหน้าเว็บไม่สำเร็จ (${reason})\n` +
+            `หยุดก่อนรันเทส: ล็อกอิน qa-${role.replace('_', '-')} บน ${deployed().label} ผ่านหน้าเว็บไม่สำเร็จ (${reason})\n` +
               'ถ้าเป็น "ยังไม่มีในตาราง users" ห้ามล็อกอินบัญชีนี้บนเว็บเอง ให้แจ้ง Mos ; ถ้าเป็นรหัสผ่าน ตรวจรหัสที่ใส่ ; ถ้าขึ้นข้อความจำกัดจำนวนครั้ง รอ 5 นาที',
           );
         }
@@ -280,7 +284,7 @@ async function prepareSitSessions(roles: WebUiLogin[]): Promise<void> {
     await browser.close();
   }
   process.env[SIT_LINKED_VARIABLE] = done.join(',');
-  console.log(`[เทส UI เว็บ] SIT: ตรวจบัญชีในตาราง users แล้ว ล็อกอินผ่านหน้าเว็บและเก็บ session ${done.length} บัญชี (${done.map((role) => `qa-${role.replace('_', '-')}`).join(', ')})`);
+  console.log(`[เทส UI เว็บ] ${deployed().label}: ตรวจบัญชีในตาราง users แล้ว ล็อกอินผ่านหน้าเว็บและเก็บ session ${done.length} บัญชี (${done.map((role) => `qa-${role.replace('_', '-')}`).join(', ')})`);
 }
 
 /**

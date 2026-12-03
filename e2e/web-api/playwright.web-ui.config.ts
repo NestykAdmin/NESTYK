@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { webUiEnv } from './src/web-ui/web-ui-env';
-import { isSit } from './src/config/target';
+import { isDeployed } from './src/config/target';
 
 /**
  * ค่าตั้งของเทส UI เว็บ consumer-app (tests/web-ui) แยกจาก playwright.config.ts โดยตั้งใจ เหมือนชุด write
@@ -20,10 +20,10 @@ export default defineConfig({
   // ลบ session ที่เก็บไว้ตอนรันกับ SIT (src/web-ui/sit-sessions.ts)
   globalTeardown: './src/web-ui/web-ui-global-teardown.ts',
 
-  // E2E_ENV=sit ช่วงแรก (ขั้นที่ 152): ไม่รัน 2 ไฟล์ที่ใช้หน้าสมัครและลืมรหัสผ่าน เพื่อไม่ใช้โควตาของ Supabase Auth ของ SIT
+  // E2E_ENV=sit ช่วงแรก (ขั้นที่ 152) และ dev (ขั้นที่ 167): ไม่รัน 2 ไฟล์ที่ใช้หน้าสมัครและลืมรหัสผ่าน เพื่อไม่ใช้โควตาของ Supabase Auth ของ SIT
   //   (ล็อกอินและยืนยัน OTP 30 ครั้งต่อ 5 นาที ส่งอีเมล 30 ฉบับต่อชั่วโมง: Mos ตอบข้อ 6) ตัวกันตัดการสมัครและส่งอีเมลอยู่แล้ว
   //   ข้อที่ต้องอ่านอีเมลจริงให้ใช้กล่อง aof+sit-<เคส>@nestyk.com (Mos ตอบข้อ 5) เป็นงานรอบถัดไป
-  testIgnore: isSit() ? ['**/signup-reset-errors.spec.ts', '**/reset-password.spec.ts'] : undefined,
+  testIgnore: isDeployed() ? ['**/signup-reset-errors.spec.ts', '**/reset-password.spec.ts'] : undefined,
 
   // ทุกข้อใช้บัญชี QA ร่วมกัน และเทสหมดเวลาข้ามแท็บอาศัย localStorage ของแท็บในบริบทเดียวกัน
   // รันทีละข้อเพื่อให้ผลนิ่ง และไม่ยิงคำขอล็อกอินไปที่ Supabase ของทีมพร้อมกันหลายคำขอ
@@ -36,8 +36,8 @@ export default defineConfig({
   // ไม่รันซ้ำเมื่อไม่ผ่าน: ถ้าผลแกว่งต้องเห็นทันที เหมือนชุด API
   retries: 0,
 
-  // E2E_ENV=sit: list อย่างเดียว ไม่สร้างรายงาน html (เก็บ call log ดิบที่อาจมี token: test-reviewer ข้อ 9)
-  reporter: isSit() ? [['list']] : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-web-ui' }]],
+  // E2E_ENV=sit หรือ dev: list อย่างเดียว ไม่สร้างรายงาน html (เก็บ call log ดิบที่อาจมี token: test-reviewer ข้อ 9)
+  reporter: isDeployed() ? [['list']] : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-web-ui' }]],
   outputDir: 'test-results-web-ui',
 
   // เว็บในโหมดนักพัฒนา (Metro) โหลดช้าในครั้งแรก และเทสหมดเวลาต้องรอตัวตรวจที่ทำงานทุก 15 วินาที

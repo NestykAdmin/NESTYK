@@ -15,7 +15,7 @@ import {
   requestedQaAccounts,
   type QaAccount,
 } from './config/qa-accounts';
-import { ENV_VARIABLE, isSit, sitConflicts } from './config/target';
+import { deployed, e2eEnv, ENV_VARIABLE, isDeployed, sitConflicts } from './config/target';
 import { forgetSitSecrets, resetSitSessions, sitSignIn } from './support/sit-auth';
 
 /**
@@ -42,7 +42,7 @@ const MIN_API_COMMIT = 'f7d52ed';
 const ID_OUT_OF_RANGE = 'ID must be an integer between 1 and 2147483647';
 
 export default async function globalSetup(): Promise<void> {
-  if (isSit()) assertNoSitConflicts();
+  if (isDeployed()) assertNoSitConflicts();
   const api = await request.newContext({ baseURL: `${env.apiBaseUrl}/` });
   try {
     // ขั้นที่ 1: API ต้องตอบที่ /health
@@ -57,8 +57,8 @@ export default async function globalSetup(): Promise<void> {
 
     // ขั้นที่ 2: เทสเกือบทุกข้อเรียก API ในบทบาทนายหน้าด้วย qa-agent ถ้าไม่ได้ตั้ง uuid ให้หยุดทั้งชุดตรงนี้
     //   ดีกว่าปล่อยให้เทส 200 กว่าข้อแดงพร้อมกันด้วยข้อความเดียวกัน
-    // E2E_ENV=sit: ล็อกอินด้วยรหัสผ่านก่อน แล้วใช้ uuid จากการล็อกอิน (ไม่ใช้ค่าจาก local-qa-uuids.env ซึ่งเป็นของฐานในเครื่อง)
-    if (isSit()) await prepareSit();
+    // E2E_ENV=sit หรือ dev: ล็อกอินด้วยรหัสผ่านก่อน แล้วใช้ uuid จากการล็อกอิน (ไม่ใช้ค่าจาก local-qa-uuids.env ซึ่งเป็นของฐานในเครื่อง)
+    if (isDeployed()) await prepareSit();
     const agent = qaAccounts.agent;
     if (agent.uuid === null) {
       throw new Error(
@@ -69,8 +69,8 @@ export default async function globalSetup(): Promise<void> {
 
     // ขั้นที่ 3: ตรวจบัญชี QA ทุกบัญชีที่ตั้ง uuid (รวม qa-agent) ด้วยคำขอแบบอ่านอย่างเดียวก่อน แล้วจึงเรียก POST /auth/sync
     await checkQaAccounts(api);
-    // E2E_ENV=sit: ทำหลังตรวจบัญชี เพื่อให้รู้แน่ว่า qa-agent มีในตาราง users ของ SIT (ถ้า SIT รับบัตรผ่านนักพัฒนา จะได้ 403 ไม่ใช่ 401)
-    if (isSit()) await assertSitRejectsDevToken(api);
+    // E2E_ENV=sit หรือ dev: ทำหลังตรวจบัญชี เพื่อให้รู้แน่ว่า qa-agent มีในตาราง users ของระบบนั้น (ถ้ารับบัตรผ่านนักพัฒนา จะได้ 403 ไม่ใช่ 401)
+    if (isDeployed()) await assertSitRejectsDevToken(api);
 
     // ขั้นที่ 4: ตรวจว่า API อ่านลีดของนายหน้าได้ ด้วยคำขอแบบอ่านอย่างเดียว
     const headers = { Authorization: qaAuthorization(agent) };
@@ -121,13 +121,13 @@ export default async function globalSetup(): Promise<void> {
   }
 }
 
-/** E2E_ENV=sit ก่อนส่งคำขอแรก: หยุดถ้ามีตัวแปรของระบบอื่นหรือ uuid ค้างอยู่ (src/config/target.ts SIT_FORBIDDEN_VARIABLES) */
+/** E2E_ENV=sit หรือ dev ก่อนส่งคำขอแรก: หยุดถ้ามีตัวแปรของระบบอื่นหรือ uuid ค้างอยู่ (src/config/target.ts SIT_FORBIDDEN_VARIABLES) */
 function assertNoSitConflicts(): void {
   const conflicts = sitConflicts();
   if (conflicts.length > 0) {
     throw new Error(
-      `หยุดก่อนส่งคำขอ: ตั้ง ${ENV_VARIABLE}=sit แล้วต้องไม่ตั้ง ${conflicts.join(', ')} (ค่าของระบบอื่นค้างอยู่ใน Terminal)\n` +
-        'วิธีแก้: เปิด Terminal ใหม่ แล้วรันผ่านสคริปต์ขั้นงานของ SIT (สคริปต์ไม่ source local-qa-uuids.env)',
+      `หยุดก่อนส่งคำขอ: ตั้ง ${ENV_VARIABLE}=${e2eEnv()} แล้วต้องไม่ตั้ง ${conflicts.join(', ')} (ค่าของระบบอื่นค้างอยู่ใน Terminal)\n` +
+        `วิธีแก้: เปิด Terminal ใหม่ แล้วรันผ่านสคริปต์${deployed().runScript} (สคริปต์ไม่ source local-qa-uuids.env)`,
     );
   }
 }
@@ -158,14 +158,14 @@ async function prepareSit(): Promise<void> {
   }
   if (qaAccounts.agent.uuid === null) {
     throw new Error(
-      `ล็อกอิน ${qaAccounts.agent.email} บน SIT ไม่ผ่าน ชุดเทสต้องใช้บัญชีนี้เป็นผู้เรียกหลัก\n` +
+      `ล็อกอิน ${qaAccounts.agent.email} บน ${deployed().label} ไม่ผ่าน ชุดเทสต้องใช้บัญชีนี้เป็นผู้เรียกหลัก\n` +
         `ผลของบัญชีที่ไม่ผ่าน: ${failed.join(' ; ')}\n` +
-        'ตรวจรหัสผ่านที่พิมพ์ (ห้ามวางรหัสผ่านในแชต) และ anon key ใน Claude outputs/sit.env',
+        `ตรวจรหัสผ่านที่พิมพ์ (ห้ามวางรหัสผ่านในแชต) และ anon key ใน Claude outputs/${deployed().env}.env`,
     );
   }
   forgetSitSecrets();
   console.log(
-    `[SIT] ล็อกอินด้วยรหัสผ่านแล้ว ${signedIn.length} จาก ${accounts.length} บัญชี` +
+    `[${deployed().label}] ล็อกอินด้วยรหัสผ่านแล้ว ${signedIn.length} จาก ${accounts.length} บัญชี` +
       (failed.length > 0 ? ` | ไม่ผ่าน (เทสที่ใช้บัญชีนี้จะข้าม): ${failed.join(' ; ')}` : ''),
   );
 }
@@ -185,13 +185,13 @@ async function assertSitRejectsDevToken(api: APIRequestContext): Promise<void> {
   const text = await response.text();
   if (response.status() !== 401 || !text.includes(INVALID_TOKEN)) {
     throw new Error(
-      `หยุด: API ของ SIT ตอบบัตรผ่านนักพัฒนาด้วยรหัส ${response.status()} (คาด 401 "${INVALID_TOKEN}" = ไม่รับ)` +
+      `หยุด: API ของ ${deployed().label} ตอบบัตรผ่านนักพัฒนาด้วยรหัส ${response.status()} (คาด 401 "${INVALID_TOKEN}" = ไม่รับ)` +
         // พิมพ์เนื้อคำตอบเฉพาะรหัส 400 ขึ้นไป (รหัส 2xx อาจเป็นข้อมูลสัญญาจริง)
         `${response.status() >= 400 ? ` คำตอบ: ${text.slice(0, 120)}` : ''}\n` +
-        'แปลว่า SIT อาจเปิด ALLOW_DEV_AUTH ไว้ ใครรู้ uuid ก็ใช้ API เป็นผู้ใช้นั้นได้ ให้แจ้ง Mos ก่อนรันต่อ',
+        `แปลว่า ${deployed().label} อาจเปิด ALLOW_DEV_AUTH ไว้ ใครรู้ uuid ก็ใช้ API เป็นผู้ใช้นั้นได้ ให้แจ้ง Mos ก่อนรันต่อ`,
     );
   }
-  console.log(`[SIT] API ไม่รับบัตรผ่านนักพัฒนา (ได้ 401 "${INVALID_TOKEN}") ตามที่ควร`);
+  console.log(`[${deployed().label}] API ไม่รับบัตรผ่านนักพัฒนา (ได้ 401 "${INVALID_TOKEN}") ตามที่ควร`);
 }
 
 /** ข้อความของ RolesGuard เมื่อบัตรผ่านไม่ตรงกับผู้ใช้คนไหนในตาราง users (apps/api/src/auth/guards/roles.guard.ts) */
@@ -302,9 +302,9 @@ export async function checkQaAccount(api: APIRequestContext, account: QaAccount)
     // 401 ที่ไม่ใช่ข้อความข้างบนมาจาก AuthGuard ก่อนค้นตาราง users: API ไม่ได้อ่านบัตรผ่านนี้เป็นแบบนักพัฒนา
     //   (auth.guard.ts resolveIdentity: ถ้า ALLOW_DEV_AUTH ไม่ใช่ true บัตรผ่าน dev|... ถูกส่งไปตรวจกับ Supabase แล้วได้ 401)
     throw new Error(
-      isSit()
-        ? `API ของ SIT ไม่รับ token จากการล็อกอินของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
-            'สาเหตุที่เป็นไปได้: API ของ SIT ตรวจ token กับ Supabase project อื่น หรือ token หมดอายุ ให้แจ้ง Mos พร้อมเวลาที่รัน'
+      isDeployed()
+        ? `API ของ ${deployed().label} ไม่รับ token จากการล็อกอินของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
+            `สาเหตุที่เป็นไปได้: API ของ ${deployed().label} ตรวจ token กับ Supabase project อื่น หรือ token หมดอายุ ให้แจ้ง Mos พร้อมเวลาที่รัน`
         : `API ไม่รับบัตรผ่านแบบนักพัฒนาของบัญชี ${account.email} (GET /${path} ได้รหัส 401: ${probeText.slice(0, 200)})\n` +
             'วิธีแก้: ตรวจว่า .env.api ตั้ง ALLOW_DEV_AUTH=true แล้วเปิด API ใหม่',
     );

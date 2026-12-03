@@ -6,7 +6,7 @@ import { IdleWarning } from '../../src/web-ui/pages/session.page';
 import { EN } from '../../src/web-ui/labels';
 import { webSupabaseIsLocal, webUiEnv } from '../../src/web-ui/web-ui-env';
 import { ACTIVITY_WRITE_MS, hasStoredSession, IN_WARNING_WINDOW, PAST_LIMIT, readAuthEvent, setLastActivityAgo } from '../../src/web-ui/support/idle';
-import { isSit } from '../../src/config/target';
+import { deployed, isDeployed } from '../../src/config/target';
 
 /**
  * ปลายทางของ Sign out ตามคำตอบของ Mos (Teams NESTYK [DEV] 2 ธ.ค. 2026, Aof ให้ถือตามนี้ในขั้นที่ 160)
@@ -35,10 +35,10 @@ async function appOf(tab: Page): Promise<string> {
     })
     .catch(() => 'อ่านไม่ได้');
 }
-/** จดหลักฐานทั้งใน annotation และในผลรันแบบ list (โหมด SIT ไม่สร้างรายงาน html จึงต้องพิมพ์ด้วย) ไม่มีค่าลับ */
+/** จดหลักฐานทั้งใน annotation และในผลรันแบบ list (โหมด SIT และ dev ไม่สร้างรายงาน html จึงต้องพิมพ์ด้วย) ไม่มีค่าลับ */
 function note(type: string, description: string): void {
   test.info().annotations.push({ type, description });
-  console.log(`[${isSit() ? 'SIT' : 'local'}] ${test.info().title} | ${type}: ${description}`);
+  console.log(`[${isDeployed() ? deployed().label : 'local'}] ${test.info().title} | ${type}: ${description}`);
 }
 
 /**

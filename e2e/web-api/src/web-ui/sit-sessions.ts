@@ -2,12 +2,12 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
-import { SIT } from '../config/target';
+import { deployed, isDev } from '../config/target';
 import { ACTIVITY_KEY, AUTH_SESSION_KEY } from './support/idle';
 import type { WebUiLogin } from './web-ui-env';
 
 /**
- * session ของเว็บที่ใช้ซ้ำเมื่อ E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026 ขั้นที่ 152)
+ * session ของเว็บที่ใช้ซ้ำเมื่อ E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026 ขั้นที่ 152) หรือ dev (ขั้นที่ 167)
  *
  * ทำไมต้องมี
  *   Supabase Auth ของ SIT ให้ล็อกอินได้ 30 ครั้งต่อ 5 นาทีต่อ IP (Mos ตอบข้อ 6 ใน Teams NESTYK [DEV] 2 ธ.ค. 2026 10:40)
@@ -19,7 +19,7 @@ import type { WebUiLogin } from './web-ui-env';
  *   - sb-<ref>-auth-token ของ supabase-js (apps/consumer-app/lib/auth/supabase.ts:34 เก็บผ่าน AsyncStorage ซึ่งบนเว็บคือ localStorage)
  *   - nestyk.auth.session.v1 ของแอป (lib/auth/cross-tab-rules.ts:10, session-storage.ts:32)
  *   ไม่เก็บภาษา ความยินยอมคุกกี้ หรือเวลาใช้งานล่าสุด (fixture ใส่ค่าเหล่านี้เองทุกข้อ)
- *   ค่าเหล่านี้มี access token และ refresh token: ไฟล์อยู่ใต้ .auth-sit/ (git ไม่เก็บ .gitignore) สิทธิ์ 600
+ *   ค่าเหล่านี้มี access token และ refresh token: ไฟล์อยู่ใต้ .auth-sit/ หรือ .auth-dev/ ตามระบบ (git ไม่เก็บ .gitignore) สิทธิ์ 600
  *   global-setup ลบโฟลเดอร์ก่อนเริ่ม และ global-teardown ลบเมื่อจบ ห้ามพิมพ์เนื้อไฟล์
  *
  * อายุของ session ที่ใช้ซ้ำ: ไม่เกิน MAX_AGE_MS 40 นาทีนับจากล็อกอิน และ access token ต้องเหลือมากกว่า MIN_TOKEN_LEFT_MS 10 นาที
@@ -34,9 +34,13 @@ import type { WebUiLogin } from './web-ui-env';
  *
  * งบการล็อกอินจริง: จดเวลาทุกครั้งที่ล็อกอินผ่านหน้าเว็บ (global-setup และ loginAs) ลง logins.json ในโฟลเดอร์เดียวกัน
  *   loginAs ไม่ล็อกอินจริงเมื่อ 5 นาทีล่าสุดมีครบ LOGIN_BUDGET 20 ครั้งแล้ว (เพดานของ SIT 30 ครั้ง เผื่อทีมที่ใช้ IP เดียวกัน)
+ *   dev ใช้งบเดียวกัน แยกไฟล์นับ (.auth-dev/logins.json) เพดานของ dev ยังไม่รู้ (ถาม Mos แล้ว 3 ธ.ค. 2026)
  */
 
-const SESSION_DIR = resolve(__dirname, '../../.auth-sit');
+/** โฟลเดอร์ของระบบที่ตั้งไว้ (ไม่ตั้ง E2E_ENV ใช้ .auth-sit เหมือนเดิม: global-teardown เรียก clearSitSessions ทุกโหมด) */
+function sessionDir(): string {
+  return resolve(__dirname, isDev() ? '../../.auth-dev' : '../../.auth-sit');
+}
 export const MAX_AGE_MS = 40 * 60 * 1000;
 export const MIN_TOKEN_LEFT_MS = 10 * 60 * 1000;
 export const LOGIN_BUDGET = 20;
@@ -57,7 +61,7 @@ interface StoredSession {
 }
 
 function fileOf(role: WebUiLogin): string {
-  return resolve(SESSION_DIR, `${role}.json`);
+  return resolve(sessionDir(), `${role}.json`);
 }
 
 /**
@@ -66,9 +70,10 @@ function fileOf(role: WebUiLogin): string {
  *   (test-reviewer ขั้นที่ 152 รอบ 2 ข้อ B) งบนี้ไม่นับการล็อกอินของชุด API (src/support/sit-auth.ts)
  */
 export function clearSitSessions(): void {
-  if (!existsSync(SESSION_DIR)) return;
-  for (const name of readdirSync(SESSION_DIR)) {
-    if (name !== LOGINS_FILE) rmSync(resolve(SESSION_DIR, name), { recursive: true, force: true });
+  const dir = sessionDir();
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (name !== LOGINS_FILE) rmSync(resolve(dir, name), { recursive: true, force: true });
   }
 }
 
@@ -90,15 +95,33 @@ export function loadSitSession(role: WebUiLogin): StoredSession | null {
   }
 }
 
+/**
+ * session ที่เก็บไว้เป็นของ Supabase project ของระบบที่ตั้งไว้ (คีย์ sb-<ref>-auth-token ตรงกับ deployed().supabaseUrl)
+ *   ตัวกัน (guard.ts) ตัดคำขอเขียนไป Supabase เฉพาะ origin ของ deployed().supabaseUrl ถ้าเว็บใช้ project อื่น คำขอเขียนไป project นั้นจะไม่ถูกตัด
+ *   global-setup จึงหยุดถ้าไม่ตรง (test-reviewer ขั้นที่ 167 ข้อ 6)
+ *   ชื่อคีย์ตรงกับที่เว็บใช้: supabase-js ตั้ง `sb-${hostname.split(".")[0]}-auth-token` (บิวตี้อ่านจาก JS ของ sit.nestyk.com/login 3 ธ.ค. 2026
+ *   เว็บ SIT ใช้ yjzqlqvpbdzopzcvntkv.supabase.co และเว็บ dev ใช้ smlklxkvkfxkkldlqubm.supabase.co)
+ */
+export function sitSessionRefMatches(role: WebUiLogin): boolean {
+  const stored = loadSitSession(role);
+  const ref = new URL(deployed().supabaseUrl).hostname.split('.')[0].toLowerCase();
+  return stored !== null && stored.items.some((item) => item.name.toLowerCase() === `sb-${ref}-auth-token`);
+}
+
+/** ชื่อคีย์ session ของ supabase-js ที่เก็บไว้ (มีแค่ ref ของ project ซึ่งอยู่ใน JS สาธารณะของเว็บ ไม่ใช่ค่าลับ ไม่คืนค่าของคีย์) */
+export function sitSessionKeyNames(role: WebUiLogin): string[] {
+  return (loadSitSession(role)?.items ?? []).filter((item) => SUPABASE_KEY.test(item.name)).map((item) => item.name);
+}
+
 export function forgetSitSession(role: WebUiLogin): void {
   rmSync(fileOf(role), { force: true });
 }
 
 /** จดเวลาของการล็อกอินผ่านหน้าเว็บ 1 ครั้ง (ไม่เก็บอย่างอื่น) */
 export function recordSitLogin(): void {
-  mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+  mkdirSync(sessionDir(), { recursive: true, mode: 0o700 });
   const times = [...readLogins(), Date.now()].filter((at) => Date.now() - at < LOGIN_WINDOW_MS);
-  writeFileSync(resolve(SESSION_DIR, LOGINS_FILE), JSON.stringify(times), { mode: 0o600 });
+  writeFileSync(resolve(sessionDir(), LOGINS_FILE), JSON.stringify(times), { mode: 0o600 });
 }
 
 /** จำนวนการล็อกอินผ่านหน้าเว็บใน LOGIN_WINDOW_MS ล่าสุด */
@@ -108,7 +131,7 @@ export function recentSitLogins(): number {
 
 function readLogins(): number[] {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(resolve(SESSION_DIR, LOGINS_FILE), 'utf8'));
+    const parsed: unknown = JSON.parse(readFileSync(resolve(sessionDir(), LOGINS_FILE), 'utf8'));
     return Array.isArray(parsed) ? parsed.filter((at): at is number => typeof at === 'number') : [];
   } catch {
     return [];
@@ -121,10 +144,10 @@ function readLogins(): number[] {
  */
 export async function saveSitSession(context: BrowserContext, role: WebUiLogin, loggedInAt: number): Promise<boolean> {
   const state = await context.storageState();
-  const origin = state.origins.find((entry) => entry.origin === SIT.webUrl);
+  const origin = state.origins.find((entry) => entry.origin === deployed().webUrl);
   const items = (origin?.localStorage ?? []).filter((item) => item.name === AUTH_SESSION_KEY || SUPABASE_KEY.test(item.name));
   if (!items.some((item) => item.name === AUTH_SESSION_KEY) || !items.some((item) => SUPABASE_KEY.test(item.name))) return false;
-  mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+  mkdirSync(sessionDir(), { recursive: true, mode: 0o700 });
   const file = fileOf(role);
   const stored: StoredSession = { savedAt: loggedInAt, items };
   writeFileSync(file, JSON.stringify(stored), { mode: 0o600 });
@@ -150,7 +173,7 @@ export async function seedSitSession(page: Page, stored: StoredSession, role: We
         // storage ถูกปิด: เว็บจะไม่เห็น session และ loginAs จะล็อกอินผ่านหน้าเว็บแทน
       }
     },
-    { origin: SIT.webUrl, items: stored.items, flag: SEEDED_FLAG, activityKey: ACTIVITY_KEY, seq: ++seedSeq },
+    { origin: deployed().webUrl, items: stored.items, flag: SEEDED_FLAG, activityKey: ACTIVITY_KEY, seq: ++seedSeq },
   );
 }
 
@@ -166,7 +189,7 @@ export async function storedEmail(page: Page): Promise<string | null> {
   }, AUTH_SESSION_KEY);
 }
 
-/** บัญชีที่ global-setup ตรวจแล้วว่ามีในตาราง users ของ SIT (ตั้งใน process.env ส่งต่อถึง worker) */
+/** บัญชีที่ global-setup ตรวจแล้วว่ามีในตาราง users ของ SIT หรือ dev (ตั้งใน process.env ส่งต่อถึง worker) */
 export const SIT_LINKED_VARIABLE = 'E2E_WEB_SIT_LINKED';
 
 export function sitLinked(role: WebUiLogin): boolean {

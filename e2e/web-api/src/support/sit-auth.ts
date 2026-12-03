@@ -1,17 +1,17 @@
-import { SIT } from '../config/target';
+import { deployed, DEV, SIT } from '../config/target';
 
 /**
- * ล็อกอินบน SIT ด้วยรหัสผ่าน แทนบัตรผ่านนักพัฒนา (dev|uuid|email) ซึ่ง API ของ SIT ไม่ควรรับ (เพิ่ม 2 ธ.ค. 2026)
+ * ล็อกอินบน SIT หรือ dev (ขั้นที่ 167) ด้วยรหัสผ่าน แทนบัตรผ่านนักพัฒนา (dev|uuid|email) ซึ่ง API ของทั้ง 2 ระบบไม่รับ (เพิ่ม 2 ธ.ค. 2026)
+ *   ที่อยู่ Supabase ชื่อตัวแปรรหัสผ่าน anon key และ captcha token มาจาก deployed() (src/config/target.ts)
  *   global-setup เรียก sitSignIn ครั้งเดียวต่อบัญชีตอนเริ่มรัน แล้วเก็บ token ไว้ใน process.env ให้ worker อ่านด้วย sitAuthorization
  *   (Playwright ส่งตัวแปรที่ global-setup ตั้งต่อให้ worker เหมือน E2E_WRITE_RUN_ID ใน src/write/write-global-setup.ts)
  *   ล็อกอินครั้งเดียวต่อบัญชีเพื่อไม่ให้ชนเพดานการล็อกอินของ Supabase
- * ค่าลับ: รหัสผ่าน (E2E_SIT_PASSWORD) กับ anon key (E2E_SIT_SUPABASE_ANON_KEY) มาจากสคริปต์ขั้นงานเท่านั้น
+ * ค่าลับ: รหัสผ่าน (SIT: E2E_SIT_PASSWORD, dev: E2E_DEV_PASSWORD) กับ anon key (E2E_SIT_SUPABASE_ANON_KEY / E2E_DEV_SUPABASE_ANON_KEY)
+ *   มาจากสคริปต์ขั้นงานเท่านั้น captcha token ของ dev เป็นค่าทดสอบสาธารณะของ Cloudflare ไม่ใช่ค่าลับ
  *   ไม่พิมพ์ token รหัสผ่าน หรือ key ออกมาในข้อความใดเลย ข้อความผิดพลาดพิมพ์แค่รหัสตอบกลับกับข้อความของ Supabase
- * การล็อกอินแต่ละครั้งสร้าง session (และ refresh token) ใน Supabase Auth ของ SIT บัญชีละ 1 ชุดต่อรอบ และ Supabase บันทึกเวลาเข้าระบบล่าสุด
+ * การล็อกอินแต่ละครั้งสร้าง session (และ refresh token) ใน Supabase Auth ของระบบนั้น บัญชีละ 1 ชุดต่อรอบ และ Supabase บันทึกเวลาเข้าระบบล่าสุด
  *   (อนุมานจากการทำงานของ Supabase Auth เหมือนคนล็อกอินบนเว็บ) ตารางข้อมูลของแอป (schema public) ไม่ถูกเขียนจากการล็อกอิน
  */
-export const SIT_PASSWORD_VARIABLE = 'E2E_SIT_PASSWORD';
-export const SIT_ANON_KEY_VARIABLE = 'E2E_SIT_SUPABASE_ANON_KEY';
 const SESSIONS_VARIABLE = 'E2E_SIT_SESSIONS';
 /** token ต้องเหลืออายุอย่างน้อยเท่านี้ตอนใช้ ไม่อย่างนั้นหยุดพร้อมบอกให้รันใหม่ (อายุตั้งต้นของ Supabase 1 ชั่วโมง) */
 const MIN_REMAINING_MS = 60_000;
@@ -36,34 +36,39 @@ export function resetSitSessions(): void {
   process.env[SESSIONS_VARIABLE] = '{}';
 }
 
-/** ลบรหัสผ่านและ anon key ออกจาก process.env หลังล็อกอินครบ worker ได้แค่ token (ไม่ได้รหัสผ่าน) */
+/** ลบรหัสผ่านและ anon key ของทุกระบบออกจาก process.env หลังล็อกอินครบ worker ได้แค่ token (ไม่ได้รหัสผ่าน) */
 export function forgetSitSecrets(): void {
-  delete process.env[SIT_PASSWORD_VARIABLE];
-  delete process.env[SIT_ANON_KEY_VARIABLE];
+  for (const target of [SIT, DEV]) {
+    delete process.env[target.passwordVariable];
+    delete process.env[target.anonKeyVariable];
+  }
 }
 
 /** ผลการล็อกอิน: สำเร็จได้ uuid ของบัญชี (ไม่ใช่ค่าลับ) ไม่สำเร็จได้เหตุผลสั้น ๆ */
 export type SitSignInResult = { ok: true; userId: string } | { ok: false; reason: string };
 
 export async function sitSignIn(email: string): Promise<SitSignInResult> {
-  const password = process.env[SIT_PASSWORD_VARIABLE];
-  const anonKey = process.env[SIT_ANON_KEY_VARIABLE]?.trim();
-  if (!password) throw new Error(`ยังไม่ได้ตั้ง ${SIT_PASSWORD_VARIABLE} (รหัสผ่านบัญชี QA บน SIT) ให้รันผ่านสคริปต์ขั้นงานของ SIT`);
-  if (!anonKey) throw new Error(`ยังไม่ได้ตั้ง ${SIT_ANON_KEY_VARIABLE} (anon key ของ Supabase SIT) ให้รันผ่านสคริปต์ขั้นงานของ SIT`);
+  const target = deployed();
+  const password = process.env[target.passwordVariable];
+  const anonKey = process.env[target.anonKeyVariable]?.trim();
+  if (!password) throw new Error(`ยังไม่ได้ตั้ง ${target.passwordVariable} (รหัสผ่านบัญชี QA บน ${target.label}) ให้รันผ่านสคริปต์${target.runScript}`);
+  if (!anonKey) throw new Error(`ยังไม่ได้ตั้ง ${target.anonKeyVariable} (anon key ของ Supabase ${target.label}) ให้รันผ่านสคริปต์${target.runScript}`);
+  // dev เปิด captcha ของ Supabase (Turnstile key ทดสอบ) ต้องส่ง token ทดสอบใน gotrue_meta_security ไม่อย่างนั้นได้ 400 "no captcha_token found" (ขั้นที่ 166)
+  const payload = target.captchaToken === null ? { email, password } : { email, password, gotrue_meta_security: { captcha_token: target.captchaToken } };
   let status = 0;
   let body: Record<string, unknown> | null = null;
   try {
-    const response = await fetch(`${SIT.supabaseUrl}/auth/v1/token?grant_type=password`, {
+    const response = await fetch(`${target.supabaseUrl}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: { apikey: anonKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(payload),
       redirect: 'manual',
       signal: AbortSignal.timeout(20_000),
     });
     status = response.status;
     body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   } catch (error) {
-    return { ok: false, reason: `เรียก Supabase SIT ไม่ได้ (${(error as Error).name})` };
+    return { ok: false, reason: `เรียก Supabase ${target.label} ไม่ได้ (${(error as Error).name})` };
   }
   const token = body?.access_token;
   const user = body?.user as { id?: unknown } | undefined;
@@ -79,14 +84,14 @@ export async function sitSignIn(email: string): Promise<SitSignInResult> {
   return { ok: true, userId: user.id };
 }
 
-/** หัวคำขอ Authorization ของบัญชีบน SIT (ใช้ token จาก sitSignIn) */
+/** หัวคำขอ Authorization ของบัญชีบน SIT หรือ dev (ใช้ token จาก sitSignIn) */
 export function sitAuthorization(email: string): string {
   const session = readSessions()[email.toLowerCase()];
   if (!session) {
-    throw new Error(`ยังไม่ได้ล็อกอิน ${email} บน SIT (global-setup ล็อกอินบัญชีนี้ไม่ผ่าน หรือไม่ได้รัน global-setup)`);
+    throw new Error(`ยังไม่ได้ล็อกอิน ${email} บน ${deployed().label} (global-setup ล็อกอินบัญชีนี้ไม่ผ่าน หรือไม่ได้รัน global-setup)`);
   }
   if (session.expiresAt - Date.now() < MIN_REMAINING_MS) {
-    throw new Error(`token ของ ${email} บน SIT หมดอายุแล้ว (อายุราว 1 ชั่วโมงนับจากเริ่มรัน) ให้รันชุดเทสใหม่`);
+    throw new Error(`token ของ ${email} บน ${deployed().label} หมดอายุแล้ว (อายุราว 1 ชั่วโมงนับจากเริ่มรัน) ให้รันชุดเทสใหม่`);
   }
   return `Bearer ${session.token}`;
 }

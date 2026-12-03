@@ -3,7 +3,7 @@ import type { AuthUser } from '../../src/api/types';
 import { qaAccounts } from '../../src/config/qa-accounts';
 import { expect, test, type ApiSession } from '../../src/fixtures/api.fixture';
 import { expectError, expectJson } from '../../src/support/http';
-import { isSit } from '../../src/config/target';
+import { isDeployed } from '../../src/config/target';
 
 /**
  * การล็อกอินและการกันคนที่ไม่มีสิทธิ์
@@ -106,7 +106,8 @@ test.describe('POST /auth/dev/roles', () => {
 
   test('rejects the retired role name owner', async ({ qa }) => {
     // SIT ปิดการขอบทบาท จึงตอบ 403 "Dev role grant is disabled" ก่อนตรวจชื่อ (auth.service.ts assertDevGrantEnabled) ไม่ใช่ 400 ที่ข้อนี้คาด
-    test.skip(isSit(), 'SIT ปิดการขอบทบาทแบบนักพัฒนา ข้อนี้ต้องใช้ API ที่ตั้ง ALLOW_DEV_ROLE_GRANT=true');
+    //   dev (ขั้นที่ 167): ยังไม่รู้ว่าเปิดการขอบทบาทไหม และข้อนี้ส่งคำขอเขียน (POST /auth/dev/roles) จึงข้ามบนระบบที่ deploy ทุกตัว
+    test.skip(isDeployed(), 'SIT และ dev ข้ามข้อนี้: ต้องใช้ API ที่ตั้ง ALLOW_DEV_ROLE_GRANT=true');
     // ขั้นที่ 1: ล็อกอินด้วย qa-landlord (ข้ามถ้ายังไม่ได้ตั้ง uuid) แล้วยืนยันว่าบัญชีใช้ชื่อบทบาทชุดใหม่ (มี landlord ไม่มี owner)
     //   ถ้าไม่ตรง เทสหยุดตรงนี้ เพราะฐานข้อมูลยังไม่ได้ขึ้น migration rename_owner_role_to_landlord
     //   POST /auth/dev/roles ใช้แค่ AuthGuard ไม่มี RolesGuard (auth.controller.ts:64-65) บัญชีที่มีบทบาทใดก็เรียกได้
@@ -159,8 +160,8 @@ test.describe('dev token with a user id that is not a uuid', () => {
   });
 
   test('GET /agent/leads answers 401 when the user id is not a uuid', { tag: '@known-bug' }, async ({ apiAs }) => {
-    // SIT ไม่รับบัตรผ่านนักพัฒนาเลย จึงได้ 401 จาก AuthGuard ก่อนถึงจุดที่เป็นบั๊ก test.fail จะรายงานผิดว่าบั๊กหายแล้ว
-    test.skip(isSit(), 'API-001 เกิดเฉพาะ API ที่รับบัตรผ่านนักพัฒนา (ALLOW_DEV_AUTH=true) SIT ไม่รับ');
+    // SIT และ dev ไม่รับบัตรผ่านนักพัฒนาเลย (dev: ขั้นที่ 166) จึงได้ 401 จาก AuthGuard ก่อนถึงจุดที่เป็นบั๊ก test.fail จะรายงานผิดว่าบั๊กหายแล้ว
+    test.skip(isDeployed(), 'API-001 เกิดเฉพาะ API ที่รับบัตรผ่านนักพัฒนา (ALLOW_DEV_AUTH=true) SIT และ dev ไม่รับ');
     test.fail(true, 'API-001: API ตอบ 500 เพราะไม่ตรวจรูปแบบ uuid ใน dev token ก่อนค้นฐานข้อมูล');
 
     // ขั้นที่ 1: สร้างผู้เรียกที่ส่ง dev token รูปแบบครบ 3 ส่วน แต่ส่วน uuid ไม่ใช่ uuid

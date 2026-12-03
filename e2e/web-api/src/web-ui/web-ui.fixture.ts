@@ -6,7 +6,7 @@ import { COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION } from './pages/cookie-notic
 import { LoginPage } from './pages/login.page';
 import { malformedSelfOwnerUuidVariables, qaDevToken, qaSelfOwner } from '../config/qa-accounts';
 import { emailOf, localApiMode, passwordOf, passwordVariableOf, webSupabaseIsLocal, webUiEnv, type WebUiLogin } from './web-ui-env';
-import { isSit } from '../config/target';
+import { deployed, isDeployed } from '../config/target';
 import { forgetSitSession, LOGIN_BUDGET, LOGIN_WINDOW_MS, loadSitSession, recentSitLogins, recordSitLogin, saveSitSession, seedSitSession, sitLinked, storedEmail, watchSitSignOut } from './sit-sessions';
 
 /** คีย์ภาษาที่แอปจำไว้ (apps/consumer-app/lib/locale-storage.ts:4) */
@@ -115,10 +115,10 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
       if (role === 'self_owner') await assertSelfOwnerReady(page);
       const login = new LoginPage(page);
 
-      // E2E_ENV=sit: ใช้ session ที่เก็บไว้ (ดูหัวของ sit-sessions.ts) ไม่ส่งคำขอล็อกอินไป Supabase SIT
-      if (isSit()) {
-        // บัญชีที่ global-setup ไม่ได้ยืนยันว่ามีในตาราง users ของ SIT: ไม่ล็อกอิน เพราะ POST /auth/sync จะสร้างผู้ใช้ใหม่ (test-reviewer ข้อ 2)
-        test.skip(!sitLinked(role), `global-setup ไม่ได้ยืนยันว่า qa-${role} มีในตาราง users ของ SIT จึงไม่ล็อกอิน`);
+      // E2E_ENV=sit หรือ dev: ใช้ session ที่เก็บไว้ (ดูหัวของ sit-sessions.ts) ไม่ส่งคำขอล็อกอินไป Supabase ของระบบนั้น
+      if (isDeployed()) {
+        // บัญชีที่ global-setup ไม่ได้ยืนยันว่ามีในตาราง users ของระบบนั้น: ไม่ล็อกอิน เพราะ POST /auth/sync จะสร้างผู้ใช้ใหม่ (test-reviewer ข้อ 2)
+        test.skip(!sitLinked(role), `global-setup ไม่ได้ยืนยันว่า qa-${role} มีในตาราง users ของ ${deployed().label} จึงไม่ล็อกอิน`);
         const stored = options.fresh ? null : loadSitSession(role);
         if (stored) {
           await seedSitSession(page, stored, role);
@@ -141,12 +141,13 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
           }
           // เว็บไม่รับ session นี้ (เช่น ถูกยกเลิกที่ Supabase) ล็อกอินผ่านหน้าเว็บแทน
           forgetSitSession(role);
-          test.info().annotations.push({ type: 'SIT session', description: `session ที่เก็บไว้ของ qa-${role} ใช้ไม่ได้ ล็อกอินผ่านหน้าเว็บใหม่` });
+          test.info().annotations.push({ type: `${deployed().label} session`, description: `session ที่เก็บไว้ของ qa-${role} ใช้ไม่ได้ ล็อกอินผ่านหน้าเว็บใหม่` });
         }
-        if (recentSitLogins() >= LOGIN_BUDGET) console.log(`[SIT] ล็อกอินจริงกับ SIT ครบงบแล้ว ข้ามข้อ: ${test.info().title}`);
+        const label = deployed().label;
+        if (recentSitLogins() >= LOGIN_BUDGET) console.log(`[${label}] ล็อกอินจริงกับ ${label} ครบงบแล้ว ข้ามข้อ: ${test.info().title}`);
         test.skip(
           recentSitLogins() >= LOGIN_BUDGET,
-          `ล็อกอินจริงกับ SIT ครบ ${LOGIN_BUDGET} ครั้งใน ${LOGIN_WINDOW_MS / 60_000} นาทีล่าสุดแล้ว ข้ามเพื่อไม่ให้ชนเพดานของ Supabase SIT`,
+          `ล็อกอินจริงกับ ${label} ครบ ${LOGIN_BUDGET} ครั้งใน ${LOGIN_WINDOW_MS / 60_000} นาทีล่าสุดแล้ว ข้ามเพื่อไม่ให้ชนเพดานของ Supabase ${label}`,
         );
         recordSitLogin();
       }
@@ -182,12 +183,12 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
           { cause: error },
         );
       }
-      if (isSit()) {
+      if (isDeployed()) {
         // รอให้เว็บเขียน session ลง localStorage ก่อนเก็บ (เขียนหลัง POST /auth/sync: AuthContext.tsx) ไม่นิ่งใน 15 วินาทีให้เก็บเท่าที่มี
         await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
         watchSitSignOut(page.context(), role);
         const saved = await saveSitSession(page.context(), role, loggedInAt);
-        if (!saved) test.info().annotations.push({ type: 'SIT session', description: `ไม่พบ session ของ qa-${role} ใน localStorage หลังล็อกอิน ข้อถัดไปจะล็อกอินผ่านหน้าเว็บอีก` });
+        if (!saved) test.info().annotations.push({ type: `${deployed().label} session`, description: `ไม่พบ session ของ qa-${role} ใน localStorage หลังล็อกอิน ข้อถัดไปจะล็อกอินผ่านหน้าเว็บอีก` });
       }
     });
   },
@@ -202,10 +203,10 @@ export const test = base.extend<WebUiFixtures, WebUiWorkerFixtures>({
  *     401 "Call POST /auth/sync first" = ยังไม่มีแถว users (roles.guard.ts:28-29) หยุดก่อนล็อกอิน
  */
 async function assertSelfOwnerReady(page: Page): Promise<void> {
-  // E2E_ENV=sit (ขั้นที่ 162 C): SIT ไม่รับบัตรผ่านนักพัฒนา จึงไม่ตรวจด้วย GET ข้างล่าง
+  // E2E_ENV=sit (ขั้นที่ 162 C) หรือ dev (ขั้นที่ 167): ทั้ง 2 ระบบไม่รับบัตรผ่านนักพัฒนา จึงไม่ตรวจด้วย GET ข้างล่าง
   //   global-setup ตรวจแล้วว่า qa-self-owner มีในตาราง users ของ SIT ก่อนปล่อย sync (prepareSitSessions, existenceProbe 403)
   //   ถ้าไม่ผ่าน บัญชีไม่อยู่ใน E2E_WEB_SIT_LINKED แล้ว loginAs ข้ามที่ sitLinked ก่อนล็อกอินเสมอ
-  if (isSit()) return;
+  if (isDeployed()) return;
   test.skip(!localApiMode() || !webSupabaseIsLocal(), 'เทสของ qa-self-owner ใช้ได้เฉพาะ API และ Supabase ในเครื่อง (E2E_WEB_LOCAL_API=yes และ .env ชี้ Supabase ในเครื่อง)');
   test.skip(qaSelfOwner.uuid === null, `ไม่ได้ตั้ง ${qaSelfOwner.uuidVariable} จึงตรวจบัญชี qa-self-owner ก่อนล็อกอินไม่ได้`);
   const malformed = malformedSelfOwnerUuidVariables();

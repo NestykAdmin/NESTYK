@@ -19,11 +19,11 @@
  *
  * ไม่ต้องใช้รหัสผ่าน และห้ามเขียน uuid จริงลงไฟล์ที่ commit (ใครรู้ uuid ก็ล็อกอินเป็นบัญชีนั้นได้กับ API ที่เปิดโหมดนักพัฒนา)
  *
- * ยกเว้น E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026): SIT ไม่รับบัตรผ่านแบบนักพัฒนา ชุดเทสล็อกอินด้วยรหัสผ่านแทน (qaAuthorization, src/support/sit-auth.ts)
+ * ยกเว้น E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026) และ dev (ขั้นที่ 167): SIT และ dev ไม่รับบัตรผ่านแบบนักพัฒนา ชุดเทสล็อกอินด้วยรหัสผ่านแทน (qaAuthorization, src/support/sit-auth.ts)
  *   และ uuid มาจากผลล็อกอินใน global-setup ไม่ได้ตั้งเอง
  */
 
-import { isSit } from './target';
+import { isDeployed } from './target';
 import { sitAuthorization } from '../support/sit-auth';
 
 export type QaRole = 'guest' | 'tenant' | 'landlord' | 'agent' | 'admin';
@@ -159,11 +159,11 @@ export function malformedSelfOwnerUuidVariables(): string[] {
 }
 
 /**
- * หัวคำขอ Authorization ของบัญชี QA: บัตรผ่านนักพัฒนาแบบเดิม หรือ token จากการล็อกอินด้วยรหัสผ่านเมื่อ E2E_ENV=sit
- *   (SIT ไม่รับบัตรผ่านนักพัฒนา: global-setup ตรวจทุกครั้งก่อนรัน src/global-setup.ts assertSitRejectsDevToken)
+ * หัวคำขอ Authorization ของบัญชี QA: บัตรผ่านนักพัฒนาแบบเดิม หรือ token จากการล็อกอินด้วยรหัสผ่านเมื่อ E2E_ENV=sit หรือ dev
+ *   (SIT และ dev ไม่รับบัตรผ่านนักพัฒนา: global-setup ตรวจทุกครั้งก่อนรัน src/global-setup.ts assertSitRejectsDevToken)
  */
 export function qaAuthorization(account: Pick<QaAccount, 'uuid' | 'uuidVariable' | 'email'>): string {
-  return isSit() ? sitAuthorization(account.email) : `Bearer ${qaDevToken(account)}`;
+  return isDeployed() ? sitAuthorization(account.email) : `Bearer ${qaDevToken(account)}`;
 }
 
 /** บัตรผ่านแบบนักพัฒนาของบัญชี QA (เรียกได้เฉพาะบัญชีที่ตั้ง uuid แล้ว) */

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { env } from '../config/env';
-import { ENV_VARIABLE, isSit, SIT, SIT_FIXTURES_VARIABLE } from '../config/target';
+import { ENV_VARIABLE, isDev, isSit, SIT, SIT_FIXTURES_VARIABLE } from '../config/target';
 
 /**
  * ตัวกันของเทสที่เขียนข้อมูลจริง (tests/write)
@@ -343,6 +343,10 @@ export function assertSitFixtureEnvironment(path: string = ROOT_ENV_API): void {
 
 /** ข้อ 1 ถึง 3: เรียกก่อนส่งคำขอแรกไปที่ API (รวมคำขอของ global-setup) E2E_ENV=sit ใช้ assertSitFixtureEnvironment แทน */
 export function assertWriteEnvironment(): void {
+  // E2E_ENV=dev (ขั้นที่ 167): ช่วงแรกบน dev อ่านอย่างเดียว ยังไม่มีรอบเขียนที่อนุมัติ (Mos อนุญาตเขียน E2E- บน dev แล้ว แต่ต้องมีแผนแยกก่อน)
+  if (isDev()) {
+    throw new Error(`หยุดก่อนเรียก API: ชุดเขียนข้อมูลยังไม่รองรับ ${ENV_VARIABLE}=dev (ช่วงแรกบน dev อ่านอย่างเดียว ขั้นที่ 167)`);
+  }
   if (isSit()) {
     assertSitFixtureEnvironment();
     return;

@@ -5,7 +5,7 @@ import { LEGAL, UI_LOCALE } from '../../src/web-ui/labels';
 import { AgentShell } from '../../src/web-ui/pages/agent-shell.page';
 import { LegalPage } from '../../src/web-ui/pages/public.page';
 import { RegisterPage } from '../../src/web-ui/pages/register.page';
-import { isSit } from '../../src/config/target';
+import { isDeployed, isDev } from '../../src/config/target';
 import { SIT_GUEST_WEB_REASON } from '../../src/web-ui/web-ui-env';
 import {
   COOKIE_CONSENT_KEY,
@@ -25,6 +25,7 @@ import {
  * สิ่งที่ต้องมีก่อนรัน: เว็บเปิดด้วย npm run web จาก pre/dev/review ที่รวม cba5045 แล้ว ทุกข้อไม่ล็อกอิน ยกเว้นกลุ่ม 'agent workspace theme' ท้ายไฟล์
  *   กลุ่มนั้นต้องใช้ API (staging หรือ API บนเครื่องตาม README "ใช้ API บนเครื่อง" รวม EXPO_PUBLIC_ALLOW_DEV_ROLE_GRANT=false) และ E2E_QA_AGENT_PASSWORD
  *   ถ้าไม่ได้ตั้งรหัส ข้อนั้นข้ามเอง (loginAs) การล็อกอินเรียก POST /auth/sync ของ qa-agent ที่มีอยู่แล้ว และสร้าง session ใหม่ใน Supabase ไม่บันทึกอย่างอื่น
+ *   E2E_ENV=sit หรือ dev (ขั้นที่ 152, 167): เว็บที่ deploy แล้วแทน npm run web ; บน dev ข้อสมัครรอ token ของ Turnstile (site key ทดสอบ) จึงต้องเข้าถึง Cloudflare ได้
  * ไม่สร้างบัญชี: ข้อสมัครดักคำขอ Supabase /auth/v1/signup ด้วย page.route แล้วตอบปลอม คำขอไม่ออกจากเบราว์เซอร์
  *
  * ค่าที่คาดมาจากโค้ด (ดูที่มาใน src/web-ui/pages/cookie-notice.page.ts)
@@ -204,7 +205,7 @@ test.describe('"Cookie settings" links reopen the settings on the same page', ()
 
   for (const { path, link } of links) {
     test(`${path}: the link opens the settings without leaving the page`, async ({ page, context }) => {
-      test.skip(isSit() && path === '/', SIT_GUEST_WEB_REASON);
+      test.skip(isDeployed() && path === '/', SIT_GUEST_WEB_REASON);
       // ขั้นที่ 1: เปิดหน้าแล้วเลือกในแถบให้แถบปิดก่อน
       await page.goto(path, { timeout: 60_000 });
       const notice = new CookieNotice(page);
@@ -327,6 +328,16 @@ test.describe('fixture', () => {
     const consentBox = await register.consent.boundingBox();
     await register.consent.click({ position: { x: 12, y: (consentBox?.height ?? 44) / 2 } });
     await expect(register.consent).toHaveAttribute('aria-checked', 'true');
+    // เว็บที่ตั้ง Turnstile (dev: site key ทดสอบ 1x00000000000000000000AA) ต้องได้ token ก่อนกดสร้างบัญชี
+    //   ไม่อย่างนั้นหน้าขึ้น "Please confirm you are not a bot." และไม่ส่งคำขอสมัคร (register.tsx:109-110 captchaRequired ที่ 2c1416e ซึ่งอยู่ใน d254d2f ของ dev ; ขั้นที่ 168)
+    //   widget ใส่ token ใน input ซ่อน cf-turnstile-response ของหน้า (บิวตี้เปิด dev.nestyk.com/register 3 ธ.ค. 2026: document.querySelectorAll เจอ 1 ช่อง
+    //   ค่ายาว 21 ตัวอักษรภายใน 6 วินาที) รอจนมีค่า ไม่เกิน 20 วินาที ; ถ้าวันหนึ่ง SIT หรือ prod ตั้ง site key ให้เพิ่มเงื่อนไข toBeAttached ของระบบนั้นด้วย
+    //   (CAPTCHA_WAIT_MS ของหน้า login 20 วินาที lib/auth/auth-layout-rules.ts:40) บน dev ต้องมี widget ถ้าไม่มีให้ข้อนี้ไม่ผ่าน ; ที่อื่นรอเฉพาะเมื่อมี widget
+    const turnstile = page.locator('input[name="cf-turnstile-response"]');
+    if (isDev()) await expect(turnstile.first(), 'หน้าสมัครของ dev ต้องมี Turnstile').toBeAttached({ timeout: 20_000 });
+    if ((await turnstile.count()) > 0) {
+      await expect.poll(() => turnstile.first().inputValue(), { message: 'Turnstile ต้องให้ token ก่อนกดสร้างบัญชี', timeout: 20_000 }).not.toBe('');
+    }
     const startedAt = Date.now();
     await register.submit.click();
     // ขั้นที่ 3: คำขอมีค่า 3 ตัวใน data (AuthContext.tsx signUp ใส่ signupLegalMetadata(): lib/cookie-notice.ts:58-64)

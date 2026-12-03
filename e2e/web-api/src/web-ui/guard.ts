@@ -1,6 +1,6 @@
 import type { BrowserContext, Route } from '@playwright/test';
 import { webUiEnv } from './web-ui-env';
-import { isSit, SIT } from '../config/target';
+import { deployed, isDeployed } from '../config/target';
 
 /**
  * ตัวกันของเทส UI เว็บ: ตัดคำขอที่อันตรายตั้งแต่ในเบราว์เซอร์ คำขอที่ถูกตัดไปไม่ถึงเครื่องปลายทางเลย
@@ -22,6 +22,7 @@ import { isSit, SIT } from '../config/target';
  *     คำขอ /api/ ไป origin นี้ปล่อยเฉพาะ GET, HEAD, OPTIONS คำขอเขียนตัดเป็น unexpected-write ทุกตัว รวม POST /auth/sync
  *     (global-setup ตรวจบัญชีก่อน sync เฉพาะ sync ที่ไป API ตรง) GET บิลและ GET /bills/received ผ่านทางนี้ยังถูกตัด
  *     global-setup ยืนยันว่าทางนี้ปฏิเสธบัตรผ่านแบบนักพัฒนาเหมือน API ของ SIT ก่อนเริ่ม (ขั้นที่ 152 รอบ 2)
+ *   E2E_ENV=dev (ขั้นที่ 167): กติกาเดียวกับ sit โดยเว็บคือ https://dev.nestyk.com และ API ตรงคือ nestyk-dev.up.railway.app
  * ชั้นที่ 3: global-setup เปิดหน้าแรกก่อนเริ่มทั้งชุด ถ้าเห็นคำขอ /api/ ไปที่อื่น หยุดทั้งชุด (web-ui-global-setup.ts)
  *
  * ตัดเพิ่ม เผื่อเทสหรือหน้าเว็บผิดพลาด (ถ้าเกิด เทสไม่ผ่าน)
@@ -95,16 +96,18 @@ function normalizedPath(url: URL): string {
 }
 
 /**
- * คำขอไปทางส่งต่อ /api/* ของเว็บ SIT (E2E_ENV=sit เท่านั้น)
+ * คำขอไปทางส่งต่อ /api/* ของเว็บที่ deploy (E2E_ENV=sit หรือ dev เท่านั้น)
  *   พบในขั้นที่ 152 รอบ 1: หน้าแรก guest หลังล็อกอิน qa-admin เรียก GET https://sit.nestyk.com/api/me/saved-rooms/ids (apps/web/lib/guest-saved.ts:8-9)
  *   ปลายทางคือ API_URL บน Vercel ที่ชุดเทสอ่านไม่ได้ global-setup ตรวจว่าทางนี้ปฏิเสธบัตรผ่าน dev แบบเดียวกับ API ของ SIT
  */
 function isSitWebProxy(url: URL): boolean {
-  return isSit() && url.origin === SIT.webUrl;
+  return isDeployed() && url.origin === deployed().webUrl;
 }
 
-/** origin ของ Supabase SIT (คำขอเขียนตรงไปที่นี่ถูกตัดเมื่อ E2E_ENV=sit) */
-const SIT_SUPABASE_ORIGIN = new URL(SIT.supabaseUrl).origin;
+/** คำขอไป Supabase ของระบบที่ deploy (คำขอเขียนตรงไปที่นี่ถูกตัดเมื่อ E2E_ENV=sit หรือ dev) ไม่ตั้ง E2E_ENV = false เสมอ */
+function isDeployedSupabase(url: URL): boolean {
+  return isDeployed() && url.origin === new URL(deployed().supabaseUrl).origin;
+}
 
 /** method ที่ไม่เขียนข้อมูล (OPTIONS คือคำขอตรวจ CORS ที่เบราว์เซอร์ส่งเอง) */
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -140,16 +143,16 @@ export function classifyRequest(
   if (path.endsWith('/auth/v1/logout') && url.searchParams.get('scope') !== 'local') return 'global-sign-out';
   if (path.endsWith('/auth/v1/signup')) return 'sign-up';
   if (path.endsWith('/auth/v1/recover')) return 'password-recovery';
-  // E2E_ENV=sit: คำขอเขียนที่ส่งตรงไป Supabase ของ SIT ตัดทั้งหมด ยกเว้นล็อกอิน (/auth/v1/token) กับออกจากระบบแบบ local (ขั้นที่ 152 test-reviewer ข้อ 7)
+  // E2E_ENV=sit หรือ dev: คำขอเขียนที่ส่งตรงไป Supabase ของระบบนั้นตัดทั้งหมด ยกเว้นล็อกอิน (/auth/v1/token) กับออกจากระบบแบบ local (ขั้นที่ 152 test-reviewer ข้อ 7)
   //   ครอบ PUT /auth/v1/user, /auth/v1/verify, /rest/v1/, /storage/v1/ ที่ตัวกันเดิมไม่ครอบ (หัวไฟล์นี้)
-  if (isSit() && method && !READ_METHODS.has(method.toUpperCase()) && url.origin === SIT_SUPABASE_ORIGIN) {
+  if (method && !READ_METHODS.has(method.toUpperCase()) && isDeployedSupabase(url)) {
     if (!path.endsWith('/auth/v1/token') && !path.endsWith('/auth/v1/logout')) return 'unexpected-write';
   }
   // ถ้าเปลี่ยนชนิดของ 2 เส้นทางนี้ ให้แก้ตัวกรอง '/bills/received' ใน tests/web-ui/safety-roles.spec.ts (ข้อ landlord income) ด้วย
   if (/\/bills\/(mine|received)\/refresh\/?$/.test(path)) return 'bill-write';
   if (/\/bills\/mine(\/next)?\/?$/.test(path) || path.includes('/bills/agent/tenants/')) return 'bill-write';
   if (/\/bills\/received\/?$/.test(path)) return 'owner-bills';
-  // ทางส่งต่อของเว็บ SIT: อ่านได้ เขียนไม่ได้ (หัวไฟล์ชั้นที่ 2) ตรวจหลังกฎบิล ให้ refresh บิลยังเป็น bill-write ที่ตัดเงียบ (test-reviewer รอบ 5 ข้อ B)
+  // ทางส่งต่อของเว็บที่ deploy (SIT, dev): อ่านได้ เขียนไม่ได้ (หัวไฟล์ชั้นที่ 2) ตรวจหลังกฎบิล ให้ refresh บิลยังเป็น bill-write ที่ตัดเงียบ (test-reviewer รอบ 5 ข้อ B)
   if (path.startsWith('/api/') && isSitWebProxy(url) && method && !READ_METHODS.has(method.toUpperCase())) return 'unexpected-write';
   if (method && !READ_METHODS.has(method.toUpperCase()) && path.startsWith('/api/') && url.origin === apiOrigin) {
     if (isDevBearer(authorization)) return 'dev-token-write';
@@ -249,8 +252,8 @@ export class RequestGuard {
       (url) =>
         normalizedPath(url).startsWith('/api/') ||
         classifyRequest(url) !== null ||
-        // E2E_ENV=sit: ส่งคำขอไป Supabase ของ SIT เข้าตัวจัดการด้วย เพื่อดู method (ตัดคำขอเขียน: classifyRequest)
-        (isSit() && url.origin === SIT_SUPABASE_ORIGIN),
+        // E2E_ENV=sit หรือ dev: ส่งคำขอไป Supabase ของระบบนั้นเข้าตัวจัดการด้วย เพื่อดู method (ตัดคำขอเขียน: classifyRequest)
+        isDeployedSupabase(url),
       async (route: Route) => {
         const request = route.request();
         const url = new URL(request.url());

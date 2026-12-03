@@ -4,7 +4,7 @@ import { FLOW_EN, UI_LOCALE } from '../../src/web-ui/labels';
 import { SO, SO_CONTRACT_FILTERS } from '../../src/web-ui/labels.self-owner';
 import { apiPath, fulfillJson, SelfOwnerContracts, SelfOwnerRooms, type SoContractRow, type SoRoomRow } from '../../src/web-ui/pages/self-owner.page';
 import { okJson, waitForApi } from '../../src/web-ui/support/api';
-import { isSit } from '../../src/config/target';
+import { deployed, isDeployed, isSit } from '../../src/config/target';
 
 /**
  * หน้าเว็บของเจ้าของที่ลงประกาศเอง (self-owner) แบบอ่านอย่างเดียว: เคส D1 ที่ Mos ฝาก QA 25 พ.ย. 2026 และหน้าสัญญา/รายรับ 27 พ.ย. 2026
@@ -24,7 +24,9 @@ import { isSit } from '../../src/config/target';
  * E2E_ENV=sit (ขั้นที่ 162 C, Aof อนุมัติ 3 ธ.ค. 2026): ล็อกอิน qa-self-owner ด้วย session ที่ global-setup เก็บ (ต้องตั้ง E2E_QA_SELF_OWNER_PASSWORD)
  *   ใช้ห้อง "DEMO ·" 32 ห้องที่ Mos สร้างให้ qa-self-owner (Teams 2 ธ.ค. 2026: ห้ามแตะ) แบบอ่านอย่างเดียว ไม่แก้และไม่เพิ่มห้อง
  *   ห้องเกิน 1 หน้า (24) ข้อ SOW-002 จึงเปิดทุกหน้าแล้วเทียบกับชุดที่คาด (expectRoomPages)
- *   บน SIT ยังไม่มีสัญญาของห้อง self-owner (สร้างผ่าน API ไม่ได้ที่ sit d00d0f1 ถาม Mos แล้ว 3 ธ.ค.) ข้อของหน้าสัญญาที่ต้องใช้สัญญาจริงจึงข้าม
+ *   บน SIT ยังไม่มีสัญญาของห้อง self-owner (สร้างผ่าน API ไม่ได้ที่ sit d00d0f1 ; Mos ตอบ 3 ธ.ค. 2026 09:40: สร้างผ่าน flow ดีลหลัง 2c1416e ขึ้น SIT)
+ *     ข้อของหน้าสัญญาที่ต้องใช้สัญญาจริงจึงข้าม
+ *   บน dev (ขั้นที่ 167): qa-self-owner มี 0 ห้องและไม่มีสัญญา ข้อที่ต้องมีห้องหรือสัญญาข้าม
  */
 
 test.skip(UI_LOCALE !== 'en', 'ข้อความของหน้า self-owner ในชุดนี้มีเฉพาะภาษาอังกฤษ (labels.self-owner.ts)');
@@ -38,7 +40,11 @@ const ROOMS_PAGE_SIZE = 24;
 const NOT_ON_SIT_YET = (commit: string, what: string) =>
   `บน SIT ยังไม่มีงานแก้ ${what} (${commit} อยู่ใน feature/self-owner ยังไม่ขึ้น sit d00d0f1: ผลรันขั้นที่ 152 วันที่ 3 ธ.ค. 2026) เอาบรรทัดข้ามนี้ออกเมื่อ 2c1416e ขึ้น SIT`;
 /** เหตุผลที่ข้อของหน้าสัญญาข้ามบน SIT (สร้างสัญญาของห้อง self-owner ผ่าน API ไม่ได้ที่ d00d0f1) */
-const NO_SIT_CONTRACTS = 'บน SIT ยังไม่มีสัญญาของห้อง self-owner (ถาม Mos 3 ธ.ค. 2026 ว่าจะสร้างอย่างไร)';
+const NO_SIT_CONTRACTS = 'บน SIT ยังไม่มีสัญญาของห้อง self-owner (Mos 3 ธ.ค. 2026: สร้างผ่าน flow ดีลหลัง 2c1416e ขึ้น SIT)';
+/** dev (ขั้นที่ 167): qa-self-owner บน dev มี 0 ห้องและไม่มีสัญญา (ขั้นที่ 166 รอบ 3) ช่วงแรกอ่านอย่างเดียว */
+const NO_DEV_CONTRACTS = 'บน dev ยังไม่มีสัญญาของห้อง self-owner (qa-self-owner มี 0 ห้อง ช่วงแรกบน dev อ่านอย่างเดียว)';
+/** ชื่อเมนู Viewings ใน SO.nav.comingSoon (labels.self-owner.ts) ใช้แยก SIT กับ dev ใน SOW-006 */
+const VIEWINGS = 'Viewings';
 /** ปุ่มหน้าก่อน (agent.listings.web.prevPage packages/i18n/src/locales/en.ts:2358 ที่ d00d0f1 ; ปุ่ม SelfOwnerRoomsPage.web.tsx:443) */
 const PREV_PAGE = 'Previous page';
 
@@ -165,6 +171,9 @@ test.describe('overview and menu', () => {
   test('SOW-001 the overview shows the real rooms', async ({ page, loginAs }) => {
     const { rooms: roomsResponse } = await openAsOwner(page, loginAs, '/self-owner');
     const rooms = await okJson<SoRoomRow[]>(await roomsResponse);
+    // ระบบที่ deploy (SIT, dev) ที่ไม่มีห้อง: ข้อนี้จะตรวจได้แค่ว่าไม่มีการ์ด จึงข้ามแทน (test-reviewer ขั้นที่ 167 ข้อ 3)
+    //   ไม่ข้ามในโหมดเครื่อง เพื่อให้ผลของโหมดเดิมไม่เปลี่ยน
+    test.skip(isDeployed() && rooms.length === 0, `qa-self-owner บน ${isDeployed() ? deployed().label : ''} ไม่มีห้อง ข้อนี้ต้องมีอย่างน้อย 1 ห้องจึงตรวจการ์ดห้องจริงได้`);
     const overview = page.getByTestId('self-owner-desktop-overview');
     await expect(overview).toBeVisible();
     // การ์ดห้องแสดงสูงสุด 5 ห้อง (lib/self-owner-dashboard.ts:33) จากรายการจริงใน store
@@ -181,8 +190,15 @@ test.describe('overview and menu', () => {
     await openAsOwner(page, loginAs, '/self-owner');
     await expect(page.getByTestId('self-owner-desktop-overview')).toBeVisible();
     // เมนูที่ยังไม่เปิด: disabled และ title "<ชื่อ> · Coming soon" (MENU:32-33, 105-106, 113, 117)
-    for (const name of SO.nav.comingSoon) {
+    //   Viewings ของ self-owner (self-owner/viewings) ยังไม่ขึ้น SIT (Mos 3 ธ.ค. 2026) บน SIT จึงยังเป็น Coming soon
+    //   ที่อื่นเปิดใช้แล้ว: dev d254d2f แสดงปุ่ม "Viewings" ที่กดได้ (ขั้นที่ 168) ; โหมดเครื่อง (2c1416e) ยังไม่ได้ลองหลังแก้ข้อนี้
+    const comingSoon = isSit() ? SO.nav.comingSoon : SO.nav.comingSoon.filter((name) => name !== VIEWINGS);
+    for (const name of comingSoon) {
       await expect(page.locator(`button.aw-nav-item[title^="${name} ·"]`), name).toBeDisabled();
+    }
+    if (!isSit()) {
+      const viewings = page.getByRole('navigation', { name: SO.nav.myRooms, exact: true }).getByRole('button', { name: VIEWINGS, exact: true });
+      await expect(viewings, 'นอก SIT เมนู Viewings ต้องกดได้ (ไม่ใช่ Coming soon)').toBeEnabled();
     }
     // กลุ่ม "ห้องและประกาศ" มีเมนูย่อย 2 รายการ (MENU:94-104)
     const group = page.locator('button.aw-nav-item', { hasText: SO.nav.listings });
@@ -225,7 +241,14 @@ test.describe('rooms page', () => {
   test('SOW-002 the list matches the API, search narrows it and the status filter keeps only that state', async ({ page, loginAs }) => {
     const { rooms: roomsResponse } = await openAsOwner(page, loginAs, '/self-owner/rooms');
     const rooms = await okJson<SoRoomRow[]>(await roomsResponse);
-    test.skip(rooms.length === 0, isSit() ? 'qa-self-owner บน SIT ไม่มีห้อง (ห้อง DEMO ของ Mos หายไป ถาม Mos)' : 'qa-self-owner ยังไม่มีห้อง (รันชุด write self-owner-rooms ก่อน)');
+    test.skip(
+      rooms.length === 0,
+      isSit()
+        ? 'qa-self-owner บน SIT ไม่มีห้อง (ห้อง DEMO ของ Mos หายไป ถาม Mos)'
+        : isDeployed()
+          ? `qa-self-owner บน ${deployed().label} ยังไม่มีห้อง (ขั้นที่ 166: 0 ห้อง สร้างห้อง E2E- เป็นขั้นแยก)`
+          : 'qa-self-owner ยังไม่มีห้อง (รันชุด write self-owner-rooms ก่อน)',
+    );
     const ui = new SelfOwnerRooms(page);
     await expect(ui.root).toBeVisible();
     await expectRoomPages(ui, rooms, 'ทั้งหมด');
@@ -326,7 +349,7 @@ test.describe('contracts and income pages', () => {
     // หน้าแสดงเฉพาะสัญญาที่ผู้เรียกเป็น owner และผูกห้อง self-owner (STORE:369) แถวละ 1 ห้อง (STORE:267-286)
     const owned = contracts.filter((row) => row.myParties.includes('owner') && row.selfOwnerRoomId != null && row.status !== 'cancelled');
     const roomIds = [...new Set(owned.map((row) => row.selfOwnerRoomId))];
-    test.skip(!contracts.some((row) => row.data?.seed === SEED), isSit() ? NO_SIT_CONTRACTS : 'ยังไม่มีสัญญาจากสคริปต์ db:self-owner-contracts');
+    test.skip(!contracts.some((row) => row.data?.seed === SEED), isSit() ? NO_SIT_CONTRACTS : isDeployed() ? NO_DEV_CONTRACTS : 'ยังไม่มีสัญญาจากสคริปต์ db:self-owner-contracts');
     const ui = new SelfOwnerContracts(page);
     await expect(ui.root).toBeVisible();
     await expect(ui.rows).toHaveCount(roomIds.length);
@@ -354,7 +377,7 @@ test.describe('contracts and income pages', () => {
     const { contracts: response } = await openAsOwner(page, loginAs, '/self-owner/contracts');
     const contracts = await okJson<SoContractRow[]>(await response);
     const renewal = contracts.find((row) => row.data?.seed === SEED && row.formKind === 'renewal');
-    test.skip(!renewal, isSit() ? NO_SIT_CONTRACTS : 'ยังไม่มีสัญญาต่ออายุจากสคริปต์ db:self-owner-contracts');
+    test.skip(!renewal, isSit() ? NO_SIT_CONTRACTS : isDeployed() ? NO_DEV_CONTRACTS : 'ยังไม่มีสัญญาต่ออายุจากสคริปต์ db:self-owner-contracts');
     const ui = new SelfOwnerContracts(page);
     await ui.openContract(renewal!);
     // ผู้ลงนามของต่อสัญญา = owner + tenant (STORE:243-245) testID soc-signer-<ฝ่าย> (SelfOwnerContractSigning.web.tsx:12)

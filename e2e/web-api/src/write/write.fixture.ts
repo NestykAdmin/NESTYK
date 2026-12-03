@@ -16,7 +16,7 @@ import { SelfOwnerRoomsApi } from '../api/self-owner-rooms.api';
 import { PartyContractsApi } from '../api/party-contracts.api';
 import { env } from '../config/env';
 import { allQaAccounts, malformedSelfOwnerUuidVariables, qaAccounts, qaAgent2, qaAuthorization, qaE2eLandlord, qaE2eTenant, qaSelfOwner, qaSelfOwner2, type QaAccount } from '../config/qa-accounts';
-import { isSit } from '../config/target';
+import { isDeployed, isSit } from '../config/target';
 import { assertEnvFileStorageIsLocal, assertWriteSetupDone, TEAM_DB_VARIABLE } from './write-guard';
 
 /**
@@ -164,6 +164,10 @@ function authorizationOf(account: Pick<QaAccount, 'uuid' | 'uuidVariable' | 'ema
 function refuseOnSit(fixture: string): void {
   if (isSit()) {
     throw new Error(`หยุดก่อนเรียก API: fixture ${fixture} ใช้บน SIT ไม่ได้ (E2E_ENV=sit ยอมเฉพาะ fixtureParties ของไฟล์ prod-fixtures.write.spec.ts)`);
+  }
+  // E2E_ENV=dev: ด่านที่ 2 ต่อจาก assertWriteEnvironment (write-guard.ts) ช่วงแรกบน dev ไม่มี fixture ไหนเขียนได้
+  if (isDeployed()) {
+    throw new Error(`หยุดก่อนเรียก API: fixture ${fixture} ใช้บน dev ไม่ได้ (ช่วงแรกบน dev อ่านอย่างเดียว ขั้นที่ 167)`);
   }
 }
 

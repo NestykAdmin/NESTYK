@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { qaAccounts, qaSelfOwner, type QaRole } from '../config/qa-accounts';
-import { isSit, SIT } from '../config/target';
+import { deployed, isDeployed } from '../config/target';
 
 function fromEnv(name: string, fallback: string): string {
   const value = process.env[name]?.trim();
@@ -70,8 +70,8 @@ export const LOCAL_API_ORIGIN = 'http://localhost:4000';
  *   ข้อจำกัด: บอกค่าใน .env ตอนรันเทส ถ้าเปลี่ยน .env หลังเปิดเว็บโดยไม่เปิดใหม่ ค่าที่เว็บใช้จริงอาจต่างไป
  */
 export function webSupabaseIsLocal(): boolean {
-  // E2E_ENV=sit: เว็บ SIT ใช้ Supabase ของ SIT เสมอ ไม่เกี่ยวกับ .env บนเครื่อง (test-reviewer ขั้นที่ 152 ข้อ 1: WEB-003 ใน session-idle.spec.ts)
-  if (isSit()) return false;
+  // E2E_ENV=sit หรือ dev: เว็บของระบบนั้นใช้ Supabase ของระบบนั้นเสมอ ไม่เกี่ยวกับ .env บนเครื่อง (test-reviewer ขั้นที่ 152 ข้อ 1: WEB-003 ใน session-idle.spec.ts)
+  if (isDeployed()) return false;
   const file = resolve(__dirname, '../../../../.env');
   if (!existsSync(file)) return false;
   try {
@@ -86,20 +86,21 @@ export function webSupabaseIsLocal(): boolean {
 
 /** true = Aof ตั้ง E2E_WEB_LOCAL_API=yes */
 export function localApiMode(): boolean {
-  // E2E_ENV=sit ไม่ใช้ API บนเครื่องเด็ดขาด (Mos ห้ามรัน API บนเครื่องต่อฐาน SIT) ถ้าตั้งสวิตช์นี้ค้าง global-setup หยุด
-  if (isSit()) return false;
+  // E2E_ENV=sit หรือ dev ไม่ใช้ API บนเครื่องเด็ดขาด (Mos ห้ามรัน API บนเครื่องต่อฐาน SIT) ถ้าตั้งสวิตช์นี้ค้าง global-setup หยุด
+  if (isDeployed()) return false;
   return process.env[LOCAL_API_SWITCH]?.trim() === 'yes';
 }
 
 /**
- * E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026 ขั้นที่ 152): ทุกค่าด้านล่างตายตัวตาม SIT ไม่อ่านตัวแปรของเครื่องนี้
- *   เว็บ https://sit.nestyk.com, API https://api.sit.nestyk.com (src/config/target.ts SIT)
+ * E2E_ENV=sit (เพิ่ม 2 ธ.ค. 2026 ขั้นที่ 152) หรือ dev (ขั้นที่ 167): ทุกค่าด้านล่างตายตัวตามระบบนั้น ไม่อ่านตัวแปรของเครื่องนี้
+ *   SIT: เว็บ https://sit.nestyk.com, API https://api.sit.nestyk.com ; dev: เว็บ https://dev.nestyk.com, API https://nestyk-dev.up.railway.app
+ *   (src/config/target.ts SIT, DEV) dev ยังไม่ได้ถาม Mos เรื่องปลายทางหลัง Sign out และ portal ใช้ค่าเดียวกับ SIT ไปก่อน ถ้าไม่ตรง ข้อนั้นจะแดง
  *   portal all และ Sign out ไปหน้า "/" (Mos ตอบข้อ 2 ใน Teams NESTYK [DEV] 2 ธ.ค. 2026 10:40: ไม่ได้ตั้ง EXPO_PUBLIC_WEB_SIGN_OUT_TO)
  *   ตัวแปรของเครื่องที่ค้างอยู่ทำให้ global-setup หยุด (WEB_SIT_FORBIDDEN_VARIABLES ใน web-ui-global-setup.ts) ไม่ใช่ถูกเงียบ ๆ ทับ
  */
 export const webUiEnv = {
   /** ที่อยู่ของเว็บ consumer-app ที่เปิดด้วย npm run web */
-  webUrl: isSit() ? SIT.webUrl : withoutTrailingSlash(fromEnv('E2E_CONSUMER_WEB_URL', 'http://localhost:8081')),
+  webUrl: isDeployed() ? deployed().webUrl : withoutTrailingSlash(fromEnv('E2E_CONSUMER_WEB_URL', 'http://localhost:8081')),
 
   /**
    * origin ของ API ที่เว็บต้องเรียก (ค่า EXPO_PUBLIC_API_URL ใน .env ของ Aof ชี้ staging ตามบันทึก 4 พ.ย. 2026)
@@ -109,7 +110,7 @@ export const webUiEnv = {
    * ตั้ง ALLOW_DEV_ROLE_GRANT=true และต่อฐานข้อมูลของทีม global-setup ตรวจด้วย unsafeApiOriginReason ก่อนเริ่มทั้งชุด
    * ยกเว้นเมื่อตั้ง E2E_WEB_LOCAL_API=yes: ค่าเริ่มต้นเป็น LOCAL_API_ORIGIN และต้องเป็นค่านั้นเท่านั้น
    */
-  apiOrigin: isSit() ? SIT.apiOrigin : new URL(fromEnv('E2E_WEB_API_ORIGIN', localApiMode() ? LOCAL_API_ORIGIN : 'https://nestyk-dev.up.railway.app')).origin,
+  apiOrigin: isDeployed() ? deployed().apiOrigin : new URL(fromEnv('E2E_WEB_API_ORIGIN', localApiMode() ? LOCAL_API_ORIGIN : 'https://nestyk-dev.up.railway.app')).origin,
 
   /**
    * ปลายทางหลังกด Sign Out ที่เว็บถูก build มา (ต้องตั้งให้ตรงกับ EXPO_PUBLIC_WEB_SIGN_OUT_TO ใน .env ของเว็บ ชุดเทสไม่อ่าน .env)
@@ -117,7 +118,7 @@ export const webUiEnv = {
    *             app/index.tsx holdGuestHomeForSignOut ที่ pre/dev/review 7a9bf48)
    *   'default' = ไม่ตั้ง หรือค่าอื่น: เว็บใช้ค่าเริ่มต้น (portal all ไป "/") ซึ่งเป็นปลายทางที่ถูกตามคำตอบของ Mos (2 ธ.ค. 2026, WEB-002 ไม่ใช่บั๊ก)
    */
-  signOutTo: (!isSit() && process.env.E2E_WEB_SIGN_OUT_TO?.trim().toLowerCase() === 'login' ? 'login' : 'default') as 'login' | 'default',
+  signOutTo: (!isDeployed() && process.env.E2E_WEB_SIGN_OUT_TO?.trim().toLowerCase() === 'login' ? 'login' : 'default') as 'login' | 'default',
 
   /**
    * portal ที่เว็บถูก build มา (ต้องตรงกับ EXPO_PUBLIC_WEB_PORTAL ของเว็บ ชุดเทสไม่อ่าน .env)
@@ -125,17 +126,17 @@ export const webUiEnv = {
    *   'all' = ไม่ตั้ง หรือค่าอื่น: ชุด web-ui อื่นทั้งหมดคาดเว็บ portal all (dev build ที่ไม่ตั้ง EXPO_PUBLIC_WEB_PORTAL)
    *   ที่มา: portalFrom ใน apps/consumer-app/lib/route-access.ts (ค่าที่ไม่รู้จักเป็น all) ที่ pre/dev/review 163e354
    */
-  portal: (!isSit() && process.env.E2E_WEB_PORTAL?.trim().toLowerCase() === 'agent' ? 'agent' : 'all') as 'agent' | 'all',
+  portal: (!isDeployed() && process.env.E2E_WEB_PORTAL?.trim().toLowerCase() === 'agent' ? 'agent' : 'all') as 'agent' | 'all',
 } as const;
 
 /**
- * เหตุผลที่ข้ามบน SIT (E2E_ENV=sit) ข้อที่เปิด path ของเว็บผู้เยี่ยมชม: sit.nestyk.com เป็นเว็บ apps/web (Next.js)
+ * เหตุผลที่ข้ามบน SIT และ dev (E2E_ENV=sit หรือ dev) ข้อที่เปิด path ของเว็บผู้เยี่ยมชม: sit.nestyk.com และ dev.nestyk.com เป็นเว็บ apps/web (Next.js)
  *   ที่ส่งต่อให้ consumer-app เฉพาะ /login /register /reset-password /no-access /privacy /terms และหน้าของบทบาท
  *   (apps/web/middleware.ts:11, apps/web/lib/account-routes.js:10-13 ที่ branch sit d00d0f1) ส่วน /, /search และ path ที่ไม่รู้จักเป็นของ Next
  *   ชุดนี้เขียนกับ consumer-app ที่รับทุก path ผลรันขั้นที่ 152 รอบ 2: 5 ข้อแดงเพราะเรื่องนี้ (ขั้นที่ 153)
  */
 export const SIT_GUEST_WEB_REASON =
-  'บน SIT path นี้เป็นของเว็บผู้เยี่ยมชม (apps/web Next.js) ไม่ใช่ consumer-app ที่ข้อนี้ตรวจ เทสเว็บผู้เยี่ยมชมเป็นชุดแยก (SIT_GUEST_WEB_REASON ใน web-ui-env.ts)';
+  'บน SIT และ dev path นี้เป็นของเว็บผู้เยี่ยมชม (apps/web Next.js) ไม่ใช่ consumer-app ที่ข้อนี้ตรวจ เทสเว็บผู้เยี่ยมชมเป็นชุดแยก (SIT_GUEST_WEB_REASON ใน web-ui-env.ts)';
 
 /** อีเมลของบัญชี QA ตามบทบาท (ใช้ค่าเดียวกับชุด API ใน qa-accounts.ts) */
 export function emailOf(role: WebUiLogin): string {
@@ -163,8 +164,13 @@ const LOCAL_HOST_PATTERNS: readonly RegExp[] = [
  */
 const ALLOWED_API_HOSTS: readonly string[] = ['nestyk-dev.up.railway.app'];
 
-/** E2E_ENV=sit: ยอมเฉพาะ API ของ SIT (Mos ตอบข้อ 1 ว่า API ของ SIT ปิด ALLOW_DEV_AUTH และ ALLOW_DEV_ROLE_GRANT และ global-setup ตรวจซ้ำ) */
-const SIT_API_HOSTS: readonly string[] = [new URL(SIT.apiOrigin).hostname];
+/**
+ * E2E_ENV=sit หรือ dev: ยอมเฉพาะ API ของระบบนั้น (Mos ตอบข้อ 1 ว่า API ของ SIT ปิด ALLOW_DEV_AUTH และ ALLOW_DEV_ROLE_GRANT ;
+ *   dev ไม่รับบัตรผ่านนักพัฒนาตามขั้นที่ 166 ; global-setup ตรวจซ้ำทุกรอบ) อ่านตอนเรียก เพราะ E2E_ENV อ่านได้ทุกเมื่อ
+ */
+function deployedApiHosts(): readonly string[] {
+  return [new URL(deployed().apiOrigin).hostname];
+}
 
 /**
  * เหตุผลที่ห้ามใช้ origin นี้เป็น API ของเทส UI (null = ใช้ได้)
@@ -178,7 +184,7 @@ export function unsafeApiOriginReason(origin: string, local: boolean = localApiM
   }
   if (url.protocol !== 'https:') return `ต้องเป็น https (ได้ ${url.protocol})`;
   if (LOCAL_HOST_PATTERNS.some((pattern) => pattern.test(url.hostname))) return `${url.hostname} เป็นเครื่องนี้หรือเครื่องในวง LAN`;
-  const allowed = isSit() ? SIT_API_HOSTS : ALLOWED_API_HOSTS;
-  if (!allowed.includes(url.hostname.toLowerCase())) return `${url.hostname} ไม่อยู่ใน ${isSit() ? 'SIT_API_HOSTS' : 'ALLOWED_API_HOSTS'} (web-ui-env.ts)`;
+  const allowed = isDeployed() ? deployedApiHosts() : ALLOWED_API_HOSTS;
+  if (!allowed.includes(url.hostname.toLowerCase())) return `${url.hostname} ไม่อยู่ใน ${isDeployed() ? `API ของ ${deployed().label}` : 'ALLOWED_API_HOSTS'} (web-ui-env.ts)`;
   return null;
 }

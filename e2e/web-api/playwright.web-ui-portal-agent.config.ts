@@ -1,9 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import base from './playwright.web-ui.config';
-import { isSit } from './src/config/target';
+import { isDeployed } from './src/config/target';
 
-// E2E_ENV=sit: ชุด portal agent ยังไม่ได้ตรวจกับ SIT (ขั้นที่ 152 รองรับเฉพาะ playwright.web-ui.config.ts: test-reviewer ข้อ 8) หยุดก่อนโหลดเทส
-if (isSit()) throw new Error('หยุด: ชุด portal agent ยังไม่รองรับ E2E_ENV=sit รันได้เฉพาะ npm run test:web-ui');
+// E2E_ENV=sit หรือ dev: ชุด portal agent ยังไม่ได้ตรวจกับ SIT และ dev (ขั้นที่ 152 รองรับเฉพาะ playwright.web-ui.config.ts: test-reviewer ข้อ 8) หยุดก่อนโหลดเทส
+if (isDeployed()) throw new Error('หยุด: ชุด portal agent ยังไม่รองรับ E2E_ENV=sit หรือ dev รันได้เฉพาะ npm run test:web-ui');
 
 /**
  * ค่าตั้งของเทสสิทธิ์เข้าหน้าบนเว็บ portal agent (tests/web-ui-portal-agent) รันด้วย npm run test:web-ui:portal-agent เพิ่ม 9 พ.ย. 2026

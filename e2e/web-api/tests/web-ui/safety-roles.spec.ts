@@ -6,7 +6,7 @@ import { EN } from '../../src/web-ui/labels';
 import { localApiMode } from '../../src/web-ui/web-ui-env';
 import { storedRoles } from '../../src/web-ui/support/idle';
 import { waitForStableValue, watchForRequest } from '../../src/web-ui/support/wait';
-import { isSit } from '../../src/config/target';
+import { isDeployed } from '../../src/config/target';
 
 // กฎ 4 พ.ย. 2026 (README "กฎความปลอดภัย"): วันที่ให้เว็บเรียก API บนเครื่อง ห้ามเปิด /agent/... ด้วยบัญชีที่ไม่ใช่นายหน้า
 //   ไฟล์นี้ทำแบบนั้น และข้อ known-bug 2 ข้อจะกลับผลเมื่อ build ตั้ง EXPO_PUBLIC_ALLOW_DEV_ROLE_GRANT=false จึงข้ามทั้งไฟล์ในโหมดนี้
@@ -67,7 +67,7 @@ test.describe('roles requested by the web app itself', () => {
   test(
     'opening /agent/rooms as a tenant does not ask the API for the agent role',
     // บน SIT ไม่ใช่ known-bug (ไม่มี test.fail) จึงไม่ติดป้าย (กฎ ง.8, ขั้นที่ 153)
-    { tag: isSit() ? [] : '@known-bug' },
+    { tag: isDeployed() ? [] : '@known-bug' },
     async ({ page, loginAs, guard }) => {
       // ขั้นที่ 1: ล็อกอินเป็น tenant บัญชีต้องยังไม่มีบทบาท agent (ensureAgentSession ขอเฉพาะเมื่อยังไม่มี: agent-session.ts:63-76)
       await loginAs('tenant');
@@ -83,14 +83,14 @@ test.describe('roles requested by the web app itself', () => {
       // ผลรัน 6 พ.ย. 2026 ยังเห็นคำขอ ถ้าข้อนี้แดงว่า "Expected to fail, but passed" ให้ดูค่านี้ของเว็บที่ใช้รันก่อนเอา test.fail ออก
       // บน SIT ไม่ตั้ง test.fail: ผลรันขั้นที่ 152 รอบ 2 ทั้ง 2 ข้อขึ้น "Expected to fail, but passed" (เว็บ SIT ไม่ส่งคำขอขอบทบาท
       //   สอดคล้องกับที่ Mos ตอบข้อ 1 ว่า SIT ปิดการขอบทบาท) ข้อนี้จึงเป็นเทสกันบั๊กกลับมา (ขั้นที่ 153) ไม่ได้แปลว่า WEB-001 ปิดแล้ว
-      test.fail(!isSit(), 'WEB-001: ensureAgentSession (lib/agent-session.ts:72-76) ขอบทบาท agent เมื่อบัญชียังไม่มี ใน dev build ที่เปิดสวิตช์');
+      test.fail(!isDeployed(), 'WEB-001: ensureAgentSession (lib/agent-session.ts:72-76) ขอบทบาท agent เมื่อบัญชียังไม่มี ใน dev build ที่เปิดสวิตช์');
       expect(grantSeen, 'เห็นคำขอ POST /auth/dev/roles {role:"agent"} (ถูกตัดแล้ว)').toBe(false);
     },
   );
 
   test(
     'signing in as an agent does not ask the API for the admin role',
-    { tag: isSit() ? [] : '@known-bug' },
+    { tag: isDeployed() ? [] : '@known-bug' },
     async ({ page, loginAs, guard }) => {
       // ขั้นที่ 1: ล็อกอินเป็น agent ensureAdminRole ทำงานก่อนเว็บพาออกจากหน้า login (AuthContext.tsx:236 รอผลก่อน applySession)
       // ตอนตัวช่วยล็อกอินจบ คำขอ (ถ้ามี) จึงถูกส่งไปแล้ว ไม่ต้องรอเพิ่ม บัญชีต้องยังไม่มีบทบาท admin (ensureAdminRole ไม่ขอถ้ามีแล้ว :82)
@@ -100,7 +100,7 @@ test.describe('roles requested by the web app itself', () => {
       // ขั้นที่ 2: แอปต้องไม่ขอบทบาท admin
       // ที่ 648dd28 ensureAdminRole ขอเฉพาะ dev build ที่ตั้ง EXPO_PUBLIC_ALLOW_DEV_ROLE_GRANT=true (AuthContext.tsx:81-91 เดิมขอเว้นแต่ตั้ง false)
       // ผลรัน 6 พ.ย. 2026 ยังเห็นคำขอ ถ้าข้อนี้แดงว่า "Expected to fail, but passed" ให้ดูค่านี้ของเว็บที่ใช้รันก่อนเอา test.fail ออก
-      test.fail(!isSit(), 'WEB-001: ensureAdminRole (lib/auth/AuthContext.tsx:81-91) ขอบทบาท admin ทุกครั้งที่ล็อกอิน ใน dev build ที่เปิดสวิตช์');
+      test.fail(!isDeployed(), 'WEB-001: ensureAdminRole (lib/auth/AuthContext.tsx:81-91) ขอบทบาท admin ทุกครั้งที่ล็อกอิน ใน dev build ที่เปิดสวิตช์');
       expect(guard.roleGrants('admin'), 'คำขอ POST /auth/dev/roles {role:"admin"} ที่ถูกตัด').toEqual([]);
     },
   );

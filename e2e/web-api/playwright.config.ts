@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { isSit } from './src/config/target';
+import { isDeployed } from './src/config/target';
 
 /**
  * ค่าตั้งของ Playwright สำหรับชุดเทส e2e/web-api
@@ -29,14 +29,14 @@ export default defineConfig({
 
   projects: [
     // เทส API: ไม่เปิดเบราว์เซอร์ จึงไม่ต้องติดตั้งเบราว์เซอร์ของ Playwright
-    // E2E_ENV=sit: ไม่รัน 3 ไฟล์ที่เขียนข้อมูลได้เมื่อใช้ token จริง (ไม่ใช่แค่ไม่ใส่ในรายการไฟล์ของสคริปต์)
+    // E2E_ENV=sit หรือ dev: ไม่รัน 3 ไฟล์ที่เขียนข้อมูลได้เมื่อใช้ token จริง (ไม่ใช่แค่ไม่ใส่ในรายการไฟล์ของสคริปต์)
     //   account-deletion: RecentAuthGuard รับ token ที่เพิ่งล็อกอินด้วยรหัสผ่าน (apps/api/src/auth/recent-auth.ts amr ภายใน 5 นาที)
     //     ข้อ REAUTH_REQUIRED ของบัญชีจริงจะนัดลบหรือลบ qa-agent2 บน SIT (test-reviewer 2 ธ.ค. 2026)
     //   auth-register, profile-avatar: ส่งคำขอที่ API ต้องปฏิเสธ ถ้าตัวตรวจพลาดจะสร้างบัญชีหรือเปลี่ยนรูป (หัวไฟล์ของ 2 ไฟล์นั้น ; ขั้นที่ 62)
     {
       name: 'api',
       testDir: './tests/api',
-      testIgnore: isSit() ? ['**/account-deletion.spec.ts', '**/auth-register.spec.ts', '**/profile-avatar.spec.ts'] : [],
+      testIgnore: isDeployed() ? ['**/account-deletion.spec.ts', '**/auth-register.spec.ts', '**/profile-avatar.spec.ts'] : [],
     },
   ],
 });

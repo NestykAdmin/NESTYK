@@ -5,7 +5,7 @@ import { GuestHome, LegalPage } from '../../src/web-ui/pages/public.page';
 import { RegisterPage } from '../../src/web-ui/pages/register.page';
 import { ResetPasswordPage } from '../../src/web-ui/pages/reset-password.page';
 import { EN, LEGAL, LEGAL_SECTION_COUNT, LOCALES, UI_LOCALE } from '../../src/web-ui/labels';
-import { isSit } from '../../src/config/target';
+import { isDeployed } from '../../src/config/target';
 import { SIT_GUEST_WEB_REASON } from '../../src/web-ui/web-ui-env';
 
 /**
@@ -19,7 +19,7 @@ test.describe('footers', () => {
   // testid: GuestPublicFooter.web.tsx:15, packages/ui/src/shells/PublicFooter.tsx:94, AuthLegalFooter.web.tsx:14
   // ผ่าน testID ของแต่ละหน้า (login.tsx:487, register.tsx:319, reset-password.tsx:169) และ LegalPage.web.tsx:103-118 (PublicFooter)
   test('/ shows its footer', async ({ page }) => {
-    test.skip(isSit(), SIT_GUEST_WEB_REASON);
+    test.skip(isDeployed(), SIT_GUEST_WEB_REASON);
     const home = new GuestHome(page);
     await home.goto();
     await expect(home.footer).toBeVisible();
@@ -62,7 +62,7 @@ test.describe('footers', () => {
   });
 
   test('the terms link in the guest footer opens a new tab', async ({ page }) => {
-    test.skip(isSit(), SIT_GUEST_WEB_REASON);
+    test.skip(isDeployed(), SIT_GUEST_WEB_REASON);
     // ขั้นที่ 1: เปิดหน้าแรกแล้วกดลิงก์ Terms of Use ใน footer
     // (PublicFooter.tsx:90-92, 137 legalInNewTab ค่าเริ่มต้น true และ GuestPublicFooter ไม่ส่งค่านี้)
     const home = new GuestHome(page);
