@@ -24,6 +24,11 @@
   gap: var(--aw-s3);
   min-width: 0;
 }
+.awl-deal-list .awl-lead .awr-room { min-width: 120px; }
+.awl-deal-list .awl-deal-room {
+  min-width: 150px;
+  overflow-wrap: anywhere;
+}
 .awl-avatar {
   display: inline-flex;
   flex: none;

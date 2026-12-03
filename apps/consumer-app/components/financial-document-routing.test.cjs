@@ -40,6 +40,10 @@ function formHarness(props, apiOverrides = {}, dataPatch = {}) {
   };
   const mockRequire = name => {
     if (name === 'react') return hookedReact;
+    if (name === './DesktopFieldGrid') {
+      const PassThrough = ({ children }) => children;
+      return { DesktopFieldGrid: PassThrough, DesktopGridField: PassThrough };
+    }
     if (name === 'react-native') return { View: 'section', Text: 'span', Pressable: 'button', ActivityIndicator: () => null, BackHandler: { addEventListener: () => ({ remove() {} }) } };
     if (name === 'expo-document-picker' || name === 'expo-image-picker') return {};
     if (name === '@nestyk/i18n') return { fillTemplate, useLocale: () => ({ t: { contracts: contractsTh, common: { cancel: 'ยกเลิก' }, agent: { contracts: { financial: labels, invoice: 'ใบแจ้งหนี้', receipt: 'ใบเสร็จ' } } } }) };

@@ -20,6 +20,7 @@ export * from './components/MobileHeaderActions';
 export * from './components/MobileWorkspaceHeader';
 export * from './components/MobileSectionHeader';
 export * from './components/MobileNotificationsBody';
+export * from './components/DesktopLayout';
 export * from './components/MobileBottomSheet';
 export * from './components/MobileActionSheetBody';
 export * from './components/MobilePhotoViewer';

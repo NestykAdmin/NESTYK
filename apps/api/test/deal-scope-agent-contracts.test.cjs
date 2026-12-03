@@ -23,8 +23,8 @@ function creatorLines() {
 test('every lease and lead lookup goes through roomRowScope / roomRowScopeSql', () => {
   assert.ok((src.match(/\.\.\.roomRowScope\(agentId\)/g) ?? []).length >= 38, 'find() lookups');
   assert.ok((src.match(/roomRowScopeSql\(agentId, "(c|lead)"\)/g) ?? []).length >= 4, 'query builders');
-  // Review fix (30 Nov 2026): a self owner reservation's appointment is its creator's, on a self owner room.
-  assert.match(src, /filter\.source === "self_owner"\n\s+\? "\(c\.created_by_user_id = :agentId AND c\.self_owner_room_id IS NOT NULL\)"/);
+  // Review fix (30 Nov 2026), then C2.2: a self owner reservation's appointment is NESTYK's (any admin), on a self owner room.
+  assert.match(src, /\.where\(source === "self_owner" \? "\(c\.self_owner_room_id IS NOT NULL\)" : scope\.sql/);
   const left = creatorLines().filter(({ entity, text }) =>
     ['LeaseContractEntity', 'LeadEntity', 'c', 'lead'].includes(entity) && !/^created_by_user_id: agentId,$/.test(text)
     && !/self_owner_room_id IS NOT NULL/.test(text));

@@ -142,6 +142,12 @@ function messageFromBody(body: unknown, fallback: string): string {
   return fallback;
 }
 
+/** C2.4: the admin web sends the agent's deal calls to NESTYK's routes; deal-api-base.ts sets this. */
+let rewritePath: (path: string) => string = (path) => path;
+export function setApiPathRewrite(rewrite: ((path: string) => string) | null): void {
+  rewritePath = rewrite ?? ((path) => path);
+}
+
 export async function apiRequest<T>(
   path: string,
   init?: RequestInit,
@@ -157,7 +163,7 @@ export async function apiRequest<T>(
     };
     let res: Response;
     try {
-      res = await fetch(`${APP_CONFIG.apiUrl}${path}`, { ...init, body, headers });
+      res = await fetch(`${APP_CONFIG.apiUrl}${rewritePath(path)}`, { ...init, body, headers });
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') throw error; // the caller cancelled it
       throw new ApiError(error instanceof Error && error.message ? error.message : 'Network error', 0, NETWORK_ERROR);

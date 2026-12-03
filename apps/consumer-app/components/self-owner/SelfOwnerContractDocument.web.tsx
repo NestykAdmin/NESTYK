@@ -10,7 +10,7 @@ const SKELETON_LINES = ["45%", "30%", "92%", "88%", "95%", "70%", "90%", "84%", 
  * sandboxed frame fed the file as a data URL; `onReachedEnd` fires once the owner has scrolled to the end. One
  * page-shaped skeleton covers both loads (the file, then the viewer) until the viewer says it is ready.
  */
-export function SelfOwnerContractDocument({ load, onReachedEnd, fill = false, initialFailed = false }: { /** The file's URL (or a data URL); called on every attempt, so a retry asks for a fresh link. */ load: () => Promise<string>; onReachedEnd?: () => void; /** Shows the failed state first (tests). */ initialFailed?: boolean; /** Fill the space left (the phone layout on the web). */ fill?: boolean }) {
+export function SelfOwnerContractDocument({ load, onReachedEnd, onFailedChange, fill = false, initialFailed = false }: { /** The file's URL (or a data URL); called on every attempt, so a retry asks for a fresh link. */ load: () => Promise<string>; onReachedEnd?: () => void; /** Whether the file failed to open (QA 1 Dec 2026: the sign step says why the tick waits). */ onFailedChange?: (failed: boolean) => void; /** Shows the failed state first (tests). */ initialFailed?: boolean; /** Fill the space left (the phone layout on the web). */ fill?: boolean }) {
   const { t } = useLocale();
   const so = t.selfOwnerContracts;
   const [dataUrl, setDataUrl] = useState<string | null>(null);
@@ -23,6 +23,12 @@ export function SelfOwnerContractDocument({ load, onReachedEnd, fill = false, in
   const frame = useRef<HTMLIFrameElement | null>(null);
   const endHandler = useRef(onReachedEnd);
   endHandler.current = onReachedEnd;
+  const failedHandler = useRef(onFailedChange);
+  failedHandler.current = onFailedChange;
+  useEffect(() => {
+    const onFailedChange = failedHandler.current;
+    onFailedChange?.(failed);
+  }, [failed]);
 
   useEffect(() => {
     let cancelled = false;

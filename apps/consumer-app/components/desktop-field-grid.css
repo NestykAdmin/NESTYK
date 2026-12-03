@@ -1,0 +1,16 @@
+.desktop-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 16px;
+  min-width: 0;
+}
+.desktop-field-grid > * {
+  min-width: 0;
+}
+.desktop-grid-field.is-full {
+  grid-column: 1 / -1;
+}
+.desktop-grid-field.is-row-start {
+  grid-column-start: 1;
+}

@@ -86,6 +86,7 @@ function load(filename) {
     if (name === './ui') return { ...uiReal(), StatusBadge: 'StatusBadge', WebCard: 'WebCard', WebState: 'WebState', WebSkeleton: 'WebSkeleton' };
     if (name === '../LeadViewingSheet') return { LeadViewingSheet: 'LeadViewingSheet' };
     if (name.endsWith('/agent-leads-api')) return {};
+    if (name === './api') return { apiGet: async () => [] };
     if (!name.startsWith('.')) return require(name);
     const base = path.resolve(path.dirname(filename), name);
     return load([`${base}.ts`, `${base}.tsx`].find((f) => fs.existsSync(f) && fs.statSync(f).isFile()));
@@ -259,4 +260,92 @@ test('calendar status checkboxes are drawn by CSS: visible edge, ink fill when c
   assert.match(css, /\.awc-check input:focus-visible \{[^}]*outline: 2px solid/);
   assert.match(css, /\[data-theme="dark"\] \.awc-check input:checked \{[^}]*background-image: url\("data:image\/svg\+xml/);
   assert.doesNotMatch(css, /\.awc-check input \{[^}]*accent-color/);
+});
+
+// Self owner «นัดดูห้อง» (Jom 2 Dec 2026): the same page, read only, in the owner's words.
+test('self owner variant: no move/cancel anywhere, no editor, no leads link; the owner\'s hint and texts', () => {
+  for (const language of ['th', 'en', 'zh', 'ja']) {
+    locale = language;
+    const owner = load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale].selfOwnerWeb.viewingsPage;
+    const h = harness({ variant: 'selfOwner', onOpenLeads: undefined });
+    let tree = h.render();
+    assert.equal(byTestId(tree, 'calendar.page').props['data-variant'], 'selfOwner');
+    assert.equal(byTestId(tree, 'calendar.openLeads'), undefined, language);
+    assert.ok(tree.includes(owner.headerHint), `${language} hint`);
+    assert.equal(byTestId(tree, 'calendar.search').props.placeholder, owner.searchPlaceholder);
+    assert.equal(tree.some((n) => n?.props?.['data-testid']?.startsWith?.('calendar.manage.')), false, `${language} day list`);
+    byTestId(tree, 'calendar.view.agenda').props.onClick();
+    tree = h.render();
+    assert.equal(nodes(byTestId(tree, 'calendar.agenda')).some((n) => n?.props?.['data-testid']?.startsWith?.('calendar.manage.')), false, `${language} agenda`);
+    assert.equal(tree.some((n) => n?.type === 'LeadViewingSheet'), false);
+    // An empty day says when viewings show up (not "create one from a lead").
+    const empty = harness({ variant: 'selfOwner', selectedDate: '2026-11-10' }).render();
+    assert.ok(empty.includes(owner.emptyHint), `${language} empty`);
+  }
+  locale = 'en';
+});
+
+test('the agent calendar is unchanged by the self owner variant (manage and leads link still there)', () => {
+  locale = 'en';
+  const h = harness({ selectedDate: '2026-11-02' });
+  const tree = h.render();
+  assert.equal(byTestId(tree, 'calendar.page').props['data-variant'], 'agent');
+  assert.ok(byTestId(tree, 'calendar.openLeads'));
+  assert.ok(tree.some((n) => n?.props?.['data-testid']?.startsWith?.('calendar.manage.')));
+  assert.ok(tree.includes(copy().web.headerHint));
+  assert.ok(byTestId(tree, 'calendar.status'));
+  const day = nodes(byTestId(tree, 'calendar.dayList'));
+  for (const label of [copy().web.stateDone, copy().web.stateOverdue]) {
+    assert.ok(day.some((n) => n?.type === 'StatusBadge' && n.props.label === label));
+  }
+  for (const state of ['scheduled', 'done', 'overdue']) {
+    assert.ok(tree.some((n) => n?.props?.className === `awc-chip is-${state}`));
+  }
+  byTestId(tree, 'calendar.view.agenda').props.onClick();
+  assert.ok(nodes(byTestId(h.render(), 'calendar.agenda')).some((n) => n?.type === 'StatusBadge'));
+});
+
+test('self owner sees every non-cancelled viewing without state controls, badges or colours', () => {
+  const h = harness({ selectedDate: '2026-11-02' });
+  // Changing variant must show all rows even if a state is already switched off.
+  byTestId(h.render(), 'calendar.status.done').props.onChange();
+  h.props.variant = 'selfOwner';
+  let tree = h.render();
+  assert.equal(byTestId(tree, 'calendar.status'), undefined);
+  assert.ok(tree.includes(copy().web.monthCount.replace('{count}', '8')));
+  const day = byTestId(tree, 'calendar.dayList');
+  assert.match(text(day), /Kenji/);
+  assert.match(text(day), /Somjai/);
+  assert.equal(nodes(day).some((n) => n?.type === 'StatusBadge'), false);
+
+  const chips = tree.filter((n) => n?.props?.className?.split?.(' ').includes('awc-chip'));
+  assert.ok(chips.length > 0);
+  assert.ok(chips.every((chip) => chip.props.className === 'awc-chip'));
+  assert.equal(tree.some((n) => n?.props?.['data-intent']), false);
+
+  byTestId(tree, 'calendar.view.agenda').props.onClick();
+  tree = h.render();
+  const agenda = byTestId(tree, 'calendar.agenda');
+  for (const visitor of ['Kenji', 'Somjai', 'Nalin']) assert.ok(text(agenda).includes(visitor));
+  assert.ok(!text(agenda).includes('Gone'));
+  assert.equal(nodes(agenda).some((n) => n?.type === 'StatusBadge' || n?.props?.['data-intent']), false);
+  assert.match(read('agent-web/agent-calendar.css'), /\[data-variant="selfOwner"\][^{]*awc-bar[^{]*\{\s*background: var\(--aw-muted\)/);
+
+  byTestId(tree, 'calendar.search').props.onChange({ target: { value: 'Kenji' } });
+  const searched = text(byTestId(h.render(), 'calendar.agenda'));
+  assert.match(searched, /Kenji/);
+  assert.doesNotMatch(searched, /Somjai|Nalin/);
+});
+
+test('self owner rows become calendar rows: first name as the visitor, room and time kept, nothing else', () => {
+  const { selfOwnerViewingRows } = load(path.join(__dirname, '../lib/self-owner-viewings.ts'));
+  const rows = selfOwnerViewingRows([
+    { key: 'deal-3', roomId: 15, roomTitle: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05', scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', visitorFirstName: 'มานพ' },
+    { key: 'request-8', roomId: 11, roomTitle: 'QA วิมานไพลิน', roomNumber: null, scheduledAt: '2026-12-05T07:00:00.000Z', status: 'scheduled', visitorFirstName: 'Mana' },
+  ], 'คุณ{name}');
+  assert.deepEqual(rows.map((r) => [r.id, r.leadName, r.rentRoomId, r.roomTitle, r.roomNumber, r.status, r.scheduledAt]), [
+    [1, 'คุณมานพ', 15, 'QA เรือนจันทรา', 'QA-VW-05', 'done', '2026-12-31T04:30:00.000Z'],
+    [2, 'คุณMana', 11, 'QA วิมานไพลิน', null, 'scheduled', '2026-12-05T07:00:00.000Z'],
+  ]);
+  assert.equal(new Set(rows.map((r) => r.id)).size, 2);
 });

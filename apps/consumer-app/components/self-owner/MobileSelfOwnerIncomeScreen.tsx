@@ -21,14 +21,10 @@ import { MobileSelfOwnerPager } from './MobileSelfOwnerPager';
 import { MobileSkeletonCards } from './MobileSkeletonCards';
 import { MobileLoadError } from './MobileLoadError';
 import { SELF_OWNER_ROOMS_PAGE_SIZE, clampPage } from '../../lib/self-owner-rooms';
+import { shownMonthIndex, type YearMonth } from '../../lib/self-owner-month-pick';
 
 const STATE_INTENT: Record<SelfOwnerRentState, StatusIntent> = { paid: 'done', awaiting_review: 'prog', due: 'neutral', overdue: 'crit' };
 const { subtle } = tokens.colors;
-
-function indexOf(months: SelfOwnerIncomePageProps['months'], month?: SelfOwnerIncomePageProps['initialMonth']): number {
-  const found = month ? months.findIndex((m) => m.year === month.year && m.month === month.month) : -1;
-  return found >= 0 ? found : Math.max(0, months.length - 1);
-}
 
 /**
  * Self owner income on the phone (UI round, 24 Nov 2026, ClickUp z8rcteng6f): pick a month, see the total, received
@@ -45,13 +41,16 @@ export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, months, isDemo
   const tag = SELF_OWNER_LOCALE_TAG[locale as keyof typeof SELF_OWNER_LOCALE_TAG] ?? SELF_OWNER_LOCALE_TAG.th;
   const ink = theme.screenTitle;
   const muted = theme.textSecondary;
-  const [index, setMonthIndex] = useState(() => indexOf(months, initialMonth));
+  // QA 1 Dec 2026: the pick is a year and month; the index follows the month list as it loads.
+  const [picked, setPicked] = useState<YearMonth | null>(null);
+  const index = shownMonthIndex(months, picked, initialMonth);
   const [page, setPage] = useState(initialPage);
   // The status filter stays when the month changes, to follow overdue rooms month by month (Jom 25 Nov 2026).
   const [filter, setFilter] = useState<SelfOwnerRentFilter>(initialFilter);
   // Another month starts again from page 1.
   const setIndex = (next: number) => {
-    setMonthIndex(next);
+    const m = months[next];
+    if (m) setPicked({ year: m.year, month: m.month });
     setPage(1);
   };
   const shownMonth = months[index] ?? months[months.length - 1];

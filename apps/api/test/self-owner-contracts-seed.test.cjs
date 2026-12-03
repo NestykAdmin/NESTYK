@@ -89,6 +89,21 @@ test("owner_user_id equals the room's owner and created_by is the admin", () => 
   assert.throws(() => plan({ rooms: rooms.slice(0, 2) }), new RegExp(`${ROOMS_NEEDED}`));
 });
 
+test('each deal is on the room of its contracts, and a room keeps one open booking (Jom 1 Dec 2026)', () => {
+  // The admin's deal page (GET /admin/self-owner/leads/:id/overview) only finds a deal on a self owner room.
+  const { contracts, leads } = plan();
+  for (const c of contracts) assert.equal(leads[c.leadIndex].self_owner_room_id, rooms[c.roomIndex].id, `lead of ${c.key}`);
+  for (const l of leads) assert.equal(l.rent_room_id, null);
+  // uq_leads_one_booked_per_self_owner_room: the former tenant of room B is released when its lease ended
+  // (contract-closure.ts releaseStay); the others stay booked.
+  const open = leads.filter((l) => l.status === 'booked' && !l.booking_released_at).map((l) => l.self_owner_room_id);
+  assert.deepEqual(open, [...new Set(open)]);
+  const expired = contracts.find((c) => c.key === 'lease-b-expired');
+  assert.ok(expired.end.recordedAt);
+  assert.equal(leads[expired.leadIndex].booking_released_at, expired.end.recordedAt);
+  assert.equal(leads.filter((l) => l.booking_released_at).length, 1);
+});
+
 test('delivered to both parties', () => {
   const { contracts, tenants } = plan();
   for (const c of contracts) {

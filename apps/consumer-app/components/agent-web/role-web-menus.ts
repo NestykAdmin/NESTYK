@@ -12,7 +12,7 @@ export interface RoleWebMenuCopy {
   dashboard: string;
   services: string;
   drawer: { users: string; tickets: string; system: string; audit: string; opsSettings: string };
-  admin: { main: string; viewing: { menu: string; newCount: string } };
+  admin: { main: string; viewing: { menu: string; newCount: string }; deals: { leads: string; tenants: string } };
   selfOwner: {
     main: string;
     money: string;
@@ -37,7 +37,8 @@ function overview(copy: RoleWebMenuCopy, active: boolean, onOverview: () => void
   return { id: "dashboard", icon: "grid", label: copy.dashboard, active, onPress: onOverview };
 }
 
-export type AdminWebPage = "dashboard" | "viewingRequests";
+/** C2.4: the admin also opens NESTYK's deals of self owner rooms on the agent's pages (leads, tenants with contracts). */
+export type AdminWebPage = "dashboard" | "viewingRequests" | "listingLead" | "clients";
 
 export function adminWebNavSections(
   copy: RoleWebMenuCopy,
@@ -62,6 +63,8 @@ export function adminWebNavSections(
       items: [
         overview(copy, active === "dashboard", () => onOpen("dashboard")),
         viewing,
+        { id: "listingLead", icon: "handshake", label: copy.admin.deals.leads, active: active === "listingLead", onPress: () => onOpen("listingLead") },
+        { id: "clients", icon: "users", label: copy.admin.deals.tenants, active: active === "clients", onPress: () => onOpen("clients") },
         soon("users", "user", copy.drawer.users, s),
         soon("tickets", "ticket", copy.drawer.tickets, s),
         soon("services", "wrench", copy.services, s),
@@ -76,7 +79,7 @@ export function adminWebNavSections(
 }
 
 /** Self owner tabs that have a page (19 Nov 2026: overview and rooms and listings; 24 Nov 2026: contracts and income). */
-export type SelfOwnerWebTab = "dashboard" | "listingRoom" | "createListing" | "contracts" | "income";
+export type SelfOwnerWebTab = "dashboard" | "listingRoom" | "createListing" | "calendar" | "contracts" | "income";
 
 export function selfOwnerWebNavSections(
   copy: RoleWebMenuCopy,
@@ -103,7 +106,8 @@ export function selfOwnerWebNavSections(
           ],
         },
         soon("interested", "clipboard", o.interested, s),
-        soon("viewings", "calendar", o.viewings, s),
+        // Read only (Jom 2 Dec 2026): the viewings NESTYK booked on the owner's rooms.
+        { id: "viewings", icon: "calendar", label: o.viewings, active: activeTab === "calendar", onPress: () => onSelect("calendar") },
       ],
     },
     {

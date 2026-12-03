@@ -379,6 +379,13 @@ async function main() {
       [rooms.map((r) => r.id), prev.tenancies],
     )).rows;
     if (busy.length) fail(`self owner room(s) ${busy.map((b) => b.self_owner_room_id).join(', ')} already have an active tenancy (${busy.map((b) => b.id).join(', ')}) not made by this seed`);
+    // Same for "one open booking per room" (uq_leads_one_booked_per_self_owner_room): a deal booked in the app.
+    const booked = (await db.query(
+      `SELECT self_owner_room_id, id FROM public.leads
+        WHERE status = 'booked' AND booking_released_at IS NULL AND self_owner_room_id = ANY($1::int[]) AND NOT (id = ANY($2::int[]))`,
+      [rooms.map((r) => r.id), prev.leads],
+    )).rows;
+    if (booked.length) fail(`self owner room(s) ${booked.map((b) => b.self_owner_room_id).join(', ')} already have a booked deal (lead ${booked.map((b) => b.id).join(', ')}) not made by this seed`);
 
     // property_owners is unique per (creator, phone): a row of qa-admin with the owner's phone not made by this seed.
     const ownerPhone = owner.phone || '0990000004';
@@ -457,9 +464,11 @@ async function main() {
     const leadIds = [];
     for (const l of plan.leads)
       leadIds.push((await db.query(
-        `INSERT INTO public.leads (name, first_name, last_name, phone, email, nationality, status, notes, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        [l.name, l.first_name, l.last_name, l.phone, l.email, l.nationality, l.status, l.notes, l.created_by_user_id],
+        `INSERT INTO public.leads (name, first_name, last_name, phone, email, nationality, status, notes, created_by_user_id,
+           self_owner_room_id, booking_released_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [l.name, l.first_name, l.last_name, l.phone, l.email, l.nationality, l.status, l.notes, l.created_by_user_id,
+          l.self_owner_room_id, l.booking_released_at],
       )).rows[0].id);
     const tenantIds = [];
     for (const t of plan.tenants)

@@ -497,9 +497,128 @@ export interface TranslationSchema {
     };
   };
   adminWeb: {
+    dealList: {
+      colTenant: string;
+      colRoom: string;
+      colNextViewing: string;
+      search: string;
+      count: string;
+      emptyTitle: string;
+      emptyBody: string;
+    };
+    dealOverview: {
+      title: string;
+      loadError: string;
+      progress: string;
+      next: string;
+      done: string;
+      room: string;
+      viewListing: string;
+      roomNumber: string;
+      monthlyRent: string;
+      deposit: string;
+      advanceRent: string;
+      size: string;
+      floor: string;
+      building: string;
+      bedrooms: string;
+      bathrooms: string;
+      availableFrom: string;
+      water: string;
+      electricity: string;
+      area: string;
+      months: string;
+      documents: string;
+      documentMissing: string;
+      signedBy: string;
+      noSignatures: string;
+      openDocument: string;
+      createDocument: string;
+      owner: string;
+      tenant: string;
+      tenantMissing: string;
+      email: string;
+      identityNumber: string;
+      present: string;
+      missing: string;
+      offer: string;
+      confirmedOffer: string;
+      noOffer: string;
+      term: string;
+      startDate: string;
+      viewings: string;
+      noViewings: string;
+      /** QA Aof 2 Dec 2026: the tenant's requested time, not confirmed yet ({time}). */
+      requestedTime: string;
+      requestUnconfirmed: string;
+      copied: string;
+      steps: {
+        viewing: string;
+        booking: string;
+        broker_appointment: string;
+        reservation: string;
+        lease: string;
+        nestyk_review: string;
+      };
+      states: {
+        done: string;
+        current: string;
+        blocked: string;
+        todo: string;
+      };
+      reasons: {
+        needs_viewing: string;
+        needs_booking: string;
+        needs_broker_appointment: string;
+        needs_tenant_profile: string;
+        needs_reservation: string;
+        needs_lease: string;
+        deal_closed: string;
+      };
+      actions: {
+        schedule_viewing: string;
+        book: string;
+        complete_tenant_profile: string;
+        create_document: string;
+        open_document: string;
+      };
+      actionHints: {
+        schedule_viewing: string;
+        book: string;
+        complete_tenant_profile: string;
+        create_document: string;
+        open_document: string;
+      };
+      documentKinds: {
+        broker_appointment: string;
+        reservation: string;
+        lease: string;
+        renewal: string;
+      };
+      contractStatuses: {
+        draft: string;
+        awaiting_signatures: string;
+        awaiting_agent_review: string;
+        awaiting_deposit: string;
+        awaiting_handover: string;
+        active: string;
+        cancelled: string;
+        expired: string;
+        terminated: string;
+      };
+      offerStatuses: {
+        draft: string;
+        awaiting_landlord: string;
+        confirmed: string;
+        room_taken: string;
+        cancelled: string;
+      };
+    };
     brandTag: string;
     workspaceLabel: string;
     main: string;
+    /** C2.4: NESTYK's deals on self owner rooms, worked on the agent's pages. */
+    deals: { leads: string; tenants: string; createDeal: string; createDealFailed: string };
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: string;
@@ -534,9 +653,9 @@ export interface TranslationSchema {
       nestykRoom: string;
       /** Round B (Jom 30 Nov 2026): the admin who took the request, {name}. */
       handledByAdmin: string;
-      /** Round B fixes: a self owner room's label, its public id {id}, the owner {name} and the owner's phone. */
+      /** Round B fixes: a self owner room's label, its room number {number} (Jom 1 Dec 2026, was the public id), the owner {name} and the owner's phone. */
       selfOwnerRoom: string;
-      roomCode: string;
+      roomNumber: string;
       ownerSelf: string;
       ownerPhone: string;
       /** Jom 30 Nov 2026: the confirm before taking a request. */
@@ -621,6 +740,15 @@ export interface TranslationSchema {
   };
   /** Self owner copy (round 2). Also used by the phone home card, not only by the web shell. */
   selfOwnerWeb: {
+    /** «นัดดูห้อง» (Jom 2 Dec 2026): the agent calendar, read only, for the viewings NESTYK booked on the owner's rooms. */
+    viewingsPage: {
+      headerHint: string;
+      emptyHint: string;
+      searchPlaceholder: string;
+      /** The visitor, first name only: "{name}". */
+      visitor: string;
+      loadError: string;
+    };
     brandTag: string;
     workspaceLabel: string;
     main: string;
@@ -754,6 +882,13 @@ export interface TranslationSchema {
     readDone: string;
     documentLoading: string;
     documentFailed: string;
+    /** QA 1 Dec 2026: the file did not open, so the tick (and signing) waits for it. */
+    readNeedsDocument: string;
+    /** QA 1 Dec 2026: closing the sign dialog after the tick or on the pad asks first. */
+    leaveSignTitle: string;
+    leaveSignBody: string;
+    leaveSignConfirm: string;
+    leaveSignStay: string;
     sampleDocument: string;
   };
   selfOwnerIncome: {
@@ -1471,6 +1606,8 @@ export interface TranslationSchema {
       phoneCopied: string;
       scoreOverallLabel: string;
       matchedTitle: string;
+      dealRoomTitle: string;
+      dealRoomLoadError: string;
       matchedTitleCount: string;
       matchedTitleCapped: string;
       /** Matched rooms without a viewing, shown under the viewings list */
@@ -1751,6 +1888,8 @@ export interface TranslationSchema {
       preview: string;
       previewTitle: string;
       openExternally: string;
+      /** Desktop document viewer (admin and self owner web): opens the PDF in a browser tab. */
+      openInNewTab: string;
       upload: string;
       replace: string;
       reservationLetter: string;

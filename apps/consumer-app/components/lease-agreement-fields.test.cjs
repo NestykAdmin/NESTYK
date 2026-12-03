@@ -10,6 +10,10 @@ const source = fs.readFileSync(path.join(__dirname, 'LeaseAgreementFields.tsx'),
 const Input = ({ label, value, editable, required }) => React.createElement('input', { 'aria-label': label, value, onChange() {}, readOnly: !editable, required });
 const mockRequire = name => {
   if (name === 'react') return React;
+  if (name === './DesktopFieldGrid') {
+    const PassThrough = ({ children }) => children;
+    return { DesktopFieldGrid: PassThrough, DesktopGridField: PassThrough };
+  }
   if (name === 'react-native') return { View: 'section', Text: 'span', Pressable: 'button' };
   if (name === '@nestyk/ui/native') return { MobileInput: Input, useMobileTheme: () => ({ theme: {} }), tokens: { typography: { native: {} }, colors: { brand: { 50: '#fff9e8' } } } };
   if (name === '@nestyk/i18n') return i18nMock();

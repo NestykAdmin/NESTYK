@@ -35,8 +35,11 @@ test('tenants come through tenantScopeSql in the tenant list and the dashboard',
 test('billing: the agent bill queue and tenant page leave self owner leases out', () => {
   const billing = read('billing/tenant-billing.service.ts');
   assert.match(billing, /\(c\.created_by_user_id = :agentId OR tenant\.created_by_user_id = :agentId\) AND c\.self_owner_room_id IS NULL/);
-  assert.match(billing, /activeLeases\(\)\.andWhere\('c\.tenant_id = :tenantId', \{ tenantId \}\)\.andWhere\(AGENT_ROOM_ONLY\)/);
-  assert.match(billing, /\.where\('c\.tenant_id = :tenantId', \{ tenantId \}\)\n\s+\.andWhere\(AGENT_ROOM_ONLY\)/);
+  // C2.3: the agent's tenant page keeps AGENT_ROOM_ONLY; NESTYK's (admin routes) lists only self owner leases.
+  assert.match(billing, /const roomsOnly = isNestyk\(agentId\) \? "c\.self_owner_room_id IS NOT NULL" : AGENT_ROOM_ONLY;/);
+  assert.match(billing, /activeLeases\(\)\.andWhere\('c\.tenant_id = :tenantId', \{ tenantId \}\)\.andWhere\(roomsOnly\)/);
+  assert.match(billing, /\.where\('c\.tenant_id = :tenantId', \{ tenantId \}\)\n\s+\.andWhere\(roomsOnly\)/);
+  assert.match(billing, /\.where\(isNestyk\(agentId\) \? "c\.self_owner_room_id IS NOT NULL"/);
 });
 
 // ---- Final review fixes (30 Nov 2026) ----
@@ -59,14 +62,16 @@ function recordingDb(rows = []) {
   return { calls, db: { getRepository: () => ({ createQueryBuilder: () => qb }) } };
 }
 
-test('fix 1: a self owner reservation looks for its creator\'s appointment on the self owner room, not on agent rooms', async () => {
+// C2.2: the appointment of a self owner room is NESTYK's, whichever admin made it (was: its creator's, C1 review fix 1).
+test('fix 1: a self owner reservation looks for NESTYK\'s appointment on the self owner room, not on agent rooms', async () => {
   const { AgentContractsService } = require('../src/agent/contracts/agent-contracts.service.ts');
   const own = recordingDb([{ roomId: '40', tenantId: '9' }]);
   const found = await new AgentContractsService(own.db).activeBrokerAppointments(1, { roomIds: [40], tenantIds: [9], source: 'self_owner' });
   assert.equal(found.size, 1);
   const where = own.calls.filter(([k]) => k === 'where' || k === 'andWhere').map(([, sql]) => sql).join(' | ');
   assert.doesNotMatch(where, /self_owner_room_id IS NULL/);
-  assert.match(where, /c\.created_by_user_id = :agentId/);
+  assert.doesNotMatch(where, /created_by_user_id/);
+  assert.match(where, /\(c\.self_owner_room_id IS NOT NULL\)/);
   assert.match(where, /c\.self_owner_room_id IN \(:\.\.\.roomIds\)/);
   const agent = recordingDb();
   await new AgentContractsService(agent.db).activeBrokerAppointments(7, { roomIds: [3], tenantIds: [9] });

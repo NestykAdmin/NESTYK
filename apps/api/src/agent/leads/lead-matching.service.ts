@@ -20,7 +20,7 @@ import {
   type LeadRoomComparison,
   type MatchLead,
 } from './lead-matching';
-import { roomRowScope } from '../deal-scope';
+import { roomRowScope, userIdOf, type DealActor } from '../deal-scope';
 
 /** Older runs of a lead beyond this many are deleted when a new run is stored. */
 const KEPT_RUNS_PER_LEAD = 5;
@@ -102,11 +102,11 @@ export class LeadMatchingService {
     private readonly listings: AgentListingsService,
   ) {}
 
-  async getSettings(agentId: number, leadId: number): Promise<LeadMatchSettingsResponse> {
+  async getSettings(agentId: DealActor | number, leadId: number): Promise<LeadMatchSettingsResponse> {
     return settingsResponse(await this.requireLead(agentId, leadId));
   }
 
-  async saveSettings(agentId: number, leadId: number, input: unknown): Promise<LeadMatchSettingsResponse> {
+  async saveSettings(agentId: DealActor | number, leadId: number, input: unknown): Promise<LeadMatchSettingsResponse> {
     const row = await this.requireLead(agentId, leadId);
     const patch = validateMatchSettings(input);
     const saved = { ...effectiveMatchSettings(row.match_settings), ...patch };
@@ -116,7 +116,7 @@ export class LeadMatchingService {
     return settingsResponse(row);
   }
 
-  async run(agentId: number, leadId: number): Promise<LeadMatchRunResponse> {
+  async run(agentId: DealActor | number, leadId: number): Promise<LeadMatchRunResponse> {
     const row = await this.requireLead(agentId, leadId);
     if (row.status === 'booked') throw new ConflictException('Booked leads are not matched');
     const lead = toMatchLead(row);
@@ -127,7 +127,7 @@ export class LeadMatchingService {
       });
     }
     const settings = effectiveMatchSettings(row.match_settings);
-    const candidates = await this.listings.matchCandidates(agentId, {
+    const candidates = await this.listings.matchCandidates(userIdOf(agentId), {
       maxPrice: lead.budgetMax!,
       boxes: pinSearchBoxes(lead),
     });
@@ -139,7 +139,7 @@ export class LeadMatchingService {
       const saved = await runRepo.save(
         runRepo.create({
           lead_id: leadId,
-          run_by_user_id: agentId,
+          run_by_user_id: userIdOf(agentId),
           settings,
           input_hash: matchInputHash(lead, settings),
           scoring_version: SCORING_VERSION,
@@ -176,7 +176,7 @@ export class LeadMatchingService {
       return saved;
     });
 
-    const cards = new Map((await this.listings.cardsByIds(agentId, kept.map((m) => m.roomId))).map((c) => [c.id, c]));
+    const cards = new Map((await this.listings.cardsByIds(userIdOf(agentId), kept.map((m) => m.roomId))).map((c) => [c.id, c]));
     return {
       run: toRun(run, row),
       items: kept.flatMap((match) => {
@@ -189,13 +189,13 @@ export class LeadMatchingService {
   }
 
   /** Latest stored run with fresh room cards; rooms deleted since then drop out. */
-  async latest(agentId: number, leadId: number): Promise<LeadMatchRunResponse> {
+  async latest(agentId: DealActor | number, leadId: number): Promise<LeadMatchRunResponse> {
     const row = await this.requireLead(agentId, leadId);
     const run = await this.runs.findOne({ where: { lead_id: leadId }, order: { created_at: 'DESC', id: 'DESC' } });
     if (!run) return { run: null, items: [] };
     const results = await this.results.find({ where: { run_id: run.id }, order: { rank: 'ASC' } });
     const cards = new Map(
-      (await this.listings.cardsByIds(agentId, results.map((r) => r.rent_room_id))).map((c) => [c.id, c]),
+      (await this.listings.cardsByIds(userIdOf(agentId), results.map((r) => r.rent_room_id))).map((c) => [c.id, c]),
     );
     return {
       run: toRun(run, row),
@@ -216,12 +216,12 @@ export class LeadMatchingService {
   }
 
   /** Results go with their runs (FK cascade); saved settings stay for the next run. */
-  async clear(agentId: number, leadId: number): Promise<void> {
+  async clear(agentId: DealActor | number, leadId: number): Promise<void> {
     await this.requireLead(agentId, leadId);
     await this.runs.delete({ lead_id: leadId });
   }
 
-  private async requireLead(agentId: number, id: number) {
+  private async requireLead(agentId: DealActor | number, id: number) {
     const row = await this.leads.findOne({
       where: { id, ...roomRowScope(agentId) },
       relations: { desired_room_type: true, pins: true },

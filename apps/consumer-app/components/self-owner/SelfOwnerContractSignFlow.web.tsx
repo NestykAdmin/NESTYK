@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocale } from "@nestyk/i18n";
 import { MobileIcon } from "@nestyk/ui/native";
 import { interpolate } from "@nestyk/feature-listing";
@@ -25,6 +25,7 @@ export function SelfOwnerContractSignFlow({
   today,
   onSign,
   onDone,
+  onDirtyChange,
   isDemoPreview = true,
   loadDocument = selfOwnerDocumentLoader,
   initialStep = "review",
@@ -42,6 +43,8 @@ export function SelfOwnerContractSignFlow({
   onSign: (contractId: string, signaturePng: string) => Promise<SelfOwnerSignResult> | SelfOwnerSignResult | void;
   /** Back to the contract detail. */
   onDone: () => void;
+  /** Something would be lost by closing now: the tick, or the pad step (QA 1 Dec 2026: Esc asks first). */
+  onDirtyChange?: (dirty: boolean) => void;
   /** Demo contracts: the sample-file and "not saved" notes show; with the API they do not. */
   isDemoPreview?: boolean;
   /** The URL of the contract's file (a fresh one on every call). */
@@ -65,6 +68,7 @@ export function SelfOwnerContractSignFlow({
   const hasFile = selfOwnerHasDocument(contract.id, isDemoPreview);
   // With a file, the tick waits until the owner turned to its last page (Jom 25 Nov 2026).
   const [reachedEnd, setReachedEnd] = useState(initialReachedEnd || !hasFile);
+  const [docFailed, setDocFailed] = useState(false);
   const pad = useRef<ContractSignaturePadHandle>(null);
   const signing = contractSigningView(contract, so, fmt.day);
   const view = contractDetailView(contract, all, so, fmt, today);
@@ -89,6 +93,15 @@ export function SelfOwnerContractSignFlow({
     if (result && result.ok) setStep("done");
     else setError((result && !result.ok && result.message) || so.signFailed);
   };
+  const dirty = shown !== "done" && (accepted || shown === "sign");
+  const dirtyHandler = useRef(onDirtyChange);
+  dirtyHandler.current = onDirtyChange;
+  // QA 1 Dec 2026: told in the tick and Next handlers too, so an Esc right after them (before the effect runs) asks.
+  const reportDirty = (next: boolean) => dirtyHandler.current?.(next);
+  useEffect(() => {
+    const onDirtyChange = dirtyHandler.current;
+    onDirtyChange?.(dirty);
+  }, [dirty]);
   const stepLabel = (n: number, name: string) => interpolate(so.signStep, { n, total: 2, name });
   // Each step fades in (Jom 25 Nov 2026).
   const slide = useStepSlide(["review", "sign", "done"].indexOf(shown));
@@ -112,10 +125,11 @@ export function SelfOwnerContractSignFlow({
                     {so.sampleDocument}
                   </p>
                 ) : null}
-                <SelfOwnerContractDocument load={() => loadDocument(contract.id)} onReachedEnd={() => setReachedEnd(true)} />
+                <SelfOwnerContractDocument load={() => loadDocument(contract.id)} onReachedEnd={() => setReachedEnd(true)} onFailedChange={setDocFailed} />
                 <p className={`soc-read${reachedEnd ? " is-done" : ""}`} aria-live="polite">
                   {reachedEnd ? <MobileIcon name="check" size={14} color="currentColor" /> : null}
-                  {reachedEnd ? so.readDone : so.readToEnd}
+                  {/* QA 1 Dec 2026 (Aof, item 2): signing needs the file seen; when it did not open, say how to go on. */}
+                  {reachedEnd ? so.readDone : docFailed ? so.readNeedsDocument : so.readToEnd}
                 </p>
               </>
             ) : (
@@ -157,7 +171,10 @@ export function SelfOwnerContractSignFlow({
                 data-testid="soc-sign-accept"
                 checked={accepted}
                 disabled={!reachedEnd}
-                onChange={(event) => setAccepted(event.target.checked)}
+                onChange={(event) => {
+                  setAccepted(event.target.checked);
+                  reportDirty(event.target.checked);
+                }}
               />
               <span>{so.acceptTerms}</span>
             </label>
@@ -165,7 +182,10 @@ export function SelfOwnerContractSignFlow({
               <button type="button" className="awu-btn" data-testid="soc-sign-cancel" onClick={onDone}>
                 {so.cancelSigning}
               </button>
-              <button type="button" className="awu-btn awu-btn-primary" data-testid="soc-sign-next" disabled={!accepted || !reachedEnd} onClick={() => setStep("sign")}>
+              <button type="button" className="awu-btn awu-btn-primary" data-testid="soc-sign-next" disabled={!accepted || !reachedEnd} onClick={() => {
+                setStep("sign");
+                reportDirty(true);
+              }}>
                 {so.nextStep}
               </button>
             </div>

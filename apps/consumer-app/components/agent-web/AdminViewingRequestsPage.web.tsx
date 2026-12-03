@@ -26,6 +26,8 @@ import {
   listAdminViewingRequests,
   moveAdminViewingRequest,
   type AdminViewingRequestMove,
+  canCreateDeal,
+  createDealFromViewingRequest,
 } from "../../lib/admin-viewing-requests-api";
 import { StatusBadge, StatusFilterChip, WebDialog, WebSkeleton, WebState, viewingRequestIntent } from "./ui";
 import type { AdminViewingRequestsPageProps } from "./AdminViewingRequestsPage.types";
@@ -79,7 +81,7 @@ function bangkokParts(iso: string | null): { day: string; time: string } {
  * on the right; the existing admin API, counted and searched on the web; the menu shows the new count).
  * Buttons follow the API's state table (lib/admin-viewing-requests.ts actionsFor).
  */
-export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPageProps) {
+export function AdminViewingRequestsPage({ onNewCount, onOpenDeal }: AdminViewingRequestsPageProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const copy = t.adminWeb.viewing;
@@ -95,6 +97,19 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  // C2.4: "สร้างดีล" opens NESTYK's lead of the request on the deals page.
+  const createDeal = useCallback(async (id: number) => {
+    if (!onOpenDeal) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      onOpenDeal(await createDealFromViewingRequest(id));
+    } catch (error) {
+      setNotice({ kind: "error", text: error instanceof ApiError && error.message ? error.message : t.adminWeb.deals.createDealFailed });
+    } finally {
+      setBusy(false);
+    }
+  }, [onOpenDeal, t]);
   const [schedule, setSchedule] = useState({ day: "", time: "", note: "" });
   const [reason, setReason] = useState<Reason>("rented");
   const [reasonDetail, setReasonDetail] = useState("");
@@ -384,7 +399,7 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
                     >
                       {request.status === "new" ? <span className="avr-dot" aria-hidden="true" /> : null}
                       <span className="avr-item-main">
-                        <span className="avr-item-room">{request.room.title}</span>
+                        <span className="avr-item-room">{request.room.title}{request.room.number ? ` · ${fillTemplate(copy.roomNumber, { number: request.room.number })}` : ""}</span>
                         <span className="avr-item-sub">
                           {request.contact.name} · {when(request.preferredAt, locale)}
                         </span>
@@ -418,7 +433,7 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
                 <p className="avr-head-sub">
                   <span>#{requestCode(current.id)}</span>
                   <span>{fillTemplate(copy.sent, { date: when(current.createdAt, locale) })}</span>
-                  {current.room.publicId ? <span>{fillTemplate(copy.roomCode, { id: current.room.publicId })}</span> : null}
+                  {current.room.number ? <span>{fillTemplate(copy.roomNumber, { number: current.room.number })}</span> : null}
                   <span>{current.isAgentRoom ? copy.agentRoom : current.room.publicId?.startsWith("so-") ? copy.selfOwnerRoom : copy.nestykRoom}</span>
                   {current.handledByAdmin ? (
                     <span data-testid="adminViewing.handler">{fillTemplate(copy.handledByAdmin, { name: current.handledByAdmin.name })}</span>
@@ -459,6 +474,20 @@ export function AdminViewingRequestsPage({ onNewCount }: AdminViewingRequestsPag
                   </div>
                 );
               })()}
+
+              {onOpenDeal && canCreateDeal(current) ? (
+                <div className="avr-acts">
+                  <button
+                    type="button"
+                    className="avr-btn is-primary"
+                    disabled={busy}
+                    onClick={() => void createDeal(current.id)}
+                    data-testid="adminViewing.createDeal"
+                  >
+                    {t.adminWeb.deals.createDeal}
+                  </button>
+                </div>
+              ) : null}
 
               {notice ? (
                 <p className={notice.kind === "ok" ? "avr-notice is-ok" : "avr-notice is-error"} role={notice.kind === "ok" ? "status" : "alert"}>

@@ -25,6 +25,7 @@ import { AgentContractsService } from "./agent-contracts.service";
 import { ContractDocumentStorageService } from "./contract-document-storage.service";
 import { asIsoDate, isIsoDate } from "./lease-term";
 import { endFulfilledReservations } from "./reservation-fulfilment";
+import { userIdOf, type DealActor } from '../deal-scope';
 
 export const HANDOVER_MAX_ITEMS = 100;
 export const HANDOVER_MAX_PHOTOS = 30;
@@ -296,18 +297,18 @@ export class HandoverService {
     );
   }
 
-  private async create(manager: EntityManager, c: LeaseContractEntity, agentId: number, kind: HandoverKind) {
+  private async create(manager: EntityManager, c: LeaseContractEntity, agentId: DealActor | number, kind: HandoverKind) {
     return manager.save(
       HandoverRecordEntity,
-      manager.create(HandoverRecordEntity, { agreement_id: c.id, kind, created_by_user_id: agentId, revision: 1 }),
+      manager.create(HandoverRecordEntity, { agreement_id: c.id, kind, created_by_user_id: userIdOf(agentId), revision: 1 }),
     );
   }
 
-  async agentView(agentId: number, id: number, kind: HandoverKind = "move_in") {
+  async agentView(agentId: DealActor | number, id: number, kind: HandoverKind = "move_in") {
     return this.view(await this.contracts.contractForAgent(agentId, id), undefined, kind);
   }
 
-  async save(agentId: number, id: number, input: unknown, kind: HandoverKind = "move_in") {
+  async save(agentId: DealActor | number, id: number, input: unknown, kind: HandoverKind = "move_in") {
     const form = validateHandover(input);
     const revision = handoverRevision(input);
     const c = await this.contracts.contractForAgent(agentId, id);
@@ -343,7 +344,7 @@ export class HandoverService {
     return this.view(c, undefined, kind);
   }
 
-  async addPhoto(agentId: number, id: number, file: { buffer: Buffer; size: number } | undefined, input?: unknown, kind: HandoverKind = "move_in") {
+  async addPhoto(agentId: DealActor | number, id: number, file: { buffer: Buffer; size: number } | undefined, input?: unknown, kind: HandoverKind = "move_in") {
     const caption = text(record(input).caption) || null;
     if (caption && caption.length > 200) throw new BadRequestException("คำอธิบายรูปยาวเกิน 200 ตัวอักษร");
     const c = await this.contracts.contractForAgent(agentId, id);
@@ -362,7 +363,7 @@ export class HandoverService {
           handover_record_id: target.id,
           storage_path: stored.path,
           caption,
-          uploaded_by_user_id: agentId,
+          uploaded_by_user_id: userIdOf(agentId),
         });
         if (saved) await this.changed(manager, saved);
       }, kind);
@@ -374,7 +375,7 @@ export class HandoverService {
     return this.view(c, undefined, kind);
   }
 
-  async removePhoto(agentId: number, id: number, photoId: number, kind: HandoverKind = "move_in") {
+  async removePhoto(agentId: DealActor | number, id: number, photoId: number, kind: HandoverKind = "move_in") {
     const c = await this.contracts.contractForAgent(agentId, id);
     const removed = await this.locked(c, async (manager, saved) => {
       const photo = saved
@@ -391,9 +392,9 @@ export class HandoverService {
   }
 
   /** The landlord or the tenant signs on the agent's device at the room (logged as on_site, pressed by the agent). */
-  async signOnSite(agentId: number, id: number, input: unknown) {
+  async signOnSite(agentId: DealActor | number, id: number, input: unknown) {
     const c = await this.contracts.contractForAgent(agentId, id);
-    await this.sign(c, signParty(input), input, { channel: "on_site", userId: agentId }, "move_in");
+    await this.sign(c, signParty(input), input, { channel: "on_site", userId: userIdOf(agentId) }, "move_in");
     return this.view(c);
   }
 

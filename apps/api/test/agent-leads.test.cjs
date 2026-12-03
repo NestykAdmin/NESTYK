@@ -244,3 +244,13 @@ function scoped(where) {
   const { self_owner_room_id, ...rest } = where;
   return rest;
 }
+
+test('C2 admin deals: a lead names its self owner room (project, title, room number); agent leads have none', () => {
+  const { toLead } = require('../src/agent/leads/agent-leads.service.ts');
+  const base = { id: 21, name: 'QA', phone: '099', status: 'new', created_at: new Date(), updated_at: new Date() };
+  assert.deepEqual(toLead({ ...base, self_owner_room_id: 15, self_owner_room: { room_name: 'QA ห้องจันทรา', room_number: 'QA-VW-05', property: { name: 'QA เรือนจันทรา' } } }).selfOwnerRoom,
+    { project: 'QA เรือนจันทรา', title: 'QA ห้องจันทรา', roomNumber: 'QA-VW-05' });
+  assert.deepEqual(toLead({ ...base, self_owner_room_id: 1, self_owner_room: { room_name: 'ห้องว่าง', room_number: null, property: null } }).selfOwnerRoom,
+    { project: 'ห้องว่าง', title: 'ห้องว่าง', roomNumber: null });
+  assert.equal(toLead(base).selfOwnerRoom, null);
+});

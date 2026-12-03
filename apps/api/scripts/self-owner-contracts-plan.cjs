@@ -460,6 +460,21 @@ function planSelfOwnerContracts(input) {
   broker({ key: 'broker-c', demo: 3, roomIndex: C, tenantIndex: tC, tenancyIndex: yC, status: 'awaiting_signatures', start: day(-1),
     issueDate: day(-1) });
 
+  // C2 (Jom 1 Dec 2026): a deal is on the self owner room of its contracts, as the admin's deal pages read it, and a
+  // deal whose leases all ended has its booking released (contract-closure.ts releaseStay), so each room keeps one
+  // open booking (uq_leads_one_booked_per_self_owner_room).
+  for (const [i, lead] of leads.entries()) {
+    const own = contracts.filter((c) => c.leadIndex === i);
+    const roomIds = [...new Set(own.map((c) => used[c.roomIndex].id))];
+    if (roomIds.length !== 1) throw new Error(`seed lead ${i} must have contracts on exactly one room, has ${roomIds.length}`);
+    lead.self_owner_room_id = roomIds[0];
+    lead.rent_room_id = null;
+    const stays = own.filter((c) => c.formKind === 'lease' || c.formKind === 'renewal');
+    lead.booking_released_at = stays.length && stays.every((c) => c.end)
+      ? stays.map((c) => c.end.recordedAt).sort().at(-1)
+      : null;
+  }
+
   return {
     propertyOwner,
     leads,

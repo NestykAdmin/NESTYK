@@ -6,7 +6,8 @@ import {
   Optional,
 } from "@nestjs/common";
 import { DataSource, EntityManager, In, IsNull, Not } from "typeorm";
-import { requireRentRoomId } from "./contract-room";
+import { actorRoomRef, asRoomRef, assertLeadRoom, dealRoomRef, findDealRoom, sameDealRoom, requireDealRoomRef, roomColumns, roomWhere, type DealRoomRef } from "../deal-room";
+import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
 import type {
   DealOffer,
   DealOfferConfirmationMethod,
@@ -27,7 +28,7 @@ import { AgreementTemplateEntity } from "../../entities/agreement-template.entit
 import { AgreementDocumentEntity } from "../../entities/agreement-document.entity";
 import { contractAmount } from "./contract-money";
 import { asIsoDate, isIsoDate, leaseTermEnd } from "./lease-term";
-import { roomRowScope } from "../deal-scope";
+import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
 
 /**
  * D2 (AC-2.1 to 2.4, round 1, Aof 22 Oct 2026): the terms agreed for a lead and a room. The landlord confirms them
@@ -158,9 +159,9 @@ export function roomLeaseLastDay(c: Pick<LeaseContractEntity, "effective_end_dat
   return !early && base && recordedOn && recordedOn > base ? recordedOn : base;
 }
 
-export async function assertStartAfterRoomLease(db: DataSource | EntityManager, roomId: number, leadId: number, startDate: string) {
+export async function assertStartAfterRoomLease(db: DataSource | EntityManager, room: DealRoomRef | number, leadId: number, startDate: string) {
   const rows = await db.getRepository(LeaseContractEntity).find({
-    where: { rent_room_id: roomId }, relations: { template: true, agreement_type: true },
+    where: roomWhere(asRoomRef(room)!), relations: { template: true, agreement_type: true },
   });
   const ends = rows
     .filter((c) => c.lead_id !== leadId && !["cancelled", "draft"].includes(c.status) &&
@@ -227,9 +228,10 @@ export function offerLeaseFields(o: DealOfferRow): Partial<LeaseAgreementInput> 
 
 type Db = DataSource | EntityManager;
 /** The offer the landlord confirmed for this lead and room (open offers are unique per lead and room). */
-export function confirmedOffer(db: Db, leadId: number | null | undefined, roomId: number | null | undefined) {
-  if (leadId == null || roomId == null) return Promise.resolve(null);
-  return db.getRepository(DealOfferEntity).findOne({ where: { lead_id: leadId, rent_room_id: roomId, status: "confirmed" } });
+export function confirmedOffer(db: Db, leadId: number | null | undefined, room: DealRoomRef | number | null | undefined) {
+  const ref = asRoomRef(room);
+  if (leadId == null || ref == null) return Promise.resolve(null);
+  return db.getRepository(DealOfferEntity).findOne({ where: { lead_id: leadId, ...roomWhere(ref), status: "confirmed" } });
 }
 
 /** AC-3.8: the signed co-broke file a reservation letter needs when its offer names another agent. */
@@ -239,8 +241,8 @@ export const CO_BROKE_REQUIREMENT = {
   subject: "property",
   document_type_code: "agent_commission_agreement",
 } as const;
-export async function coBrokeRequired(db: Db, c: { template_id: number; lead_id: number; rent_room_id: number }) {
-  if (!(await confirmedOffer(db, c.lead_id, c.rent_room_id))?.co_broke) return false;
+export async function coBrokeRequired(db: Db, c: { template_id: number; lead_id: number; rent_room_id: number | null; self_owner_room_id?: number | null }) {
+  if (!(await confirmedOffer(db, c.lead_id, requireDealRoomRef(c)))?.co_broke) return false;
   const template = await db.getRepository(AgreementTemplateEntity).findOneBy({ id: c.template_id });
   return template?.form_kind === "reservation";
 }
@@ -256,14 +258,20 @@ const iso = (value: Date | null) => (value ? new Date(value).toISOString() : nul
 const fullName = (user?: UserEntity | null) =>
   [user?.first_name, user?.last_name].filter((part) => part?.trim()).join(" ").trim() || null;
 export function serializeDealOffer(row: DealOfferEntity, lead?: LeadEntity | null, room?: RentRoomEntity | null,
-  confirmedBy?: UserEntity | null): DealOffer {
-  const project = room?.property?.name?.trim() || room?.listing_title?.trim() || "";
+  confirmedBy?: UserEntity | null, selfOwnerRoom?: SelfOwnerRoomEntity | null): DealOffer {
+  const ref = requireDealRoomRef(row);
+  // C2.2: a self owner room's labels, and its owner is always an app account.
+  const project = ref.kind === "self_owner"
+    ? selfOwnerRoom?.property?.name?.trim() || selfOwnerRoom?.room_name?.trim() || ""
+    : room?.property?.name?.trim() || room?.listing_title?.trim() || "";
+  const number = (ref.kind === "self_owner" ? selfOwnerRoom?.room_number : room?.room_id)?.trim();
   return {
     id: row.id,
     leadId: row.lead_id,
     leadName: lead?.name ?? "",
-    rentRoomId: requireRentRoomId(row),
-    roomLabel: [project, room?.room_id?.trim() ? `ห้อง ${room.room_id.trim()}` : ""].filter(Boolean).join(" · "),
+    rentRoomId: ref.id,
+    roomKind: ref.kind,
+    roomLabel: [project, number ? `ห้อง ${number}` : ""].filter(Boolean).join(" · "),
     status: row.status,
     revision: row.revision,
     monthlyRent: plainAmount(row.monthly_rent),
@@ -285,7 +293,7 @@ export function serializeDealOffer(row: DealOfferEntity, lead?: LeadEntity | nul
     confirmationMethod: row.confirmation_method,
     confirmationNote: row.confirmation_note,
     confirmedByName: fullName(confirmedBy),
-    landlordInApp: room?.owner_id != null,
+    landlordInApp: ref.kind === "self_owner" ? selfOwnerRoom != null : room?.owner_id != null,
     closedAt: iso(row.closed_at),
   };
 }
@@ -331,14 +339,17 @@ export class DealOffersService {
 
   private async view(row: DealOfferEntity, manager?: EntityManager): Promise<DealOffer> {
     const db = manager ?? this.db;
-    const [lead, room, confirmedBy, revisions, reservations] = await Promise.all([
+    const ref = requireDealRoomRef(row);
+    const [lead, room, selfOwnerRoom, confirmedBy, revisions, reservations] = await Promise.all([
       db.getRepository(LeadEntity).findOneBy({ id: row.lead_id }),
-      db.getRepository(RentRoomEntity).findOne({ where: { id: requireRentRoomId(row) }, relations: { property: true } }),
+      ref.kind === "agent" ? db.getRepository(RentRoomEntity).findOne({ where: { id: ref.id }, relations: { property: true } }) : null,
+      ref.kind === "self_owner" ? db.getRepository(SelfOwnerRoomEntity).findOne({ where: { id: ref.id }, relations: { property: true } }) : null,
       row.confirmed_by_user_id ? db.getRepository(UserEntity).findOneBy({ id: row.confirmed_by_user_id }) : null,
       db.getRepository(DealOfferRevisionEntity).find({ where: { deal_offer_id: row.id }, order: { revision: "ASC" } }),
       row.status === "confirmed"
         ? db.getRepository(LeaseContractEntity).find({
-            where: { created_by_user_id: row.created_by_user_id, lead_id: row.lead_id, rent_room_id: requireRentRoomId(row) },
+            // C2.2: a NESTYK deal's contracts may be made by another admin than the offer.
+            where: { ...(ref.kind === "agent" ? { created_by_user_id: row.created_by_user_id } : {}), lead_id: row.lead_id, ...roomWhere(ref) },
             relations: { template: true, agreement_type: true },
             order: { id: "DESC" },
           })
@@ -349,14 +360,14 @@ export class DealOffersService {
     const reservation = reservations.find((c) => formKindOf(c) === "reservation" && !CLOSED_CONTRACT.includes(c.status));
     const paid = reservation ? paidReservationAmount(reservation) : null;
     return {
-      ...serializeDealOffer(row, lead, room, confirmedBy),
+      ...serializeDealOffer(row, lead, room, confirmedBy, selfOwnerRoom),
       revisions: revisions.map(serializeRevision),
       reservationPaid: paid == null ? null : plainAmount(paid.toFixed(2)),
     };
   }
 
   /** The agent's offers of one lead, newest first. */
-  async listForLead(agentId: number, leadId: number): Promise<DealOffer[]> {
+  async listForLead(agentId: DealActor | number, leadId: number): Promise<DealOffer[]> {
     const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, ...roomRowScope(agentId) });
     if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
     const rows = await this.db.getRepository(DealOfferEntity).find({
@@ -365,12 +376,14 @@ export class DealOffersService {
     return Promise.all(rows.map((row) => this.view(row)));
   }
 
-  async create(agentId: number, input: unknown): Promise<DealOffer> {
+  async create(agentId: DealActor | number, input: unknown): Promise<DealOffer> {
     const terms = validateDealOfferTerms(input, ["leadId", "rentRoomId"]);
     const b = input as Record<string, unknown>;
     for (const key of ["leadId", "rentRoomId"])
       if (!Number.isSafeInteger(b[key]) || Number(b[key]) < 1) throw new BadRequestException("กรุณาเลือกผู้เช่าและห้อง");
-    const leadId = Number(b.leadId), roomId = Number(b.rentRoomId);
+    const leadId = Number(b.leadId);
+    // C2.2: NESTYK's `rentRoomId` names a self owner room, the one its lead was opened for.
+    const ref = actorRoomRef(agentId, Number(b.rentRoomId));
     const row = await this.db.transaction(async (manager) => {
       // Lead then room, the order booking locks them in, so an offer and a booking of the room queue up.
       const lead = await manager.findOne(LeadEntity, {
@@ -383,28 +396,27 @@ export class DealOffersService {
       // A lead that became a tenant cannot be booked again (agent-tenants.service.ts promote), so no new offer.
       if (lead.tenant_id)
         throw new ConflictException({ code: "LEAD_HAS_TENANT", message: "Lead นี้เป็นผู้เช่าแล้ว ทำข้อเสนอใหม่ไม่ได้" });
-      const room = await manager.findOne(RentRoomEntity, {
-        where: { id: roomId, created_by_user_id: agentId }, lock: { mode: "pessimistic_write" },
-      });
+      assertLeadRoom(lead, ref);
+      const room = await findDealRoom(manager, agentId, ref, true);
       if (!room) throw new NotFoundException("ไม่พบห้องที่คุณมีสิทธิ์จัดการ");
       const taken = await manager.findOne(LeadEntity, {
-        where: { rent_room_id: roomId, status: "booked", booking_released_at: IsNull() },
+        where: { ...roomWhere(ref), status: "booked", booking_released_at: IsNull() },
       });
       if (taken) throw new ConflictException({ code: "ROOM_ALREADY_BOOKED", message: "ห้องนี้ถูกจองแล้ว" });
       const open = await manager.findOne(DealOfferEntity, {
-        where: { lead_id: leadId, rent_room_id: roomId, status: In([...OPEN_OFFER_STATUSES]) },
+        where: { lead_id: leadId, ...roomWhere(ref), status: In([...OPEN_OFFER_STATUSES]) },
       });
       if (open) throw new ConflictException({ code: "OFFER_EXISTS", message: "มีข้อเสนอของผู้เช่าและห้องนี้อยู่แล้ว" });
-      await assertStartAfterRoomLease(manager, roomId, leadId, terms.start_date);
+      await assertStartAfterRoomLease(manager, ref, leadId, terms.start_date);
       return manager.save(DealOfferEntity, manager.create(DealOfferEntity, {
-        ...terms, lead_id: leadId, rent_room_id: roomId, status: "draft", revision: 1, created_by_user_id: agentId,
+        ...terms, lead_id: leadId, ...roomColumns(ref), status: "draft", revision: 1, created_by_user_id: userIdOf(agentId),
       }));
     });
     return this.view(row);
   }
 
   /** Locks one of the agent's offers and checks it is still open for the step. */
-  private async locked(manager: EntityManager, agentId: number, id: number, statuses: readonly DealOfferStatus[], input: unknown) {
+  private async locked(manager: EntityManager, agentId: DealActor | number, id: number, statuses: readonly DealOfferStatus[], input: unknown) {
     const revision = revisionOf(input);
     const row = await manager.findOne(DealOfferEntity, {
       where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" },
@@ -422,11 +434,11 @@ export class DealOffersService {
   }
 
   /** Before confirmation only. An offer already sent stays with the landlord, who confirms the latest terms. */
-  async update(agentId: number, id: number, input: unknown): Promise<DealOffer> {
+  async update(agentId: DealActor | number, id: number, input: unknown): Promise<DealOffer> {
     const terms = validateDealOfferTerms(input, ["revision"]);
     const row = await this.db.transaction(async (manager) => {
       const row = await this.locked(manager, agentId, id, ["draft", "awaiting_landlord"], input);
-      await assertStartAfterRoomLease(manager, requireRentRoomId(row), row.lead_id, terms.start_date);
+      await assertStartAfterRoomLease(manager, requireDealRoomRef(row), row.lead_id, terms.start_date);
       await manager.update(DealOfferEntity, { id }, { ...terms, revision: row.revision + 1 });
       return manager.findOneByOrFail(DealOfferEntity, { id });
     });
@@ -438,7 +450,7 @@ export class DealOffersService {
    * reason and how the landlord agreed. The landlord does not confirm again. The deal's documents nobody has signed
    * take the new terms (offer-drafts.ts); refused while the lease has a signature or a letter is partly signed.
    */
-  async revise(agentId: number, id: number, input: unknown): Promise<DealOffer> {
+  async revise(agentId: DealActor | number, id: number, input: unknown): Promise<DealOffer> {
     const terms = validateDealOfferTerms(input, ["revision", "reason", "agreedVia"]);
     const b = input as Record<string, unknown>;
     const reason = typeof b.reason === "string" ? b.reason.trim() : "";
@@ -457,13 +469,13 @@ export class DealOffersService {
         const after = offerTerms({ ...row, ...terms });
         if (JSON.stringify(before) === JSON.stringify(after))
           throw new BadRequestException({ code: "OFFER_UNCHANGED", message: "ข้อเสนอไม่ได้เปลี่ยน" });
-        await assertStartAfterRoomLease(manager, requireRentRoomId(row), row.lead_id, terms.start_date);
+        await assertStartAfterRoomLease(manager, requireDealRoomRef(row), row.lead_id, terms.start_date);
         const revision = row.revision + 1;
-        await refreshDealDrafts(manager, this.documents, agentId, { ...row, rent_room_id: requireRentRoomId(row), ...terms }, files);
+        await refreshDealDrafts(manager, this.documents, agentId, { ...row, ...terms }, files);
         await manager.update(DealOfferEntity, { id }, { ...terms, revision });
         await manager.save(DealOfferRevisionEntity, manager.create(DealOfferRevisionEntity, {
           deal_offer_id: id, revision, reason, agreed_via: b.agreedVia as DealOfferConfirmationMethod,
-          before_terms: before, after_terms: after, created_by_user_id: agentId,
+          before_terms: before, after_terms: after, created_by_user_id: userIdOf(agentId),
         }));
         return manager.findOneByOrFail(DealOfferEntity, { id });
       });
@@ -476,12 +488,14 @@ export class DealOffersService {
     return this.view(row);
   }
 
-  async send(agentId: number, id: number, input: unknown): Promise<DealOffer> {
+  async send(agentId: DealActor | number, id: number, input: unknown): Promise<DealOffer> {
     const row = await this.db.transaction(async (manager) => {
       const row = await this.locked(manager, agentId, id, ["draft"], input);
       // Only a room with a landlord account can be confirmed in the app; otherwise the agent records it.
-      const room = await manager.findOneBy(RentRoomEntity, { id: requireRentRoomId(row) });
-      if (room?.owner_id == null)
+      const ref = requireDealRoomRef(row);
+      // C2.2: a self owner room's owner is the app account that listed it.
+      const room = ref.kind === "agent" ? await manager.findOneBy(RentRoomEntity, { id: ref.id }) : null;
+      if (ref.kind === "agent" && room?.owner_id == null)
         throw new BadRequestException({ code: "OFFER_NO_LANDLORD_APP", message: "ผู้ให้เช่าของห้องนี้ไม่มีบัญชีในแอป กรุณาบันทึกการยืนยันแทน" });
       await manager.update(DealOfferEntity, { id }, { status: "awaiting_landlord", sent_at: new Date() });
       return manager.findOneByOrFail(DealOfferEntity, { id });
@@ -490,7 +504,7 @@ export class DealOffersService {
   }
 
   /** The agent records how the landlord confirmed (the landlord may have no account in the app). */
-  async recordConfirmation(agentId: number, id: number, input: unknown): Promise<DealOffer> {
+  async recordConfirmation(agentId: DealActor | number, id: number, input: unknown): Promise<DealOffer> {
     const b = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
     if (Object.keys(b).some((key) => !["revision", "method", "note"].includes(key)))
       throw new BadRequestException("ข้อมูลการยืนยันมีฟิลด์ที่ไม่รองรับ");
@@ -501,7 +515,7 @@ export class DealOffersService {
     const row = await this.db.transaction(async (manager) => {
       await this.locked(manager, agentId, id, ["draft", "awaiting_landlord"], input);
       await manager.update(DealOfferEntity, { id }, {
-        status: "confirmed", confirmed_at: new Date(), confirmed_by_user_id: agentId,
+        status: "confirmed", confirmed_at: new Date(), confirmed_by_user_id: userIdOf(agentId),
         confirmation_channel: "agent_recorded", confirmation_method: b.method as DealOfferConfirmationMethod,
         confirmation_note: note,
       });
@@ -511,11 +525,11 @@ export class DealOffersService {
   }
 
   /** Before the room is booked on it; a booked deal is closed through its contracts, not here. */
-  async cancel(agentId: number, id: number, input: unknown): Promise<DealOffer> {
+  async cancel(agentId: DealActor | number, id: number, input: unknown): Promise<DealOffer> {
     const row = await this.db.transaction(async (manager) => {
       const row = await this.locked(manager, agentId, id, OPEN_OFFER_STATUSES, input);
       const lead = await manager.findOneBy(LeadEntity, { id: row.lead_id });
-      if (lead?.status === "booked" && lead.rent_room_id === row.rent_room_id && !lead.booking_released_at)
+      if (lead?.status === "booked" && sameDealRoom(dealRoomRef(lead), requireDealRoomRef(row)) && !lead.booking_released_at)
         throw new ConflictException({ code: "OFFER_BOOKED", message: "จองห้องตามข้อเสนอนี้แล้ว ยกเลิกข้อเสนอไม่ได้" });
       await manager.update(DealOfferEntity, { id }, { status: "cancelled", closed_at: new Date() });
       return manager.findOneByOrFail(DealOfferEntity, { id });
@@ -526,9 +540,15 @@ export class DealOffersService {
   /** The landlord's offers to confirm, and the ones already confirmed, for rooms the landlord owns. */
   async listForLandlord(userId: number): Promise<DealOffer[]> {
     const rooms = await this.db.getRepository(RentRoomEntity).find({ where: { owner_id: userId } });
-    if (!rooms.length) return [];
+    // C2.2: and the self owner's own rooms, whose deals NESTYK works.
+    const ownRooms = await this.db.getRepository(SelfOwnerRoomEntity).find({ select: { id: true }, where: { owner_user_id: userId } });
+    if (!rooms.length && !ownRooms.length) return [];
+    const statuses = In(["awaiting_landlord", "confirmed"]);
     const rows = await this.db.getRepository(DealOfferEntity).find({
-      where: { rent_room_id: In(rooms.map((room) => room.id)), status: In(["awaiting_landlord", "confirmed"]) },
+      where: [
+        ...(rooms.length ? [{ rent_room_id: In(rooms.map((room) => room.id)), status: statuses }] : []),
+        ...(ownRooms.length ? [{ self_owner_room_id: In(ownRooms.map((room) => room.id)), status: statuses }] : []),
+      ],
       order: { id: "DESC" },
     });
     return Promise.all(rows.map(async (row) => landlordDealOffer(await this.view(row))));
@@ -540,9 +560,8 @@ export class DealOffersService {
     const revision = revisionOf(input);
     const row = await this.db.transaction(async (manager) => {
       const row = await manager.findOne(DealOfferEntity, { where: { id }, lock: { mode: "pessimistic_write" } });
-      const room = row ? await manager.findOneBy(RentRoomEntity, { id: requireRentRoomId(row) }) : null;
-      // Someone else's offer reads as missing, so its existence does not leak.
-      if (!row || room?.owner_id !== userId) throw new NotFoundException("ไม่พบข้อเสนอ");
+      // Someone else's offer reads as missing, so its existence does not leak; C2.2: also the self owner's rooms.
+      if (!row || (await landlordOf(manager, row)) !== userId) throw new NotFoundException("ไม่พบข้อเสนอ");
       if (row.status !== "awaiting_landlord")
         throw new ConflictException({
           code: "OFFER_LOCKED",
@@ -562,21 +581,22 @@ export class DealOffersService {
  * AC-3.1: booking the room closes the other leads' open offers for it (room taken). The lead's own open offers on
  * other rooms close too (cancelled), so no landlord keeps a room for a lead who booked elsewhere.
  */
-export async function closeOffersOfBookedRoom(manager: EntityManager, roomId: number, leadId: number, at: Date) {
+export async function closeOffersOfBookedRoom(manager: EntityManager, room: DealRoomRef | number, leadId: number, at: Date) {
+  const ref = asRoomRef(room)!;
+  const column = ref.kind === "self_owner" ? "self_owner_room_id" : "rent_room_id";
+  const onRoom = { [column]: ref.id, lead_id: Not(leadId), status: In([...OPEN_OFFER_STATUSES]) };
+  const elsewhere = { lead_id: leadId, [column]: Not(ref.id), status: In([...OPEN_OFFER_STATUSES]) };
   // Locked in id order first, so two bookings at once (lead 1 on room A, lead 2 on room B, each with an offer on the
   // other's room) wait for each other instead of deadlocking between the 2 updates.
-  await manager.find(DealOfferEntity, {
-    where: [
-      { rent_room_id: roomId, lead_id: Not(leadId), status: In([...OPEN_OFFER_STATUSES]) },
-      { lead_id: leadId, rent_room_id: Not(roomId), status: In([...OPEN_OFFER_STATUSES]) },
-    ],
-    order: { id: "ASC" },
-    lock: { mode: "pessimistic_write" },
-  });
-  await manager.update(DealOfferEntity,
-    { rent_room_id: roomId, lead_id: Not(leadId), status: In([...OPEN_OFFER_STATUSES]) },
-    { status: "room_taken", closed_at: at });
-  await manager.update(DealOfferEntity,
-    { lead_id: leadId, rent_room_id: Not(roomId), status: In([...OPEN_OFFER_STATUSES]) },
-    { status: "cancelled", closed_at: at });
+  await manager.find(DealOfferEntity, { where: [onRoom, elsewhere], order: { id: "ASC" }, lock: { mode: "pessimistic_write" } });
+  await manager.update(DealOfferEntity, onRoom, { status: "room_taken", closed_at: at });
+  await manager.update(DealOfferEntity, elsewhere, { status: "cancelled", closed_at: at });
+}
+
+/** The landlord account of an offer's room: the rent room's owner, or the self owner who listed the room (C2.2). */
+async function landlordOf(manager: EntityManager, row: DealOfferEntity): Promise<number | null> {
+  const ref = requireDealRoomRef(row);
+  if (ref.kind === "self_owner")
+    return (await manager.findOneBy(SelfOwnerRoomEntity, { id: ref.id }))?.owner_user_id ?? null;
+  return (await manager.findOneBy(RentRoomEntity, { id: ref.id }))?.owner_id ?? null;
 }

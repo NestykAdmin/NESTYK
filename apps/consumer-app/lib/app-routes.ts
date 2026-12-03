@@ -339,6 +339,10 @@ const ROUTE_PAGES: Record<UserRole, RoutePage[]> = {
   admin: [
     { path: [], state: { tab: 'dashboard' } },
     { path: ['viewing-requests'], state: { tab: 'viewingRequests' } },
+    // C2.4: NESTYK's deals of self owner rooms on the agent's pages (leads, tenants with their contracts).
+    { path: ['deals'], state: { tab: 'listingLead' } },
+    { path: ['tenants'], state: { tab: 'clients' } },
+    { path: ['tenants', 'new'], state: { tab: 'clients', creatingTenant: true } },
     { path: ['settings'], state: { tab: 'dashboard', settings: 'profile' } },
     { path: ['settings', 'security'], state: { tab: 'dashboard', settings: 'security' } },
     { path: ['settings', 'display'], state: { tab: 'dashboard', settings: 'display' } },
@@ -351,6 +355,8 @@ const ROUTE_PAGES: Record<UserRole, RoutePage[]> = {
     { path: ['rooms'], state: { tab: 'listingRoom' } },
     // Add a room (listing UI round, 20 Nov 2026, ClickUp z8rcteng6d)
     { path: ['rooms', 'new'], state: { tab: 'createListing' } },
+    // Viewings of the owner's rooms, read only (Jom 2 Dec 2026)
+    { path: ['viewings'], state: { tab: 'calendar' } },
     // Contracts and income, read only (24 Nov 2026, ClickUp z8rcteng6e / z8rcteng6f)
     { path: ['contracts'], state: { tab: 'contracts' } },
     { path: ['income'], state: { tab: 'income' } },

@@ -11,7 +11,7 @@ const { adminWebNavSections, selfOwnerWebNavSections } = mod.exports;
 const copy = {
   comingSoon: 'Coming soon', dashboard: 'Dashboard', services: 'Services',
   drawer: { users: 'Users', tickets: 'Tickets', system: 'System', audit: 'Audit log', opsSettings: 'Operations settings' },
-  admin: { main: 'Platform', viewing: { menu: 'Viewing requests', newCount: '{count} new' } },
+  admin: { main: 'Platform', viewing: { menu: 'Viewing requests', newCount: '{count} new' }, deals: { leads: 'Owner room deals', tenants: 'Tenants' } },
   selfOwner: { main: 'My rooms', money: 'Tenants and money', listings: 'Rooms and listings', listingsView: 'View rooms', listingsCreate: 'Add room', interested: 'Interested people', viewings: 'Viewings', tenants: 'Tenants', contracts: 'Contracts', billsIncome: 'Bills and income', repairs: 'Repairs' },
 };
 
@@ -33,8 +33,10 @@ test('admin sidebar: overview, viewing requests (works, with the new count), use
   const sections = adminWebNavSections(copy, 'dashboard', (id) => calls.push(id), 3);
   assert.deepEqual(sections.map((s) => s.caption), ['Platform', 'System']);
   const items = sections.flatMap((s) => s.items);
-  assert.deepEqual(items.map((i) => i.id), ['dashboard', 'viewingRequests', 'users', 'tickets', 'services', 'audit', 'opsSettings']);
-  const [overview, viewing, ...rest] = items;
+  // C2.4: NESTYK's deals (leads) and tenants work too, on the agent's pages.
+  assert.deepEqual(items.map((i) => i.id), ['dashboard', 'viewingRequests', 'listingLead', 'clients', 'users', 'tickets', 'services', 'audit', 'opsSettings']);
+  const [overview, viewing, deals, tenants, ...rest] = items;
+  assert.deepEqual([deals.label, tenants.label, deals.disabled, tenants.disabled], ['Owner room deals', 'Tenants', undefined, undefined]);
   assert.equal(overview.active, true);
   assert.equal(viewing.active, false);
   assert.equal(viewing.disabled, undefined, 'viewing requests work (plan step 3, Mos 24 Nov 2026)');
@@ -47,7 +49,10 @@ test('admin sidebar: overview, viewing requests (works, with the new count), use
   }
   overview.onPress();
   viewing.onPress();
-  assert.deepEqual(calls, ['dashboard', 'viewingRequests']);
+  deals.onPress();
+  tenants.onPress();
+  assert.deepEqual(calls, ['dashboard', 'viewingRequests', 'listingLead', 'clients']);
+  assert.equal(adminWebNavSections(copy, 'clients', () => {}, 0).flatMap((s) => s.items)[3].active, true);
   const onViewing = adminWebNavSections(copy, 'viewingRequests', () => {}, 0).flatMap((s) => s.items);
   assert.equal(onViewing[1].active, true);
   assert.equal(onViewing[0].active, false);
@@ -69,8 +74,8 @@ test('self owner sidebar: my rooms (overview and rooms work, 19 Nov 2026), then 
   overview.onPress();
   listings.onPress();
   assert.deepEqual(calls, ['dashboard', 'listingRoom']);
-  // Contracts and bills/income open read-only pages since 24 Nov 2026; the rest stays "coming soon".
-  for (const item of rest.filter((i) => !['contracts', 'billsIncome'].includes(i.id))) {
+  // Contracts and bills/income open read-only pages since 24 Nov 2026, viewings since 2 Dec 2026; the rest stays "coming soon".
+  for (const item of rest.filter((i) => !['contracts', 'billsIncome', 'viewings'].includes(i.id))) {
     assert.equal(item.disabled, true, item.id);
     assert.equal(item.title, `${item.label} · Coming soon`);
   }
@@ -111,5 +116,22 @@ test('self owner sidebar opens the contracts and the bills and income pages (24 
   income.onPress();
   assert.deepEqual(calls, ['contracts', 'income']);
   assert.equal(items('dashboard').find((i) => i.id === 'contracts').active, false);
-  for (const id of ['interested', 'viewings', 'tenants', 'repairs']) assert.equal(items('dashboard').find((i) => i.id === id).disabled, true, id);
+  for (const id of ['interested', 'tenants', 'repairs']) assert.equal(items('dashboard').find((i) => i.id === id).disabled, true, id);
+});
+
+// «นัดดูห้อง» (Jom 2 Dec 2026): read-only viewings of the owner's rooms, on the agent calendar page.
+test('self owner sidebar opens the viewings calendar', () => {
+  const calls = [];
+  const items = (tab) => selfOwnerWebNavSections(copy, tab, (next) => calls.push(next)).flatMap((s) => s.items);
+  const viewings = items('calendar').find((i) => i.id === 'viewings');
+  assert.equal(viewings.disabled, undefined);
+  assert.equal(viewings.badge, undefined);
+  assert.equal(viewings.active, true);
+  assert.equal(items('dashboard').find((i) => i.id === 'viewings').active, false);
+  viewings.onPress();
+  assert.deepEqual(calls, ['calendar']);
+  const index = fs.readFileSync(path.join(__dirname, '../app/index.tsx'), 'utf8');
+  assert.match(index, /activeRole === 'self_owner' && activeTab === 'calendar'\) \{[\s\S]{0,200}<AgentCalendarPage[\s\S]{0,120}variant="selfOwner"/);
+  const routes = fs.readFileSync(path.join(__dirname, '../lib/app-routes.ts'), 'utf8');
+  assert.match(routes, /\{ path: \['viewings'\], state: \{ tab: 'calendar' \} \}/);
 });

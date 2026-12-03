@@ -27,6 +27,7 @@ import {
   getReceiptDefaults,
   listStandaloneInvoices,
 } from "../lib/agent-contracts-api";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
   keyof FinancialDocumentInput,
@@ -504,58 +505,59 @@ export function FinancialDocumentForm({
   }
   const input = (key: TextField, maxLength = 120, multiline = false) =>
     form && (
-      <MobileInput
-        key={key}
-        label={labels[key]}
-        required={required.includes(key)}
-        value={form[key]}
-        editable={
-          !busy &&
-          key !== "documentNo" &&
-          key !== "issuerName" &&
-          key !== "issuerAddress" &&
-          !(
-            (isReceipt &&
-              (key === "customerFirstName" || key === "customerLastName")) ||
-            (payer &&
-              (key === "customerName" ||
-                key === "customerFirstName" ||
-                key === "customerLastName" ||
-                key === "customerAddress"))
-          )
-        }
-        maxLength={maxLength}
-        multiline={multiline}
-        placeholder={
-          key === "issueDate" || key === "dueDate"
-            ? labels.dateHint
-            : required.includes(key)
-              ? ""
-              : labels.optional
-        }
-        keyboardType={
-          key.endsWith("TaxId")
-            ? "number-pad"
-            : key.endsWith("Phone")
-              ? "phone-pad"
-              : key.endsWith("Email")
-                ? "email-address"
-                : "default"
-        }
-        onChangeText={(value) =>
-          setForm((current) => {
-            if (!current) return current;
-            const next = { ...current, [key]: value };
-            if (key === "customerFirstName" || key === "customerLastName") {
-              next.customerName = [next.customerFirstName, next.customerLastName]
-                .map((part) => part.trim())
-                .filter(Boolean)
-                .join(" ");
-            }
-            return next;
-          })
-        }
-      />
+      <DesktopGridField key={key} full={multiline}>
+        <MobileInput
+          label={labels[key]}
+          required={required.includes(key)}
+          value={form[key]}
+          editable={
+            !busy &&
+            key !== "documentNo" &&
+            key !== "issuerName" &&
+            key !== "issuerAddress" &&
+            !(
+              (isReceipt &&
+                (key === "customerFirstName" || key === "customerLastName")) ||
+              (payer &&
+                (key === "customerName" ||
+                  key === "customerFirstName" ||
+                  key === "customerLastName" ||
+                  key === "customerAddress"))
+            )
+          }
+          maxLength={maxLength}
+          multiline={multiline}
+          placeholder={
+            key === "issueDate" || key === "dueDate"
+              ? labels.dateHint
+              : required.includes(key)
+                ? ""
+                : labels.optional
+          }
+          keyboardType={
+            key.endsWith("TaxId")
+              ? "number-pad"
+              : key.endsWith("Phone")
+                ? "phone-pad"
+                : key.endsWith("Email")
+                  ? "email-address"
+                  : "default"
+          }
+          onChangeText={(value) =>
+            setForm((current) => {
+              if (!current) return current;
+              const next = { ...current, [key]: value };
+              if (key === "customerFirstName" || key === "customerLastName") {
+                next.customerName = [next.customerFirstName, next.customerLastName]
+                  .map((part) => part.trim())
+                  .filter(Boolean)
+                  .join(" ");
+              }
+              return next;
+            })
+          }
+        />
+      </DesktopGridField>
     );
   return (
     <View style={{ gap: 16, paddingBottom: 24 }}>
@@ -688,15 +690,19 @@ export function FinancialDocumentForm({
         </MobileButton>
       ) : isReceipt ? (
         <>
-          {input("customerFirstName")}
-          {input("customerLastName")}
+          <DesktopFieldGrid>
+            {input("customerFirstName")}
+            {input("customerLastName")}
+          </DesktopFieldGrid>
           <Text style={[{ fontSize: 14, lineHeight: 22 }, muted]}>
             {form.reference ? `${labels.reference} ${form.reference}` : ""}
           </Text>
-          {RECEIPT_FIELDS.filter((key) => key !== "paymentDetails" && key !== "notes" &&
-            !(landlordReceipt && key === "receiverName")).map(
-            (key) => input(key, key === "documentNo" ? 40 : key === "issueDate" ? 10 : 120),
-          )}
+          <DesktopFieldGrid>
+            {RECEIPT_FIELDS.filter((key) => key !== "paymentDetails" && key !== "notes" &&
+              !(landlordReceipt && key === "receiverName")).map(
+              (key) => input(key, key === "documentNo" ? 40 : key === "issueDate" ? 10 : 120),
+            )}
+          </DesktopFieldGrid>
           {landlordReceipt ? (
             <>
               <Text style={{ color: theme.textHeading, lineHeight: 24 }}>{rc.receivedBy} *</Text>
@@ -818,21 +824,27 @@ export function FinancialDocumentForm({
         </>
       ) : (
         <>
-          {input("documentNo", 40)}
-          {input("issueDate", 10)}
-          {input("dueDate", 10)}
-          {input("reference", 60)}
-          {input("customerFirstName")}
-          {input("customerLastName")}
-          {input("customerAddress", 240, true)}
-          {input("customerTaxId", 13)}
-          {input("customerPhone", 40)}
-          {input("customerEmail")}
-          {input("issuerName")}
-          {input("issuerAddress", 240, true)}
-          {input("issuerTaxId", 13)}
-          {input("issuerPhone", 40)}
-          {input("issuerEmail")}
+          <DesktopFieldGrid>
+            {input("documentNo", 40)}
+            {input("issueDate", 10)}
+            {input("dueDate", 10)}
+            {input("reference", 60)}
+          </DesktopFieldGrid>
+          <DesktopFieldGrid>
+            {input("customerFirstName")}
+            {input("customerLastName")}
+            {input("customerAddress", 240, true)}
+            {input("customerTaxId", 13)}
+            {input("customerPhone", 40)}
+            {input("customerEmail")}
+          </DesktopFieldGrid>
+          <DesktopFieldGrid>
+            {input("issuerName")}
+            {input("issuerAddress", 240, true)}
+            {input("issuerTaxId", 13)}
+            {input("issuerPhone", 40)}
+            {input("issuerEmail")}
+          </DesktopFieldGrid>
           {items.map((item, index) => (
             <View
               key={index}
@@ -847,29 +859,32 @@ export function FinancialDocumentForm({
               <Text style={{ color: theme.textHeading, lineHeight: 24 }}>
                 {labels.items} {index + 1}
               </Text>
-              {(["description", "quantity", "unitPrice"] as const).map(
-                (key) => (
-                  <MobileInput
-                    key={key}
-                    label={labels[key]}
-                    required
-                    value={item[key]}
-                    editable={!busy}
-                    keyboardType={
-                      key === "description" ? "default" : "decimal-pad"
-                    }
-                    maxLength={key === "description" ? 160 : 12}
-                    multiline={key === "description"}
-                    onChangeText={(value) =>
-                      setItems((rows) =>
-                        rows.map((row, i) =>
-                          i === index ? { ...row, [key]: value } : row,
-                        ),
-                      )
-                    }
-                  />
-                ),
-              )}
+              <DesktopFieldGrid>
+                {(["description", "quantity", "unitPrice"] as const).map(
+                  (key) => (
+                    <DesktopGridField key={key} full={key === "description"}>
+                      <MobileInput
+                        label={labels[key]}
+                        required
+                        value={item[key]}
+                        editable={!busy}
+                        keyboardType={
+                          key === "description" ? "default" : "decimal-pad"
+                        }
+                        maxLength={key === "description" ? 160 : 12}
+                        multiline={key === "description"}
+                        onChangeText={(value) =>
+                          setItems((rows) =>
+                            rows.map((row, i) =>
+                              i === index ? { ...row, [key]: value } : row,
+                            ),
+                          )
+                        }
+                      />
+                    </DesktopGridField>
+                  ),
+                )}
+              </DesktopFieldGrid>
               {items.length > 1 && (
                 <MobileButton
                   variant="outline"

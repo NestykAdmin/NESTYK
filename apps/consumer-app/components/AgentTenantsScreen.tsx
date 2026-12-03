@@ -46,6 +46,7 @@ import { TenantWorkTable } from "./agent-web/TenantWorkTable";
 import { TenantDirectoryTable } from "./agent-web/TenantDirectoryTable";
 import { TenantDetailFrame } from "./agent-web/TenantDetailFrame";
 import { AgentTenantCreatePage } from "./agent-web/AgentTenantCreatePage";
+import type { TenantBookingSelection, TenantCreateNext } from "./agent-web/AgentTenantCreatePage.types";
 import { DetailCard, DetailField } from "./TenantDetailParts";
 import { FinancialDocumentForm } from "./FinancialDocumentForm";
 
@@ -93,6 +94,10 @@ export type TenantEntry = {
   tenant?: AgentTenant;
   /** Go straight into creating this document for the tenant. */
   startContract?: CreateDocumentKind | null;
+  /** Open this existing document in the tenant's contracts section. */
+  focusContractId?: number;
+  /** Open the personal information form ready to edit. */
+  editProfile?: boolean;
 };
 
 export function AgentTenantsScreen({
@@ -105,6 +110,8 @@ export function AgentTenantsScreen({
   createBackRef,
   createdTenant = null,
   onTenantCreated,
+  dealBooking,
+  onDealBookingDone,
   entry = null,
   onEntryBack,
   detailActionsRef,
@@ -120,6 +127,8 @@ export function AgentTenantsScreen({
   /** The shell remounts this screen when the form closes; reopen the tenant just created. */
   createdTenant?: AgentTenant | null;
   onTenantCreated?: (tenant: AgentTenant) => void;
+  dealBooking?: TenantBookingSelection | null;
+  onDealBookingDone?: (tenant: AgentTenant, next: TenantCreateNext) => void;
   /** Read on mount: open this tenant's page instead of the list. */
   entry?: TenantEntry | null;
   /** Back from the `entry` tenant's page: return to where the shell came from, not to the list. */
@@ -262,9 +271,32 @@ export function AgentTenantsScreen({
       refreshVersion.current++;
     };
   }, [reloadToken]);
-  // A tenant the shell asks for by id opens the same way as a tap on its row.
+  // Apply the entry after resolving its tenant so the destination is not reset by the read.
   useEffect(() => {
-    if (entry && !entry.tenant) void open(entry.tenantId);
+    if (!entry) return;
+    let current = true;
+    async function openEntry(entry: TenantEntry) {
+      if (!entry.tenant) setOpening(true);
+      try {
+        const tenant = entry.tenant ?? await getAgentTenant(entry.tenantId);
+        if (!current) return;
+        setSelected(tenant);
+        if (entry.startContract || entry.focusContractId != null) {
+          setSection("contracts");
+          setContractFocus(tenant.contracts.find((contract) => contract.id === entry.focusContractId) ?? null);
+        }
+        if (entry.editProfile) {
+          setSection("profile");
+          beginEdit(tenant);
+        }
+      } catch (e) {
+        if (current) setError(localizedError(e, c.list.openError, locale));
+      } finally {
+        if (current) setOpening(false);
+      }
+    }
+    void openEntry(entry);
+    return () => { current = false; };
     // Read once: the shell mounts this screen for the entry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -446,10 +478,17 @@ export function AgentTenantsScreen({
     // W4 (17 Nov 2026): wide web has its own wizard page; phones and native keep the app form.
     return webTables ? (
       <AgentTenantCreatePage
+        initialLead={dealBooking?.lead}
+        initialRoom={dealBooking?.room}
+        lockSelection={!!dealBooking}
         onBusy={onCreateBusy}
         backRef={createBackRef}
         onCreated={addCreated}
         onDone={(tenant, next) => {
+          if (dealBooking && onDealBookingDone) {
+            onDealBookingDone(tenant, next);
+            return;
+          }
           finishCreate(tenant, next !== "list");
           if (next === "reservation") {
             setSection("contracts");

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 import { ActivityIndicator, Text, View } from "react-native";
 import { MobileButton, MobileInput, tokens, useMobileTheme } from "@nestyk/ui/native";
 import type { DealOffer, DealOfferConfirmationMethod, DealOfferRevision } from "@nestyk/types";
@@ -274,30 +275,35 @@ export function DealOfferSection({
     />
   );
   const status = offer?.status ?? "draft";
+  // Desktop shells (admin and self owner web): the terms in two columns; elsewhere the same fields one per row.
   const termFields = (
-    <>
-      {input("monthlyRent", true)}
-      {form.monthlyRent.trim() && !issues.monthlyRent ? (
-        <Text style={{ ...text, fontSize: 13 }}>{fillTemplate(oc.reservationAmount, { amount: form.monthlyRent.trim() })}</Text>
-      ) : null}
-      {input("termMonths", true)}
-      {input("startDate")}
-      {input("depositAmount", true)}
-      {input("contractDate")}
-      {input("rentDueDay", true)}
-      {input("graceDay", true)}
-      {input("lateFeePerDay", true)}
-      {input("renewalNoticeDays", true)}
-      <Text style={text}>{oc.fields.coBroke}</Text>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {[true, false].map((value) => (
-          <MobileButton key={String(value)} variant={form.coBroke === value ? "primary" : "outline"} disabled={off} onPress={() => setField("coBroke", value)}>
-            {value ? oc.yes : oc.no}
-          </MobileButton>
-        ))}
-      </View>
-      {form.coBroke ? input("coBrokeAgentName") : null}
-    </>
+    <DesktopFieldGrid>
+      <DesktopGridField>
+        {input("monthlyRent", true)}
+        {form.monthlyRent.trim() && !issues.monthlyRent ? (
+          <Text style={{ ...text, fontSize: 13 }}>{fillTemplate(oc.reservationAmount, { amount: form.monthlyRent.trim() })}</Text>
+        ) : null}
+      </DesktopGridField>
+      <DesktopGridField>{input("termMonths", true)}</DesktopGridField>
+      <DesktopGridField>{input("startDate")}</DesktopGridField>
+      <DesktopGridField>{input("depositAmount", true)}</DesktopGridField>
+      <DesktopGridField>{input("contractDate")}</DesktopGridField>
+      <DesktopGridField>{input("rentDueDay", true)}</DesktopGridField>
+      <DesktopGridField>{input("graceDay", true)}</DesktopGridField>
+      <DesktopGridField>{input("lateFeePerDay", true)}</DesktopGridField>
+      <DesktopGridField>{input("renewalNoticeDays", true)}</DesktopGridField>
+      <DesktopGridField full>
+        <Text style={text}>{oc.fields.coBroke}</Text>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[true, false].map((value) => (
+            <MobileButton key={String(value)} variant={form.coBroke === value ? "primary" : "outline"} disabled={off} onPress={() => setField("coBroke", value)}>
+              {value ? oc.yes : oc.no}
+            </MobileButton>
+          ))}
+        </View>
+      </DesktopGridField>
+      {form.coBroke ? <DesktopGridField full>{input("coBrokeAgentName")}</DesktopGridField> : null}
+    </DesktopFieldGrid>
   );
   const overpaid = offer ? reservationOverpaid(offer) : null;
 

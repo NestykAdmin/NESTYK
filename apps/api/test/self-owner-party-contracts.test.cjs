@@ -222,7 +222,8 @@ test('self owner reservation needs a broker appointment of that room', async () 
     'the broker lookup matches on self_owner_room_id 40');
   assert.ok(asked.some(([key, sql]) => key === 'select' && sql === 'c.self_owner_room_id'));
   assert.ok(!asked.some(([, sql]) => /rent_room_id/.test(sql)), 'not on rent_room_id');
-  assert.ok(asked.some(([key, , params]) => key === 'where' && params?.agentId === ADMIN), 'same creator');
+  // C2.2: NESTYK's appointment of the room counts whichever admin made it (the deals are NESTYK's, deal-scope.ts).
+  assert.ok(asked.some(([key, sql]) => key === 'where' && sql === '(c.self_owner_room_id IS NOT NULL)'), 'NESTYK appointments');
   assert.ok(asked.some(([key, , params]) => key === 'andWhere' && params?.tenantIds?.[0] === 2), 'same tenant');
 
   const found = serviceFor(selfOwnerRow(reservation), { appointments: () => [[40, 2]] });
