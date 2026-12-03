@@ -25,5 +25,5 @@ export default async function Page({ params }: Props) {
     backHome: t.soonPage.backHome,
     seeAreas: t.soonPage.seeAreas,
   };
-  return <GuestComingSoon locale={locale} page="commute" copy={copy} />;
+  return <GuestComingSoon locale={locale} page="commute" copy={copy} showTag={false} />;
 }

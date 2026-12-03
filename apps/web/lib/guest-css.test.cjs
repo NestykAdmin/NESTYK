@@ -75,3 +75,19 @@ test('guest components take colours and font sizes from guest.css, not from inli
     assert.doesNotMatch(source, /fontSize\s*:/, `${file} sets a font size inline`);
   }
 });
+
+// D7 (Mos 3 Dec 2026, WCAG 2.2.2): Nesty moves a few times and rests; nothing of it loops for ever.
+test('Nesty plays its motion 3 times then rests, in guest.css and inside the SVG', () => {
+  const css = readCss();
+  for (const motion of ['float', 'hop', 'peek']) {
+    const rule = css.match(new RegExp(`\\.nk-nesty--${motion}\\s*\\{([^}]*)\\}`));
+    assert.ok(rule, `.nk-nesty--${motion} exists`);
+    assert.match(rule[1], /animation:[^;]*\s3;/, `.nk-nesty--${motion} runs 3 times`);
+    assert.doesNotMatch(rule[1], /infinite/, `.nk-nesty--${motion} does not loop`);
+  }
+  const svg = fs.readFileSync(path.join(__dirname, '../../../packages/ui/assets/nestyk/svg/nesty-thumbs-up.svg'), 'utf8');
+  const style = svg.match(/<style>([\s\S]*?)<\/style>/);
+  assert.ok(style, 'the SVG keeps its own <style>');
+  assert.doesNotMatch(style[1], /infinite/, 'twinkle, blink and glow stop too');
+  assert.match(style[1], /prefers-reduced-motion:reduce/, 'and still stop at once for reduced motion');
+});

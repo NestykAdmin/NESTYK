@@ -786,13 +786,13 @@ summary.nk-row:hover {
   animation: nk-nesty-pop 900ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 .nk-nesty--float {
-  animation: nk-nesty-float 3.6s ease-in-out infinite;
+  animation: nk-nesty-float 3.6s ease-in-out 3;
 }
 .nk-nesty--hop {
-  animation: nk-nesty-hop 3.2s ease-in-out infinite;
+  animation: nk-nesty-hop 3.2s ease-in-out 3;
 }
 .nk-nesty--peek {
-  animation: nk-nesty-peek 4.2s ease-in-out infinite;
+  animation: nk-nesty-peek 4.2s ease-in-out 3;
 }
 @keyframes nk-nesty-pop {
   0% {
