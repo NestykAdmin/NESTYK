@@ -4,7 +4,7 @@ import React from 'react';
 import { fillTemplate } from '@nestyk/i18n/src/template';
 import { useLocale } from '../GuestLocaleProvider';
 import { Link, usePathname } from '../../../i18n/navigation';
-import { activeTabKey, GUEST_TABS, isGuestPageReady, showsTabBar, type GuestTabKey } from '../../../lib/guest-site';
+import { activeTabKey, GUEST_TABS, isGuestPageOpen, showsTabBar, type GuestTabKey } from '../../../lib/guest-site';
 import { CalendarIcon, HeartIcon, HomeIcon, MoreIcon, RouteIcon, UserIcon } from './GuestIcons';
 import { roleStyle } from './GuestRole';
 import { useGuestSession } from './GuestSession';
@@ -67,7 +67,7 @@ export function GuestTabBar() {
           ) : (
             webContent
           );
-        if (!isGuestPageReady(tab.key)) {
+        if (!isGuestPageOpen(tab.key)) {
           return (
             <span
               key={tab.key}

@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { guestPageMetadata } from '../../../../lib/guest-seo';
 import {
   GUEST_CONTACT,
+  isGuestPageOpen,
   isGuestPageReady,
   LANGUAGE_OPTIONS,
   languageName,
@@ -116,8 +117,24 @@ export default async function ProfilePage({ params }: Props) {
           ) : (
             <SoonRow icon={PinIcon} label={t.nav.areas} soon={soon} />
           )}
-          {isGuestPageReady('commute') ? null : <SoonRow icon={TrainIcon} label={t.nav.commute} soon={soon} />}
-          {isGuestPageReady('articles') ? null : <SoonRow icon={DocumentIcon} label={t.nav.articles} soon={soon} />}
+          {isGuestPageOpen('commute') ? (
+            <Link href={localePath(locale, '/commute')} className="nk-row" data-testid="profile.commute">
+              <TrainIcon className="nk-row__icon" />
+              <span className="nk-row__label">{t.nav.commute}</span>
+              <Chevron />
+            </Link>
+          ) : (
+            <SoonRow icon={TrainIcon} label={t.nav.commute} soon={soon} />
+          )}
+          {isGuestPageOpen('articles') ? (
+            <Link href={localePath(locale, '/articles')} className="nk-row" data-testid="profile.articles">
+              <DocumentIcon className="nk-row__icon" />
+              <span className="nk-row__label">{t.nav.articles}</span>
+              <Chevron />
+            </Link>
+          ) : (
+            <SoonRow icon={DocumentIcon} label={t.nav.articles} soon={soon} />
+          )}
         </section>
 
         <section aria-label={copy.settingsLabel} className="nk-card nk-list nk-web-only">

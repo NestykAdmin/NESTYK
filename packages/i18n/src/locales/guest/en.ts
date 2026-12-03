@@ -19,6 +19,15 @@ export const guestEn: GuestCopy = {
     languageButton: 'Change language (current: {name})',
     skipToContent: 'Skip to content',
   },
+  /** Coming-soon pages /commute and /articles (Mos 3 Dec 2026): the menu opens them instead of showing a pill. */
+  soonPage: {
+    commuteTitle: 'Commute times are on the way',
+    commuteBody: 'We are building a tool that shows the travel time from a room to your workplace or the station you use most. Until then, try searching for rooms in the areas you like.',
+    articlesTitle: 'Articles are on the way',
+    articlesBody: 'We are putting together tips on renting, moving in and living in each area. They will be here soon.',
+    backHome: 'Back to home',
+    seeAreas: 'Popular areas',
+  },
   hero: {
     title: 'Find rentals and condos ready to move in',
     subtitle: 'Search by area or BTS/MRT station, see photos, prices and move-in dates, then book a viewing online.',

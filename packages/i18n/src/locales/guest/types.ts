@@ -25,6 +25,14 @@ export interface GuestCopy {
     languageButton: string;
     skipToContent: string;
   };
+  soonPage: {
+    commuteTitle: string;
+    commuteBody: string;
+    articlesTitle: string;
+    articlesBody: string;
+    backHome: string;
+    seeAreas: string;
+  };
   hero: {
     title: string;
     subtitle: string;

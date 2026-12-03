@@ -19,6 +19,15 @@ export const guestTh: GuestCopy = {
     languageButton: 'เปลี่ยนภาษา (ตอนนี้ {name})',
     skipToContent: 'ข้ามไปที่เนื้อหา',
   },
+  /** Coming-soon pages /commute and /articles (Mos 3 Dec 2026): the menu opens them instead of showing a pill. */
+  soonPage: {
+    commuteTitle: 'เช็กเวลาเดินทาง เร็ว ๆ นี้',
+    commuteBody: 'เรากำลังทำเครื่องมือให้ดูเวลาเดินทางจากห้องไปที่ทำงานหรือสถานีที่ใช้ประจำ ระหว่างนี้ลองค้นห้องจากทำเลที่สนใจไปก่อนนะ',
+    articlesTitle: 'บทความกำลังมา',
+    articlesBody: 'เรากำลังรวบรวมเคล็ดลับการเช่า การย้ายเข้า และการใช้ชีวิตในแต่ละทำเล ไว้ให้อ่านที่นี่เร็ว ๆ นี้',
+    backHome: 'กลับหน้าแรก',
+    seeAreas: 'ดูทำเลยอดนิยม',
+  },
   hero: {
     title: 'หาห้องเช่าและคอนโดที่พร้อมเข้าอยู่',
     subtitle: 'ค้นจากทำเลหรือสถานีรถไฟฟ้า ดูรูป ราคา และวันพร้อมเข้าอยู่ แล้วนัดชมออนไลน์ได้เลย',

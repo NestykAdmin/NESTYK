@@ -7,12 +7,13 @@
 export type NavDirection = 'push' | 'back' | 'fade' | 'none';
 
 /**
- * How deep each guest page sits: the tabs (0), the search and area list (1), results and an area (2), a room (3).
+ * How deep each guest page sits: the tabs (0, with the coming-soon /commute), the search, area list and /articles (1),
+ * results and an area (2), a room (3).
  * Paths without the language prefix. A path not listed is not a guest page and is never animated.
  */
 export const PAGE_DEPTHS: readonly (readonly [string, number])[] = [
-  ['^/(saved|viewing-requests|profile)?$', 0],
-  ['^/(find|areas)$', 1],
+  ['^/(saved|viewing-requests|profile|commute)?$', 0],
+  ['^/(find|areas|articles)$', 1],
   ['^/(search|rent/[^/]+)$', 2],
   ['^/rooms/[^/]+$', 3],
 ];

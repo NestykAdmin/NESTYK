@@ -6,7 +6,7 @@ import { useLocale } from '../GuestLocaleProvider';
 import logo from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-standard.svg';
 import logoOnBlack from '@nestyk/ui/assets/nestyk/svg/logo-nestyk-onBlack.svg';
 import { Link, usePathname } from '../../../i18n/navigation';
-import { GUEST_NAV, isGuestPageReady } from '../../../lib/guest-site';
+import { GUEST_NAV, isGuestPageOpen } from '../../../lib/guest-site';
 import { AccountMenu } from './AccountMenu';
 import { HeartIcon } from './GuestIcons';
 import { GuestLanguageButtonStatic, GuestLanguageMenu } from './GuestLanguageMenu';
@@ -80,7 +80,7 @@ export function GuestHeader() {
         <nav ref={navRef} className="nk-nav" aria-label={copy.mainMenu}>
           {GUEST_NAV.map((item) => {
             const label = copy[item.key];
-            if (!isGuestPageReady(item.key)) {
+            if (!isGuestPageOpen(item.key)) {
               return (
                 <span
                   key={item.key}

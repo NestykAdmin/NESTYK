@@ -4,7 +4,7 @@
  * Labels live in @nestyk/i18n (`t.guest.*`); keys here are English and are looked up there at render time.
  */
 
-/** Pages of the guest web. A page that is not ready shows as "coming soon" in the menu and the tab bar. */
+/** Pages of the guest web. A page that is not ready opens a coming-soon page (GUEST_SOON_PAGES) or shows a "coming soon" pill. */
 export type GuestPageKey =
   | 'home'
   | 'search'
@@ -44,6 +44,19 @@ export function isGuestPageReady(key: GuestPageKey): boolean {
 }
 
 /**
+ * Pages that are not ready but have a "coming soon" page to open (Mos 3 Dec 2026: no "เร็ว ๆ นี้" pill on เช็กเวลาเดินทาง
+ * and บทความ, the menu opens a page that says it is coming). Delete a key here when its real page is built and its
+ * GUEST_PAGE_READY entry is turned on.
+ */
+export const GUEST_SOON_PAGES = ['commute', 'articles'] as const;
+export type GuestSoonPageKey = (typeof GUEST_SOON_PAGES)[number];
+
+/** True when the menu can link to the page: it is ready, or it is a coming-soon page. Others keep the pill. */
+export function isGuestPageOpen(key: GuestPageKey): boolean {
+  return isGuestPageReady(key) || (GUEST_SOON_PAGES as readonly string[]).includes(key);
+}
+
+/**
  * "ใกล้ BTS/MRT" (quick=nearTransit, home rail near_transit) needs each room's nearest station, which no room has yet,
  * so it always found nothing (Mos 20 Nov 2026: hide it for now). Turn on once rooms carry station data. A shared
  * link with quick=nearTransit still works and shows its removable chip.
@@ -71,7 +84,7 @@ export const GUEST_NAV: readonly { key: GuestNavKey; href: string }[] = [
 export type GuestTabKey = 'home' | 'commute' | 'saved' | 'viewingRequests' | 'profile';
 
 /**
- * Bottom tab bar of the mobile web and the app (Mos 27 Nov 2026, design A): หน้าแรก · เดินทาง (coming soon) · รายการโปรด ·
+ * Bottom tab bar of the mobile web and the app (Mos 27 Nov 2026, design A): หน้าแรก · เดินทาง (opens a coming-soon page) · รายการโปรด ·
  * นัดดูห้อง · โปรไฟล์ (เพิ่มเติม in the app). No search tab: the search starts from the home page.
  */
 export const GUEST_TABS: readonly { key: GuestTabKey; href: string }[] = [

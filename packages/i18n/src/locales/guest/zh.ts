@@ -19,6 +19,15 @@ export const guestZh: GuestCopy = {
     languageButton: '切换语言（当前：{name}）',
     skipToContent: '跳到主要内容',
   },
+  /** Coming-soon pages /commute and /articles (Mos 3 Dec 2026): the menu opens them instead of showing a pill. */
+  soonPage: {
+    commuteTitle: '通勤时间查询即将上线',
+    commuteBody: '我们正在开发可查看从房间到公司或常用车站所需时间的工具。在此之前，可以先按感兴趣的区域搜索房间。',
+    articlesTitle: '文章即将上线',
+    articlesBody: '我们正在整理租房、搬家和各区域生活的小贴士，很快就会与您见面。',
+    backHome: '返回首页',
+    seeAreas: '热门区域',
+  },
   hero: {
     title: '寻找可立即入住的出租房和公寓',
     subtitle: '按区域或 BTS/MRT 站点搜索，查看照片、租金和可入住日期，并在线预约看房。',

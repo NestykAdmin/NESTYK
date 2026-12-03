@@ -19,6 +19,15 @@ export const guestJa: GuestCopy = {
     languageButton: '言語を変更（現在：{name}）',
     skipToContent: '本文へスキップ',
   },
+  /** Coming-soon pages /commute and /articles (Mos 3 Dec 2026): the menu opens them instead of showing a pill. */
+  soonPage: {
+    commuteTitle: '通勤時間チェックは準備中です',
+    commuteBody: 'お部屋から職場や普段使う駅までの移動時間を確認できる機能を準備しています。それまでは、気になるエリアからお部屋を探してみてください。',
+    articlesTitle: '記事は準備中です',
+    articlesBody: '賃貸、引っ越し、各エリアでの暮らしに役立つヒントをまとめています。まもなく公開します。',
+    backHome: 'ホームに戻る',
+    seeAreas: '人気のエリア',
+  },
   hero: {
     title: 'すぐ入居できる賃貸・コンドミニアムを探す',
     subtitle: 'エリアや BTS/MRT の駅から探して、写真・家賃・入居可能日を確認し、オンラインで内見を予約できます。',

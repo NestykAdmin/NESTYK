@@ -11,11 +11,11 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const nav = require('./guest-transition.ts');
 
 test('page depth: tabs, then search and areas, then results and area pages, then a room; other paths are not guest pages', () => {
-  for (const p of ['/', '/saved', '/viewing-requests', '/profile', '/en', '/en/saved', '/ja/profile']) assert.equal(nav.pageDepth(p), 0, p);
-  for (const p of ['/find', '/areas', '/zh/find']) assert.equal(nav.pageDepth(p), 1, p);
+  for (const p of ['/', '/saved', '/viewing-requests', '/profile', '/commute', '/en', '/en/saved', '/ja/profile']) assert.equal(nav.pageDepth(p), 0, p);
+  for (const p of ['/find', '/areas', '/articles', '/zh/find']) assert.equal(nav.pageDepth(p), 1, p);
   for (const p of ['/search', '/rent/sukhumvit', '/en/search']) assert.equal(nav.pageDepth(p), 2, p);
   for (const p of ['/rooms/41', '/ja/rooms/abc']) assert.equal(nav.pageDepth(p), 3, p);
-  for (const p of ['/login', '/privacy', '/commute', '/rooms', '/rooms/1/x', '/sign/abc', '/enx', '/api/public/rooms']) assert.equal(nav.pageDepth(p), null, p);
+  for (const p of ['/login', '/privacy', '/rooms', '/rooms/1/x', '/sign/abc', '/enx', '/api/public/rooms']) assert.equal(nav.pageDepth(p), null, p);
 });
 
 test('direction: deeper pushes, a room from a room pushes, back from a room or to a middle page slides back, the rest fades', () => {
@@ -31,6 +31,7 @@ test('direction: deeper pushes, a room from a room pushes, back from a room or t
     ['/search', '/', 'fade'],
     ['/', '/saved', 'fade'],
     ['/saved', '/viewing-requests', 'fade'],
+    ['/', '/commute', 'fade'],
     ['/rent/sukhumvit', '/search', 'fade'],
     ['/en/search', '/en/rooms/41', 'push'],
     ['/search', '/search', 'none'],

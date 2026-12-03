@@ -69,9 +69,14 @@ test('the header menu has no search item, and pages not built yet are "coming so
   // commute and articles are not there yet.
   for (const key of ['search', 'areas', 'about']) assert.equal(site.isGuestPageReady(key), true, key);
   for (const key of ['commute', 'articles']) assert.equal(site.isGuestPageReady(key), false, key);
+  // Mos 3 Dec 2026: เช็กเวลาเดินทาง and บทความ open a coming-soon page, so the menu links to them without a pill.
+  for (const key of ['commute', 'articles']) assert.equal(site.isGuestPageOpen(key), true, key);
+  for (const key of ['help', 'theme']) assert.equal(site.isGuestPageOpen(key), false, key);
+  for (const item of site.GUEST_NAV) assert.equal(site.isGuestPageOpen(item.key), true, `menu item ${item.key} must be a link`);
+  for (const tab of site.GUEST_TABS) assert.equal(site.isGuestPageOpen(tab.key), true, `tab ${tab.key} must be a link`);
 });
 
-test('the tab bar has the 5 tabs of design A (Mos 27 Nov 2026); "เดินทาง" is coming soon', () => {
+test('the tab bar has the 5 tabs of design A (Mos 27 Nov 2026); "เดินทาง" opens a coming-soon page', () => {
   assert.deepEqual(site.GUEST_TABS.map((tab) => tab.key), ['home', 'commute', 'saved', 'viewingRequests', 'profile']);
   assert.deepEqual(site.GUEST_TABS.map((tab) => tab.href), ['/', '/commute', '/saved', '/viewing-requests', '/profile']);
   for (const key of ['home', 'saved', 'viewingRequests', 'profile']) assert.equal(site.isGuestPageReady(key), true, key);
@@ -158,7 +163,7 @@ test('shownQuickFilters leaves out "near BTS/MRT" while rooms have no station da
   assert.deepEqual(site.shownQuickFilters(['petFriendly', 'shortTerm']), ['petFriendly', 'shortTerm']);
 });
 
-// Design A (Mos 27 Nov 2026): หน้าแรก · เดินทาง (soon, cannot be pressed) · รายการโปรด · นัดดูห้อง · โปรไฟล์ / เพิ่มเติม.
+// Design A (Mos 27 Nov 2026): หน้าแรก · เดินทาง (coming-soon page since 3 Dec 2026) · รายการโปรด · นัดดูห้อง · โปรไฟล์ / เพิ่มเติม.
 test('the tab bar draws 5 tabs with their icons, and the soon tab shows a "เร็ว ๆ นี้" pill', () => {
   const bar = fs.readFileSync(path.join(__dirname, '../app/components/guest/GuestTabBar.tsx'), 'utf8');
   assert.match(bar, /home: HomeIcon,\s*commute: RouteIcon,\s*saved: HeartIcon,\s*viewingRequests: CalendarIcon,\s*profile: UserIcon,/);

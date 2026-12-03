@@ -34,6 +34,9 @@ test('guest web pages (with or without a language prefix) are accepted as `next`
   assert.equal(guestWebPath('/ja/areas'), '/ja/areas');
   // Viewing requests (plan 23 Nov 2026): signing in from that page comes back to it.
   assert.equal(guestWebPath('/viewing-requests'), '/viewing-requests');
+  // Coming-soon pages (Mos 3 Dec 2026): sign-in started there comes back to them.
+  assert.equal(guestWebPath('/commute'), '/commute');
+  assert.equal(guestWebPath('/en/articles'), '/en/articles');
 });
 
 test('anything else is not a guest web page (open redirect and role pages stay out)', () => {

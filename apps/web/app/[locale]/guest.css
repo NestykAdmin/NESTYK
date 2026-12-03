@@ -877,6 +877,80 @@ summary.nk-row:hover {
   color: var(--nk-color-text-secondary);
 }
 
+/* Coming-soon pages /commute and /articles (canvas SoonPageWeb / SoonPagePhone, Mos 3 Dec 2026). */
+.nk-soonpage {
+  width: 100%;
+  max-width: 640px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: var(--nk-space-8) var(--nk-space-4) var(--nk-space-12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nk-space-3);
+  text-align: center;
+}
+.nk-soonpage__halo {
+  width: 224px;
+  height: 224px;
+  border-radius: var(--nk-radius-pill);
+  background: radial-gradient(circle at 50% 55%, var(--nk-color-brand-soft) 0%, var(--nk-color-brand-soft) 55%, transparent 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nk-soonpage .nk-nesty {
+  --nk-nesty-h: 200px;
+}
+.nk-soonpage__tag {
+  padding: var(--nk-space-1) var(--nk-space-2);
+  border-radius: var(--nk-radius-sm);
+  background: var(--nk-color-neutral-bg);
+  color: var(--nk-color-text-secondary);
+  font: 600 var(--nk-text-xs) var(--nk-font-body);
+}
+.nk-soonpage__title {
+  margin: 0;
+  font-family: var(--nk-font-heading);
+  font-weight: 500;
+  font-size: var(--nk-text-2xl);
+  line-height: 1.4;
+  color: var(--nk-color-ink);
+}
+.nk-soonpage__text {
+  margin: 0;
+  max-width: 34em;
+  font-size: var(--nk-text-lg);
+  color: var(--nk-color-text-secondary);
+}
+.nk-soonpage__actions {
+  margin-top: var(--nk-space-2);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nk-space-3);
+}
+@media (max-width: 960px) {
+  .nk-soonpage {
+    padding-top: var(--nk-space-6);
+  }
+  .nk-soonpage__halo {
+    width: 174px;
+    height: 174px;
+  }
+  .nk-soonpage .nk-nesty {
+    --nk-nesty-h: 150px;
+  }
+  .nk-soonpage__text {
+    font-size: var(--nk-text-md);
+  }
+  .nk-soonpage__actions {
+    align-self: stretch;
+    flex-direction: column;
+  }
+}
+
 /* Cookie consent (design B): the shared panel from @nestyk/ui/cookie-consent.css, in guest colours. */
 .ck-bar,
 .ck-modal {

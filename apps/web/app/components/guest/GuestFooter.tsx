@@ -8,6 +8,7 @@ import Link from 'next/link';
 import {
   GUEST_CONTACT,
   guestAccountUrl,
+  isGuestPageOpen,
   isGuestPageReady,
   localePath,
   mailHref,
@@ -120,7 +121,7 @@ export function GuestFooter({ locale }: { locale: SupportedLocale }) {
             soonLabel={soon}
             items={[
               { key: 'about', label: copy.about, href: '/about', soon: !isGuestPageReady('about') },
-              { key: 'articles', label: t.nav.articles, href: '/articles', soon: !isGuestPageReady('articles') },
+              { key: 'articles', label: t.nav.articles, href: '/articles', soon: !isGuestPageOpen('articles') },
               { key: 'contact', label: copy.contact, href: mailHref(GUEST_CONTACT.email), external: true },
               { key: 'privacy', label: copy.privacy, href: guestAccountUrl('privacy'), external: true },
               { key: 'terms', label: copy.terms, href: guestAccountUrl('terms'), external: true },
