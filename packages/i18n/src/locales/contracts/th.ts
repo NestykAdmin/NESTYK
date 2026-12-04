@@ -77,6 +77,7 @@ export const contractsTh = {
     endAfterStart: 'วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า',
     termEndsBeforeAnniversary: 'วันสิ้นสุดเป็นวันก่อนครบรอบตามจำนวนเดือน เช่น เริ่ม 25 ธ.ค. ต่อ 12 เดือน สิ้นสุด 24 ธ.ค. ปีถัดไป',
     commissionEither: 'เลือกค่าคอมเป็นจำนวนเงิน หรือจำนวนเดือนอย่างใดอย่างหนึ่ง',
+    commissionPositive: 'ค่าคอมต้องเป็นตัวเลขมากกว่า 0',
   },
   reservation: {
     fields: {

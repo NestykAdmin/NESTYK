@@ -84,6 +84,18 @@ function formatMoney(value: string) {
   return fraction != null ? `${grouped}.${fraction}` : grouped;
 }
 
+/**
+ * QA item 8: the commission line is "___ THB or ___ months of rent". When one of them is given, the other blank
+ * prints "-" so nobody can fill it in after signing. Both blank stay blank (an agent may leave the line empty).
+ */
+export function commissionBlanks(data: Pick<BrokerAppointmentInput, "commissionFee" | "commissionMonths">) {
+  const fee = formatMoney(data.commissionFee ?? "");
+  const months = (data.commissionMonths ?? "").trim();
+  if (fee && !months) return { commissionFee: fee, commissionMonths: "-" };
+  if (months && !fee) return { commissionFee: "-", commissionMonths: months };
+  return { commissionFee: fee, commissionMonths: months };
+}
+
 /** Drop pad fill (#F8FAFC / near-white) so only ink sits on the template. */
 async function transparentSignaturePng(dataUrl: string): Promise<Buffer> {
   const input = Buffer.from(
@@ -192,7 +204,7 @@ export async function createBrokerAppointmentPdf(
     ...data,
     issueDate: formatDate(data.issueDate),
     monthlyRent: formatMoney(data.monthlyRent),
-    commissionFee: formatMoney(data.commissionFee),
+    ...commissionBlanks(data),
   };
 
   (Object.keys(SLOTS) as BrokerTextField[]).forEach((key) => {

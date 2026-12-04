@@ -3387,8 +3387,16 @@ export class AgentContractsService {
       where: { id: leadId, ...roomRowScope(agentId) },
       relations: { rent_room: { price_rows: { contract_type: true } } },
     });
+    // QA item 8: a NESTYK lead's self owner room gives the rent (read like a rent room) and 1 month of commission.
+    const selfOwner = lead?.self_owner_room_id != null && isNestyk(agentId);
+    const room = lead?.rent_room ?? (selfOwner
+      ? selfOwnerRoomForLease(await this.db.getRepository(SelfOwnerRoomEntity).findOne({
+          where: { id: lead!.self_owner_room_id! },
+          relations: { prices: { contract_type: true } },
+        }))
+      : undefined);
     const { monthlyRent, leaseMonths } = pickBrokerRentFromRoom(
-      lead?.rent_room,
+      room,
       lead?.lease_duration_months,
     );
     const propertyLine = [
@@ -3418,7 +3426,7 @@ export class AgentContractsService {
       monthlyRent,
       leaseMonths,
       commissionFee: "",
-      commissionMonths: "",
+      commissionMonths: selfOwner ? "1" : "",
       landlordSignName: base.landlordSignName,
       brokerSignName: base.agentSignName,
       landlordSignaturePng: "",
@@ -3894,7 +3902,11 @@ export class AgentContractsService {
         }
       : null;
     if (type.form_kind === "broker_appointment" && rawData.brokerAppointment != null) {
-      brokerAppointment = validateBrokerAppointment(rawData.brokerAppointment);
+      // QA item 8: a self owner room's appointment must name its commission (amount or months, one of them).
+      const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: b.leadId, ...roomRowScope(agentId) });
+      brokerAppointment = validateBrokerAppointment(rawData.brokerAppointment, {
+        requireCommission: lead?.self_owner_room_id != null,
+      });
       delete rawData.brokerAppointment;
     }
     if (type.form_kind === "lease" && rawData.leaseAgreement != null) {

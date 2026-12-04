@@ -587,6 +587,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const noReadyReservationTenant =
     !tenant && !!pickerCandidates && !pickerCandidates.some((c) => !appointmentBlocked(c));
   const [leadId, setLeadId] = useState<number | null>(null);
+  // QA item 8: a self owner room's broker appointment must name its commission (the API checks it too).
+  const selfOwnerDeal = tenant?.selfOwnerRoomId != null;
   // D2: an offer the landlord confirmed for the chosen tenant's room fixes the letter's and the lease's numbers
   // (the API sets them whatever is typed), so those fields are locked here. The room is known from the contract
   // candidates; inside a tenant or an open draft it is not, and then the lead's confirmed offer is the booked room's
@@ -1629,7 +1631,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         setError(cn.selectTenant);
         return;
       }
-      const fieldErrors = brokerAppointmentFieldErrors(brokerForm, tc.validation);
+      const fieldErrors = brokerAppointmentFieldErrors(brokerForm, tc.validation, { requireCommission: selfOwnerDeal });
       if (Object.keys(fieldErrors).length) {
         setBrokerErrors(fieldErrors);
         setError(cn.brokerRequired);
@@ -2299,7 +2301,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 onChange={(next) => {
                   setBrokerForm(next);
                   if (Object.keys(brokerErrors).length)
-                    setBrokerErrors(brokerAppointmentFieldErrors(next, tc.validation));
+                    setBrokerErrors(brokerAppointmentFieldErrors(next, tc.validation, { requireCommission: selfOwnerDeal }));
                 }}
                 disabled={busy}
                 errors={brokerErrors}

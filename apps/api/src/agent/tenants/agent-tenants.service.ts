@@ -198,6 +198,7 @@ export class AgentTenantsService {
         "ยังไม่ระบุห้อง",
       room: (soRoom ? soRoom.room_number : t.lead?.rent_room?.room_id) || null,
       fullAddress,
+      selfOwnerRoomId: t.lead?.self_owner_room_id ?? null,
       contracts: contracts.filter((c) => c.tenantId === t.id),
     };
   }

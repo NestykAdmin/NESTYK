@@ -79,6 +79,7 @@ export const contractsZh: ContractCopy = {
     endAfterStart: '结束日期必须晚于开始日期',
     termEndsBeforeAnniversary: '结束日为满期前一天。例如 12 月 25 日开始、租 12 个月，到次年 12 月 24 日结束。',
     commissionEither: '佣金请选择按金额或按月数填写，二选一',
+    commissionPositive: '佣金必须是大于 0 的数字',
   },
   reservation: {
     fields: {

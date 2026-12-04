@@ -79,6 +79,7 @@ export const contractsEn: ContractCopy = {
     endAfterStart: 'End date must be after the start date',
     termEndsBeforeAnniversary: 'The end date is the day before the same day after the number of months. A lease starting 25 Dec for 12 months ends 24 Dec the next year.',
     commissionEither: 'Enter the commission as an amount or a number of months, not both',
+    commissionPositive: 'The commission must be a number greater than 0',
   },
   reservation: {
     fields: {

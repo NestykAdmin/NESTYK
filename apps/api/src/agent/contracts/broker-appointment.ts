@@ -49,8 +49,23 @@ function optionalPng(value: unknown, label: string): string {
   return value.startsWith("data:") ? value : `data:image/png;base64,${raw}`;
 }
 
+const COMMISSION_EITHER =
+  "เลือกค่าคอมเป็นจำนวนเงิน หรือจำนวนเดือนของค่าเช่าอย่างใดอย่างหนึ่ง";
+
+/** A positive amount or month count ("20,000", "1", "1.5"); false for anything else. */
+function positiveNumber(value: string): boolean {
+  if (!/^\d[\d,]*(\.\d+)?$/.test(value)) return false;
+  const n = Number(value.replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0;
+}
+
+/**
+ * QA item 8 (4 Dec 2026): a self owner room's appointment must name its commission, an amount or months of rent,
+ * exactly one of them (`requireCommission`). Agent appointments may still leave both blank.
+ */
 export function validateBrokerAppointment(
   input: unknown,
+  options: { requireCommission?: boolean } = {},
 ): BrokerAppointmentInput {
   if (!input || typeof input !== "object" || Array.isArray(input))
     throw new BadRequestException("กรุณาระบุข้อมูลสัญญาแต่งตั้งนายหน้า");
@@ -89,9 +104,13 @@ export function validateBrokerAppointment(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.issueDate))
     throw new BadRequestException("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
   if (out.commissionFee && out.commissionMonths)
-    throw new BadRequestException(
-      "เลือกค่าคอมเป็นจำนวนเงิน หรือจำนวนเดือนของค่าเช่าอย่างใดอย่างหนึ่ง",
-    );
+    throw new BadRequestException(COMMISSION_EITHER);
+  if (options.requireCommission) {
+    const value = out.commissionFee || out.commissionMonths;
+    if (!value) throw new BadRequestException(COMMISSION_EITHER);
+    if (!positiveNumber(value))
+      throw new BadRequestException("ค่าคอมต้องเป็นตัวเลขมากกว่า 0");
+  }
   // Sign-line names are not edited in UI: landlord uses ชื่อผู้ให้เช่า; broker keeps autofill.
   out.landlordSignName = out.landlordName;
   if (!out.brokerSignName) out.brokerSignName = out.brokerContact;
