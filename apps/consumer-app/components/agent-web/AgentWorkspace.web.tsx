@@ -23,6 +23,7 @@ import {
 import "./agent-workspace.css";
 import { WebDialog, WebMenu } from "./ui";
 import { AgentWorkspaceFooter } from "./AgentWorkspaceFooter";
+import { browserWheelEnv, forwardGutterWheel } from "./page-gutter-wheel";
 import { passwordIsStrong } from "../../lib/auth/password-rules";
 import { captchaSiteKey } from "../../lib/auth/captcha-site-key";
 import { CaptchaField } from "../../components/CaptchaField";
@@ -1733,6 +1734,13 @@ export function AgentWorkspacePage({
   scrollable = true,
 }: MobileModePageProps) {
   // No refresh button on the web (Mos 4 Nov 2026, D4): pages load fresh data when opened; the browser reload works too.
+  // A fixed page (a form scrolling in its own column): a wheel over the margins scrolls the form (QA 4 Dec 2026).
+  const scroller = useRef<HTMLElement | null>(null);
+  const onWheel = scrollable
+    ? undefined
+    : (event: React.WheelEvent<HTMLDivElement>) => {
+        forwardGutterWheel(event, event.currentTarget, browserWheelEnv, scroller);
+      };
   return (
     <div className="aw-page">
       {header ? (
@@ -1740,7 +1748,7 @@ export function AgentWorkspacePage({
           <WebContentContainer>{header}</WebContentContainer>
         </div>
       ) : null}
-      <div className={`aw-page-content ${scrollable ? "aw-page-scroll" : "aw-page-fixed"}`}>
+      <div className={`aw-page-content ${scrollable ? "aw-page-scroll" : "aw-page-fixed"}`} onWheel={onWheel}>
         <WebContentContainer fill>
           <div className="aw-page-body">{children}</div>
           {/* F1 footer (footer plan): scrolls with the page; left out on forms with a fixed action bar. */}

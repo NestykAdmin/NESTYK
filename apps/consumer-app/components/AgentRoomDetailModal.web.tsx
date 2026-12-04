@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { onGutterWheel } from "./agent-web/page-gutter-wheel";
 import { Modal } from "react-native";
 import Constants from "expo-constants";
 import { WebContentContainer } from "@nestyk/ui/web-content";
@@ -227,7 +228,7 @@ export function AgentRoomDetailModal({
                 </div>
               ) : room?.id === roomId ? (
                 editing ? (
-                  <div className="ard-editor">
+                  <div className="ard-editor" onWheel={onGutterWheel}>
                     <WebContentContainer fill>
                       <AgentRoomEditor
                         room={room}

@@ -2386,6 +2386,8 @@ export const MobileCreateListingWizardBody: React.FC<
       {showOverview ? (
         <Animated.View key="overview" entering={FadeIn.duration(150)} style={styles.formPane}>
           <ScrollView
+            // Web: the page CSS widens this scroll area over the grey margins (agent-workspace.css, QA 4 Dec 2026).
+            nativeID="listing-form-scroll"
             style={styles.formScroll}
             contentContainerStyle={styles.formScrollContent}
             showsVerticalScrollIndicator={false}
@@ -2568,6 +2570,7 @@ export const MobileCreateListingWizardBody: React.FC<
         >
       <ScrollView
         ref={formScrollRef}
+        nativeID="listing-form-scroll"
         style={styles.formScroll}
         contentContainerStyle={styles.formScrollContent}
         keyboardShouldPersistTaps="handled"
