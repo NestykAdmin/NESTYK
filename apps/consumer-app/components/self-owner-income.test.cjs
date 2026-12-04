@@ -132,11 +132,66 @@ test('demo hook: rows come from the demo contracts', () => {
   assert.ok(hook.rowsFor(last.year, last.month).length > 0);
 });
 
-test('i18n: awaiting review in 4 languages, th has no English', () => {
+test('unissued rooms are active self owner leases in the current Bangkok month, once per room', () => {
+  const lib = load();
+  const lease = (patch) => ({ apiId: 42, kind: 'lease', roomId: '40', roomTitle: '805', project: 'Ideo Q',
+    startDate: '2026-11-01', endDate: '2027-01-01', status: 'active', ...patch });
+  const contracts = [
+    lease(), lease({ apiId: 43, kind: 'renewal', status: 'ending_soon' }),
+    lease({ apiId: 44, roomId: '41', roomTitle: '806' }), lease({ apiId: 45, roomId: '42', startDate: '2026-12-01' }),
+    lease({ roomId: '43', endDate: '2026-11-25' }), lease({ roomId: '44', status: 'processing' }),
+    lease({ roomId: '45', apiId: undefined }), lease({ roomId: '46', kind: 'reservation' }),
+  ];
+  const bills = [
+    bill({ leaseContractId: 99, amount: 0 }), // Another lease of room 40 already has a bill.
+    bill({ selfOwnerRoomId: 41, period: '2026-10' }),
+    bill({ selfOwnerRoomId: null, leaseContractId: 44 }),
+  ];
+  assert.deepEqual(lib.unissuedSelfOwnerRooms(contracts, bills, 2026, 11, TODAY), [{ roomId: '41', roomTitle: '806', project: 'Ideo Q' }]);
+  assert.deepEqual(lib.unissuedSelfOwnerRooms(contracts, [], 2026, 11, TODAY).map((room) => room.roomId), ['40', '41']);
+  assert.deepEqual(lib.unissuedSelfOwnerRooms(contracts, bills, 2026, 10, TODAY), []);
+});
+
+test('unissued rooms wait for successful live data from both stores for the requested account', async () => {
+  const lib = load();
+  const income = lib.selfOwnerIncomeStore;
+  const contracts = lib.selfOwnerContractStore;
+  const rows = (account) => {
+    const hook = lib.useSelfOwnerIncome(account);
+    const { year, month } = hook.months.at(-1);
+    return hook.unissuedRoomsFor(year, month);
+  };
+  const lease = { id: 8, selfOwnerRoomId: 40, property: 'P', room: 'R', tenant: 'T', myParties: ['owner'],
+    formKind: 'lease', status: 'active', startDate: '2020-01-01', endDate: '2099-01-01' };
+  const partyApi = { list: async () => [lease] };
+  assert.deepEqual(rows('first'), []);
+  income.connect(backend({ list: async () => [] }), 'first');
+  contracts.connect(partyApi, 'first');
+  assert.deepEqual(rows('first'), []);
+  await tick();
+  assert.deepEqual(rows('first').map((item) => item.roomId), ['40']);
+  assert.deepEqual(rows('second'), []);
+  contracts.connect(partyApi, 'second');
+  await tick();
+  assert.deepEqual(rows('second'), []);
+  income.connect(backend({ list: async () => { throw new Error('offline'); } }), 'second');
+  await tick();
+  assert.deepEqual(rows('second'), []);
+  income.connect(backend({ list: async () => [] }), 'second');
+  await tick();
+  assert.deepEqual(rows('second').map((item) => item.roomId), ['40']);
+  contracts.connect({ list: async () => { throw new Error('offline'); } }, 'second');
+  await tick();
+  assert.deepEqual(rows('second'), []);
+});
+
+test('i18n: awaiting review and unissued bills in 4 languages', () => {
   for (const l of ['th', 'en', 'ja', 'zh']) {
     const inc = copyOf(l).selfOwnerIncome;
     assert.ok(typeof inc.awaiting_review === 'string' && inc.awaiting_review.trim(), `${l}.awaiting_review`);
+    assert.ok(typeof inc.billNotIssued === 'string' && inc.billNotIssued.trim(), `${l}.billNotIssued`);
   }
   const th = copyOf('th').selfOwnerIncome.awaiting_review;
   assert.equal(th, 'รอยืนยัน');
+  assert.equal(copyOf('th').selfOwnerIncome.billNotIssued, 'ยังไม่ออกบิล');
 });

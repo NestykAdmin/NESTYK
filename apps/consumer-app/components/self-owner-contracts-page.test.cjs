@@ -695,7 +695,7 @@ const byId = (list, id) => list.find(c => c.id === id);
 test('signing: who signs each kind; demo awaiting contracts wait only for the owner', () => {
   const l = lib();
   const list = contracts();
-  const want = { lease: ['owner', 'tenant'], renewal: ['owner', 'tenant'], broker_appointment: ['owner', 'broker'], reservation: ['owner', 'tenant'] };
+  const want = { lease: ['owner', 'tenant'], renewal: ['owner', 'tenant'], broker_appointment: ['owner', 'broker'], reservation: ['owner', 'tenant', 'broker'] };
   for (const c of list) assert.deepEqual(l.selfOwnerSigners(c), want[c.kind], c.id);
   for (const id of ['c-r5', 'c-r2-renewal']) {
     const c = byId(list, id);
@@ -778,6 +778,55 @@ const flowWeb = (props) => nodes(web('SelfOwnerContractSignFlow.web.tsx').SelfOw
 const flowPhone = (props) => nodes(phone('MobileSelfOwnerContractSignFlow.tsx').MobileSelfOwnerContractSignFlow({ all: contracts(), fmt: fmtStub, today, onSign() {}, onDone() {}, ...props }));
 const dataId = (tree, id) => tree.filter(n => n?.props?.['data-testid'] === id);
 const tid = (tree, id) => tree.filter(n => n?.props?.testID === id);
+
+test('reservation signing shows NESTYK and only offers the owner’s unsigned slot', () => {
+  const so = copyOf('th').selfOwnerContracts;
+  const contract = { ...byId(contracts(), 'c-r5-reservation'), status: 'awaiting_signature', signatures: { tenant: today } };
+  for (const render of [signingWeb, signingPhone]) {
+    const copy = texts(render({ contract }));
+    assert.ok(copy.includes('NESTYK'));
+    assert.ok(copy.includes(so.booker));
+    assert.ok(copy.includes(so.signAction));
+    const ownerSigned = lib().signSelfOwnerContract(contract, today);
+    assert.deepEqual(ownerSigned.signatures, { owner: today, tenant: today });
+    assert.equal(ownerSigned.status, 'awaiting_signature');
+    const waiting = texts(render({ contract: ownerSigned }));
+    assert.ok(waiting.includes(so.waitingOthers));
+    assert.ok(!waiting.includes(so.signAction));
+    const complete = lib().signSelfOwnerContract({ ...contract, signatures: { tenant: today, broker: today } }, today);
+    assert.equal(complete.status, 'active');
+    assert.ok(!texts(render({ contract: complete })).includes(so.waitingOthers));
+  }
+  for (const render of [flowWeb, flowPhone]) {
+    const preview = texts(render({ contract: { ...contract, id: 'reservation-summary' }, isDemoPreview: true }));
+    assert.ok(preview.includes('NESTYK'));
+    const incomplete = lib().signSelfOwnerContract(contract, today);
+    assert.ok(texts(render({ contract: incomplete, initialStep: 'done' })).includes(so.waitingOthers));
+    const complete = lib().signSelfOwnerContract({ ...contract, signatures: { tenant: today, broker: today } }, today);
+    assert.ok(texts(render({ contract: complete, initialStep: 'done' })).includes(so.signedAll));
+  }
+  for (const l of ['th', 'en', 'zh', 'ja']) assert.equal(copyOf(l).selfOwnerContracts.signerNestyk, 'NESTYK');
+});
+
+test('web and phone show unissued rooms below the bills only on the ready, live all view', () => {
+  const current = { year: 2026, month: 11 };
+  const earlier = { year: 2026, month: 10 };
+  const props = {
+    contracts: [], months: [earlier, current], isDemoPreview: false, status: 'ready',
+    rowsFor: () => [],
+    unissuedRoomsFor: (year, month) => month === current.month && year === current.year
+      ? [{ roomId: '98', roomTitle: 'E-98', project: 'QA Project' }] : [],
+  };
+  for (const render of [incomeWeb, incomePhone]) {
+    const base = texts(render(props));
+    assert.ok(base.includes('E-98'));
+    assert.ok(base.includes(copyOf('th').selfOwnerIncome.billNotIssued));
+    assert.deepEqual(base.filter((value) => value.startsWith('฿')), texts(render({ ...props, unissuedRoomsFor: undefined })).filter((value) => value.startsWith('฿')));
+    for (const state of [{ initialMonth: earlier }, { initialFilter: 'overdue' }, { status: 'loading' }, { status: 'error' }, { isDemoPreview: true }]) {
+      assert.ok(!texts(render({ ...props, ...state })).includes('E-98'));
+    }
+  }
+});
 const pillLabels = (tree) => tree.filter(n => n?.type === 'MobileStatusPill').map(p => p.props.label);
 const signedRoom = (roomId, signedOn) => {
   const list = lib().applySelfOwnerSignatures(contracts(), signedOn, today);
@@ -1143,6 +1192,38 @@ test('processing contract has no sign button, shows its badge and the signer lis
   assert.equal(tid(phoneTree, 'soc-sign').length, 0);
   assert.equal(byTestId(phoneTree, 'soc-signer-').length, 2);
   assert.ok(pillLabels(phoneTree).includes(so.status.processing));
+});
+
+test('web and phone describe the next step for an initial lease awaiting review', () => {
+  locale = 'th';
+  const label = 'เซ็นครบแล้ว รอ NESTYK ตรวจสัญญาและส่งมอบห้อง';
+  const so = copyOf().selfOwnerContracts;
+  const api = {
+    id: 42, selfOwnerRoomId: 7, myParties: ['owner'], property: 'Test project', room: 'Test room',
+    tenant: 'Test tenant', startDate: '2026-11-25', endDate: '2027-11-24',
+  };
+  for (const [formKind, status, expected] of [
+    ['lease', 'awaiting_agent_review', label],
+    ['lease', 'awaiting_deposit', so.status.processing],
+    ['lease', 'awaiting_handover', so.status.processing],
+    ['renewal', 'awaiting_agent_review', so.status.processing],
+    ['reservation', 'awaiting_agent_review', so.status.processing],
+  ]) {
+    const contract = lib().fromPartyContract({ ...api, formKind, status }, '2026-11-24');
+    const [room] = lib().groupSelfOwnerContracts([contract]);
+    const props = { room, all: [contract], onClose() {}, initialContractId: contract.id };
+    const webDetail = nodes(web('SelfOwnerContractsPage.web.tsx').SelfOwnerRoomContractsDialog(props));
+    const phoneDetail = nodes(phone('MobileSelfOwnerContractsScreen.tsx').MobileSelfOwnerRoomContracts(props));
+    for (const [platform, tree] of [['web', webDetail], ['phone', phoneDetail]]) {
+      const context = [platform, formKind, status].join(' ');
+      const badge = tree.find(n => n?.type === 'MobileStatusPill' && n.props.label === expected);
+      assert.ok(badge, context);
+      assert.equal(Boolean(badge.props.wrap), expected === label, context);
+    }
+  }
+  for (const lang of ['th', 'en', 'ja', 'zh']) {
+    assert.ok(copyOf(lang).selfOwnerContracts.awaitingLeaseReview?.trim(), lang);
+  }
 });
 
 test('processing filter: a chip on the phone and an option on the web, counted', () => {

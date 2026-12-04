@@ -7,6 +7,7 @@ import { LeadViewingEntity, type LeadViewingStatus } from '../../entities/lead-v
 import { RentRoomEntity } from '../../entities/rent-room.entity';
 import { actorRoomRef, assertLeadRoom, dealRoomLabel, findDealRoom, requireDealRoomRef, roomColumns, roomWhere } from '../deal-room';
 import { roomRowScope, userIdOf, type DealActor } from '../deal-scope';
+import { isRequestViewingNote } from '../../viewing-requests/request-deal-sync';
 
 const STATUSES: LeadViewingStatus[] = ['scheduled', 'done', 'cancelled'];
 const MAX_NOTE = 500;
@@ -184,6 +185,11 @@ export class LeadViewingsService {
     if (!row) throw new NotFoundException('Viewing not found');
     if (row.status !== 'scheduled' && (patch.scheduledAt || (patch.status && patch.status !== row.status))) {
       throw new ConflictException({ code: 'VIEWING_CLOSED', message: 'Only scheduled viewings can be moved or change status' });
+    }
+    // Review R3 #2 (Mos 4 Dec 2026): the request sync finds this viewing by its note; an edited note would make the
+    // next sync insert a second viewing. The same note sent back (a form resending every field) is fine.
+    if (patch.note !== undefined && patch.note !== row.note && isRequestViewingNote(row.note)) {
+      throw new ConflictException({ code: 'VIEWING_NOTE_LOCKED', message: 'หมายเหตุของนัดที่มาจากคำร้องนัดดูห้องแก้ไม่ได้' });
     }
     await this.viewings.manager.transaction(async (em) => {
       await em.getRepository(LeadViewingEntity).update(

@@ -354,7 +354,8 @@ export async function uploadAgreementAttachment(
   }
 }
 
-export async function getFinancialDocumentDefaults(id: number, kind: import('@nestyk/types').FinancialDocumentKind): Promise<import('@nestyk/types').FinancialDocumentInput> {
+/** A booking receipt's defaults also say whether the reservation has a power of attorney (D11: the agent may receive). */
+export async function getFinancialDocumentDefaults(id: number, kind: import('@nestyk/types').FinancialDocumentKind): Promise<import('@nestyk/types').FinancialDocumentInput & { powerOfAttorney?: boolean }> {
   await ensureAgentSession();
   return apiGet(`/agent/contracts/${id}/financial-documents/${kind}`);
 }

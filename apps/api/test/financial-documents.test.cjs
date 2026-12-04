@@ -152,7 +152,8 @@ function serviceFixture({ denied = false, failUpdate = false } = {}) {
   };
   const db = {
     getRepository: () => repo,
-    transaction: async (fn) => fn({ getRepository: () => repo }),
+    // D11: receipt defaults look up the reservation's power of attorney (none attached here).
+    transaction: async (fn) => fn({ getRepository: () => repo, find: async () => [] }),
   };
   const storage = {
     upload: async () => {

@@ -393,7 +393,12 @@ export function DealOfferSection({
                   {oc.send}
                 </MobileButton>
               ) : null}
-              {!offer.landlordInApp ? <Text style={{ ...text, fontSize: 13 }}>{oc.noLandlordApp}</Text> : null}
+              {!offer.landlordInApp ? (
+                <Text style={{ ...text, fontSize: 13 }}>
+                  {/* Jom with QA, 4 Dec 2026: a self owner only views and signs; NESTYK records its agreement. */}
+                  {offer.roomKind === "self_owner" ? oc.selfOwnerRecord : oc.noLandlordApp}
+                </Text>
+              ) : null}
               {recording ? (
                 <View style={{ gap: 8 }}>
                   <Text style={text}>{oc.recordTitle}</Text>

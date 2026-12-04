@@ -79,6 +79,7 @@ export const contractsJa: ContractCopy = {
     endAfterStart: '終了日は開始日より後にしてください',
     termEndsBeforeAnniversary: '終了日は期間満了の前日です。例えば 12 月 25 日開始の 12 か月は翌年 12 月 24 日に終わります。',
     commissionEither: '仲介手数料は金額か月数のどちらか一方を入力してください',
+    commissionPositive: '仲介手数料は0より大きい数値で入力してください',
   },
   reservation: {
     fields: {
@@ -575,6 +576,7 @@ export const contractsJa: ContractCopy = {
     send: 'アプリで貸主に確認を依頼',
     sentHint: '貸主に送信しました。条件を編集すると、貸主には最新の内容が表示されます',
     noLandlordApp: 'この部屋の貸主はアプリのアカウントがありません。貸主に確認してから、確認を記録してください',
+    selfOwnerRecord: 'オーナーが自分で掲載した部屋のため、オーナーはアプリで確認しません。NESTYKがオーナーに確認してから、確認を記録してください',
     record: '貸主の確認を記録',
     recordTitle: '貸主はどの方法で確認しましたか',
     methods: {

@@ -1687,6 +1687,9 @@ export class AgentContractsService {
       if (!saved.invoice)
         throw new BadRequestException("กรุณาสร้างใบแจ้งหนี้ก่อนสร้างใบเสร็จ");
       const prev = saved.receipt;
+      // D11: the form offers the agent as the receiver only when the reservation has a power of attorney, so the
+      // choice is not first refused on submit (QA 2 Dec 2026, deal #21: HTTP 400 POWER_OF_ATTORNEY_REQUIRED).
+      const powerOfAttorney = await this.db.transaction((manager) => this.hasPowerOfAttorney(manager, [c.id]));
       return {
         ...saved.invoice,
         documentNo: prev?.documentNo || base.documentNo,
@@ -1696,6 +1699,7 @@ export class AgentContractsService {
         paymentDetails: prev?.paymentDetails || (c.payment_submitted_at ? saved.invoice.paymentDetails || 'ตามสลิปการชำระเงินที่แนบ' : ''),
         receiverName: prev?.receiverName || '',
         notes: prev?.notes || '',
+        powerOfAttorney,
       };
     }
     return base;
@@ -3383,8 +3387,16 @@ export class AgentContractsService {
       where: { id: leadId, ...roomRowScope(agentId) },
       relations: { rent_room: { price_rows: { contract_type: true } } },
     });
+    // QA item 8: a NESTYK lead's self owner room gives the rent (read like a rent room) and 1 month of commission.
+    const selfOwner = lead?.self_owner_room_id != null && isNestyk(agentId);
+    const room = lead?.rent_room ?? (selfOwner
+      ? selfOwnerRoomForLease(await this.db.getRepository(SelfOwnerRoomEntity).findOne({
+          where: { id: lead!.self_owner_room_id! },
+          relations: { prices: { contract_type: true } },
+        }))
+      : undefined);
     const { monthlyRent, leaseMonths } = pickBrokerRentFromRoom(
-      lead?.rent_room,
+      room,
       lead?.lease_duration_months,
     );
     const propertyLine = [
@@ -3414,7 +3426,7 @@ export class AgentContractsService {
       monthlyRent,
       leaseMonths,
       commissionFee: "",
-      commissionMonths: "",
+      commissionMonths: selfOwner ? "1" : "",
       landlordSignName: base.landlordSignName,
       brokerSignName: base.agentSignName,
       landlordSignaturePng: "",
@@ -3890,7 +3902,11 @@ export class AgentContractsService {
         }
       : null;
     if (type.form_kind === "broker_appointment" && rawData.brokerAppointment != null) {
-      brokerAppointment = validateBrokerAppointment(rawData.brokerAppointment);
+      // QA item 8: a self owner room's appointment must name its commission (amount or months, one of them).
+      const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: b.leadId, ...roomRowScope(agentId) });
+      brokerAppointment = validateBrokerAppointment(rawData.brokerAppointment, {
+        requireCommission: lead?.self_owner_room_id != null,
+      });
       delete rawData.brokerAppointment;
     }
     if (type.form_kind === "lease" && rawData.leaseAgreement != null) {

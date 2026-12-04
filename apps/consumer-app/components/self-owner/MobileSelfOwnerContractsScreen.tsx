@@ -21,7 +21,7 @@ import {
   type SelfOwnerRoomContracts,
   type SelfOwnerSignResult,
 } from '../../lib/self-owner-contracts';
-import { contractDetailView, contractParty } from './contract-detail-rows';
+import { contractDetailView, contractParty, contractStatusLabel } from './contract-detail-rows';
 import { MobileSelfOwnerPager } from './MobileSelfOwnerPager';
 import { MobileSkeletonCards } from './MobileSkeletonCards';
 import { MobileLoadError } from './MobileLoadError';
@@ -114,7 +114,7 @@ export function MobileSelfOwnerRoomContracts({
   const period = (c: SelfOwnerContract) => interpolate(so.period, { start: fmt.day(c.startDate), end: fmt.day(c.endDate) });
   const status = (c: SelfOwnerContract) => (
     <View style={styles.row}>
-      <StatusBadge label={isFulfilledReservation(c) ? so.fulfilled : so.status[c.status]} intent={STATUS_INTENT[c.status]} />
+      <StatusBadge label={isFulfilledReservation(c) ? so.fulfilled : contractStatusLabel(c, so)} intent={STATUS_INTENT[c.status]} wrap={c.awaitingLeaseReview} />
       {c.daysLeft !== undefined ? <Text style={[styles.small, { color: muted }]}>{interpolate(so.daysLeft, { n: c.daysLeft })}</Text> : null}
     </View>
   );
@@ -178,7 +178,7 @@ export function MobileSelfOwnerRoomContracts({
                     <View style={[styles.kind, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                       <Text style={[styles.small, { color: ink }]}>{so.kind[open.kind]}</Text>
                     </View>
-                    <StatusBadge label={isFulfilledReservation(open) ? so.fulfilled : so.status[open.status]} intent={STATUS_INTENT[open.status]} />
+                    <StatusBadge label={isFulfilledReservation(open) ? so.fulfilled : contractStatusLabel(open, so)} intent={STATUS_INTENT[open.status]} wrap={open.awaitingLeaseReview} />
                   </View>
                   <View>
                     <Text style={[styles.period, { color: ink }]}>{view.period}</Text>
@@ -365,7 +365,7 @@ export function MobileSelfOwnerContractsScreen({ contracts, isDemoPreview, initi
         >
           <View style={styles.row}>
             <Text style={[styles.body, styles.flex, { color: ink }]} numberOfLines={1}>{r.roomTitle}</Text>
-            <StatusBadge label={so.status[c.status]} intent={STATUS_INTENT[c.status]} />
+            <StatusBadge label={contractStatusLabel(c, so)} intent={STATUS_INTENT[c.status]} wrap={c.awaitingLeaseReview} />
           </View>
           <Text style={small} numberOfLines={1}>{`${tenant} · ${r.project}`}</Text>
           <View style={styles.row}>

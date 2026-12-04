@@ -272,6 +272,11 @@ test('the landlord confirms only an offer sent to them, for their own room; some
   assert.deepEqual([recorded.confirmationNote, recorded.confirmedByName, recorded.coBrokeAgentName, recorded.coBroke, recorded.confirmationMethod],
     [null, null, null, true, 'phone']);
   assert.equal(recorded.leadName, 'Lead A', 'the tenant\'s name is shown (Aof: the landlord sees who the offer is for)');
+  // Review R4 (Mos 4 Dec 2026): offers on an agent's room are not the self owner role's to see or confirm.
+  const selfOwnerOnly = { agentRooms: false, selfOwnerRooms: true };
+  assert.deepEqual(await other.service.listForLandlord(50, selfOwnerOnly), []);
+  await assert.rejects(() => other.service.confirmAsLandlord(50, 5, { revision: 1 }, selfOwnerOnly), (e) => e.getStatus() === 404);
+  assert.equal(other.state.offers.find((o) => o.id === 5).status, 'awaiting_landlord');
 });
 
 test('an offer for a room whose landlord has no app account cannot be sent; the agent records the confirmation', async () => {
@@ -366,7 +371,8 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
     { provide: AgentContractsService, useValue: {} },
     { provide: AgreementAttachmentsService, useValue: {} },
     { provide: AuthService, useValue: { findBySupabaseUserId: async (id) => ({ id: Number(id) }),
-      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : ['tenant'] }) } },
+      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : id === 52 ? ['self_owner']
+        : id === 53 ? ['landlord', 'self_owner'] : ['tenant'] }) } },
   ] })(TestModule);
   const app = await NestFactory.create(TestModule, { logger: false }); await app.listen(0, '127.0.0.1'); t.after(() => app.close());
   const base = await app.getUrl();
@@ -385,9 +391,16 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
   for (const [method, path] of [['GET', '/contracts/mine/deal-offers'], ['POST', '/contracts/mine/deal-offers/5/confirm']]) {
     assert.equal((await fetch(base + path, as(9, method, {}))).status, 403, `${path} tenant`);
     assert.equal((await fetch(base + path, as(7, method, {}))).status, 403, `${path} agent`);
-    assert.equal((await fetch(base + path, as(50, method, { revision: 2 }))).status, 200, path);
+    for (const user of [50, 53]) assert.equal((await fetch(base + path, as(user, method, { revision: 2 }))).status, 200, `${path} ${user}`);
+    // Jom with QA, 4 Dec 2026: a self owner only views and signs. Its contracts page may list offers (the service
+    // gives it none, below), but confirming is the landlord role's only.
+    assert.equal((await fetch(base + path, as(52, method, { revision: 2 }))).status, method === 'GET' ? 200 : 403, `${path} self owner`);
   }
-  assert.deepEqual(calls, [['listForLandlord', 50], ['confirmAsLandlord', 50, 5, { revision: 2 }]]);
+  const landlord = { agentRooms: true, selfOwnerRooms: false }, selfOwner = { agentRooms: false, selfOwnerRooms: true };
+  const both = { agentRooms: true, selfOwnerRooms: true };
+  assert.deepEqual(calls, [
+    ['listForLandlord', 50, landlord], ['listForLandlord', 53, both], ['listForLandlord', 52, selfOwner],
+    ['confirmAsLandlord', 50, 5, { revision: 2 }, landlord], ['confirmAsLandlord', 53, 5, { revision: 2 }, both]]);
 });
 
 // D2 round 2 (AC-2.4, Aof 26 Oct 2026): a confirmed offer changes with a reason and how the landlord agreed (the

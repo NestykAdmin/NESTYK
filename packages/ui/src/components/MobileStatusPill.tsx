@@ -60,17 +60,19 @@ export function pillToneFor(tone: MobileStatusPillToneKey | MobileStatusPillTone
 export function MobileStatusPill({
   label,
   tone = 'slate',
+  wrap = false,
   style,
 }: {
   label: string;
   tone?: MobileStatusPillToneKey | MobileStatusPillTone;
+  wrap?: boolean;
   style?: ViewStyle;
 }) {
   const isDark = useMobileThemeOptional()?.isDark ?? false;
   const colors: MobileStatusPillTone = pillToneFor(tone, isDark);
   return (
-    <View style={[styles.pill, { backgroundColor: colors.bg }, colors.border ? { borderWidth: 1, borderColor: colors.border } : null, style]}>
-      <Text style={[styles.label, { color: colors.fg }]} numberOfLines={1}>
+    <View style={[styles.pill, { backgroundColor: colors.bg }, colors.border ? { borderWidth: 1, borderColor: colors.border } : null, wrap && styles.wrap, style]}>
+      <Text style={[styles.label, { color: colors.fg }]} numberOfLines={wrap ? undefined : 1}>
         {label}
       </Text>
     </View>
@@ -85,6 +87,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     maxWidth: 140,
   },
+  wrap: { maxWidth: 220, flexShrink: 1 },
   label: {
     fontFamily: tokens.typography.native.body,
     fontSize: 12,

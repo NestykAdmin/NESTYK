@@ -5,6 +5,10 @@ import { ownerCanSign, selfOwnerSigners, type SelfOwnerContract, type SelfOwnerS
 type ContractsCopy = ReturnType<typeof useLocale>['t']['selfOwnerContracts'];
 type Format = { money: (amount: number) => string; day: (ymd: string) => string };
 
+export function contractStatusLabel(contract: SelfOwnerContract, copy: ContractsCopy): string {
+  return contract.awaitingLeaseReview ? copy.awaitingLeaseReview : copy.status[contract.status];
+}
+
 /** One money (or date) tile: a label, the value, and an optional note under it ("2 เดือน"). */
 export type ContractTile = { label: string; value: string; note?: string };
 
@@ -116,8 +120,9 @@ export type ContractSigningView = {
 };
 
 export function contractSigningView(contract: SelfOwnerContract, so: ContractsCopy, day: (ymd: string) => string): ContractSigningView {
+  const reservation = contract.kind === 'reservation';
   const labelOf = (signer: SelfOwnerSigner) =>
-    signer === 'owner' ? so.signerOwner : signer === 'broker' ? so.signerBroker : contract.kind === 'reservation' ? so.booker : so.tenant;
+    signer === 'owner' ? so.signerOwner : signer === 'broker' ? (reservation ? so.signerNestyk : so.signerBroker) : reservation ? so.booker : so.tenant;
   const nameOf = (signer: SelfOwnerSigner) => (signer === 'owner' ? '' : signer === 'broker' ? contract.broker?.company ?? '' : contract.tenantName);
   const rows = selfOwnerSigners(contract).map((signer) => {
     const on = contract.signatures?.[signer];
@@ -126,6 +131,6 @@ export function contractSigningView(contract: SelfOwnerContract, so: ContractsCo
   return {
     rows,
     canSign: ownerCanSign(contract),
-    waiting: contract.status === 'awaiting_signature' && !!contract.signatures?.owner,
+    waiting: contract.status === 'awaiting_signature' && !!contract.signatures?.owner && rows.some((row) => !row.signed),
   };
 }

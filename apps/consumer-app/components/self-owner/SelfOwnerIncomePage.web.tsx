@@ -35,7 +35,7 @@ export function monthIndex(months: SelfOwnerIncomePageProps["months"], month?: S
  * Self owner income web page (UI round, 24 Nov 2026, ClickUp z8rcteng6f): which rooms paid this month's rent and which
  * have not. Read only; demo data until the admin side and its API exist. Same rows as the Dashboard's rent section.
  */
-export function SelfOwnerIncomePage({ contracts, rowsFor, months, isDemoPreview, initialMonth, now, initialFilter = "all", initialPage = 1, status = "demo", onRetry }: SelfOwnerIncomePageProps) {
+export function SelfOwnerIncomePage({ contracts, rowsFor, unissuedRoomsFor, months, isDemoPreview, initialMonth, now, initialFilter = "all", initialPage = 1, status = "demo", onRetry }: SelfOwnerIncomePageProps) {
   // Amounts, rows and month changes only once the rent is in (Jom 25 Nov 2026).
   const ready = status !== "loading" && status !== "error";
   const { t, locale } = useLocale();
@@ -60,6 +60,8 @@ export function SelfOwnerIncomePage({ contracts, rowsFor, months, isDemoPreview,
     () => (shownMonth ? (rowsFor ? rowsFor(shownMonth.year, shownMonth.month) : selfOwnerRentForMonth(contracts, shownMonth.year, shownMonth.month, now)) : []),
     [contracts, rowsFor, shownMonth, now],
   );
+  const unissued = status === "ready" && !isDemoPreview && filter === "all" && shownMonth
+    ? unissuedRoomsFor?.(shownMonth.year, shownMonth.month) ?? [] : [];
   // The summary adds up the whole month, whatever the filter; the table shows 24 rows a page, like "my rooms" (Jom 25 Nov 2026).
   const sum = summarizeRent(rows);
   const counts = countSelfOwnerRent(rows);
@@ -170,7 +172,7 @@ export function SelfOwnerIncomePage({ contracts, rowsFor, months, isDemoPreview,
           ))}
         </div>
       )}
-      <div className="awr-table-card">
+      {rows.length > 0 || unissued.length === 0 ? <div className="awr-table-card">
         <WebTable
           label={monthLabel}
           columns={columns}
@@ -184,9 +186,20 @@ export function SelfOwnerIncomePage({ contracts, rowsFor, months, isDemoPreview,
           empty={{ title: inc.empty }}
           testID="self-owner-income-table"
         />
-      </div>
+      </div> : null}
       {ready ? (
         <SelfOwnerWebPager current={current} pages={pages} total={shown.length} size={size} onPage={(next) => setPage(clampPage(next, shown.length, size))} />
+      ) : null}
+      {unissued.length > 0 ? (
+        <ul className="soi-unissued awr-table-card">
+          {unissued.map((room) => (
+            <li key={room.roomId}>
+              <strong>{room.roomTitle}</strong>
+              <span>{room.project}</span>
+              <span>{inc.billNotIssued}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );

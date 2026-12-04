@@ -79,6 +79,7 @@ export const contractsEn: ContractCopy = {
     endAfterStart: 'End date must be after the start date',
     termEndsBeforeAnniversary: 'The end date is the day before the same day after the number of months. A lease starting 25 Dec for 12 months ends 24 Dec the next year.',
     commissionEither: 'Enter the commission as an amount or a number of months, not both',
+    commissionPositive: 'The commission must be a number greater than 0',
   },
   reservation: {
     fields: {
@@ -575,6 +576,7 @@ export const contractsEn: ContractCopy = {
     send: 'Send to the landlord to confirm in the app',
     sentHint: 'Sent to the landlord. If you edit the offer, the landlord sees the latest version',
     noLandlordApp: 'The landlord of this room has no app account. Confirm with the landlord, then record the confirmation',
+    selfOwnerRecord: 'The owner listed this room themselves and does not confirm in the app. NESTYK confirms with the owner, then records the confirmation',
     record: 'Record the landlord\'s confirmation',
     recordTitle: 'How did the landlord confirm?',
     methods: {

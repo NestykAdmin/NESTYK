@@ -38,7 +38,7 @@ test('confirmLeave is optional and replaces the alert when given', () => {
 const step8 = code.slice(code.indexOf('{step === 8 && ('), code.indexOf('{errors.ownerPick ?', code.indexOf('{step === 8 && (')));
 
 test('the three new props are optional', () => {
-  assert.match(props, /copyOverrides\?: Partial<Record<'listingTitle' \| 'listingTitleHint' \| 'listingTitlePlaceholder' \| 'sourceSection' \| 'contactStepTitle' \| 'visibilityPrivateHint', string>>;/);
+  assert.match(props, /copyOverrides\?: Partial<Record<'listingTitle' \| 'listingTitleHint' \| 'listingTitlePlaceholder' \| 'sourceSection' \| 'contactStepTitle' \| 'visibilityPrivateHint' \| 'setupHubHint' \| 'editSections', string>>;/);
   assert.match(props, /listingTitleOptional\?: boolean;/);
   assert.match(props, /ownerContact\?: \{ name: string; phone: string \};/);
 });

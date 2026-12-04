@@ -3,7 +3,13 @@
 // Rooms A, B and C are the first 3 self owner rooms of qa-self-owner (by id). What is made comes from the pure planner
 // scripts/self-owner-contracts-plan.cjs (test/self-owner-contracts-seed.test.cjs); this file only reads and writes.
 // Usage (from apps/api):
-//   node scripts/db-self-owner-contracts.cjs [--env=.env.api] [--check] [--today=YYYY-MM-DD]
+//   node scripts/db-self-owner-contracts.cjs [--env=.env.api] [--check] [--today=YYYY-MM-DD] [--target=dev] [--create-rooms]
+//   --target=dev   QA item 9 (Jom 4 Dec 2026): seed NESTYK - Dev instead of the local DB. Only that project is accepted
+//                  (DATABASE_URL and SUPABASE_URL are checked, PROD and SIT refused), and only the rooms of
+//                  qa-self-owner named E2E-SO-DEV-<n> are used. Put the dev values in their own env file, e.g.
+//                  --env=.env.api.dev-seed (ignored by git), and run --check first.
+//   --create-rooms make the missing QA rooms E2E-SO-DEV-1..6 for qa-self-owner, copied from its first room (private,
+//                  same building and price). With 6 rooms the seed adds the QA cases D, E and F (self-owner-contracts-plan.cjs).
 //   --check  read the DB, print the plan and what would be removed, write nothing (read-only transaction; no storage calls)
 //   --today  plan relative to this Bangkok day (default: today in Bangkok); keep it close to today, the API checks
 //            the broker appointment's age and the renewal window against the real date
@@ -26,10 +32,19 @@ require('dotenv').config({
   quiet: true,
 });
 const check = process.argv.includes('--check');
+const targetArg = process.argv.find((a) => a.startsWith('--target='))?.slice('--target='.length);
+if (targetArg != null && targetArg !== 'dev') {
+  console.error('db:self-owner-contracts: --target accepts only "dev"');
+  process.exit(1);
+}
+const targetDev = targetArg === 'dev';
+const createRooms = process.argv.includes('--create-rooms');
 const todayArg = process.argv.find((a) => a.startsWith('--today='))?.slice('--today='.length);
 
 // Registers the .ts loader too (same options as the API tests).
-const { planSelfOwnerContracts, assertCreator, assertLocalDatabase, SEED_MARK, ROOMS_NEEDED } = require('./self-owner-contracts-plan.cjs');
+const {
+  planSelfOwnerContracts, assertCreator, assertLocalDatabase, assertDevTarget, qaRoomsOf, SEED_MARK, ROOMS_NEEDED, ROOMS_FOR_QA_CASES,
+} = require('./self-owner-contracts-plan.cjs');
 
 const FORM_KINDS = ['lease', 'renewal', 'broker_appointment', 'reservation'];
 // SUPABASE_URL (storage, HTTP): the URL's own hostname is what the client connects to.
@@ -210,6 +225,8 @@ async function previousRun(db, adminId) {
     'SELECT id FROM public.property_owners WHERE created_by_user_id = $1 AND note = $2 ORDER BY id',
     [adminId, SEED_MARK],
   )).rows.map((r) => r.id);
+  // The deal offers of those leads (their RESTRICT key would stop the lead delete), and their revisions.
+  const offers = (await db.query('SELECT id FROM public.deal_offers WHERE lead_id = ANY($1::int[]) ORDER BY id', [leads])).rows.map((r) => r.id);
   // Single-column foreign keys from other tables to lease_contracts (agreement_documents, agreement_signatures, ...).
   const childFks = (await db.query(
     `SELECT format('%I.%I', n.nspname, cl.relname) AS tbl, a.attname AS col, cl.oid AS relid
@@ -262,7 +279,7 @@ async function previousRun(db, adminId) {
       if (n) fail(`${n} row(s) of ${ref.tbl} point at ${child.tbl} rows of the previous seed; remove them by hand first`);
     }
   }
-  return { contracts, ids, tenants, leads, tenancies, owners, children, paths: [...paths] };
+  return { contracts, ids, tenants, leads, tenancies, owners, offers, children, paths: [...paths] };
 }
 
 async function deletePrevious(db, prev) {
@@ -278,6 +295,10 @@ async function deletePrevious(db, prev) {
     await db.query("DELETE FROM public.lease_contracts WHERE id = ANY($1::int[]) AND agreement_kind = 'renewal'", [ids]);
     await db.query('DELETE FROM public.lease_contracts WHERE id = ANY($1::int[])', [ids]);
   }
+  if (prev.offers.length) {
+    await db.query('DELETE FROM public.deal_offer_revisions WHERE deal_offer_id = ANY($1::int[])', [prev.offers]);
+    await db.query('DELETE FROM public.deal_offers WHERE id = ANY($1::int[])', [prev.offers]);
+  }
   if (prev.leads.length) await db.query('UPDATE public.leads SET tenant_id = NULL WHERE id = ANY($1::int[])', [prev.leads]);
   if (prev.tenancies.length) await db.query('DELETE FROM public.room_tenancies WHERE id = ANY($1::int[])', [prev.tenancies]);
   if (prev.tenants.length) await db.query('DELETE FROM public.tenants WHERE id = ANY($1::int[])', [prev.tenants]);
@@ -285,37 +306,84 @@ async function deletePrevious(db, prev) {
   if (prev.owners.length) await db.query('DELETE FROM public.property_owners WHERE id = ANY($1::int[])', [prev.owners]);
 }
 
+/**
+ * --create-rooms: the missing QA rooms E2E-SO-DEV-1..6 of the owner, each a copy of the owner's first QA room (same
+ * building, type, size and prices), private, with a description saying the seed made it. Returns the names made.
+ */
+async function createQaRooms(db, ownerId, rows, wanted) {
+  const template = rows[0];
+  if (!template) fail('--create-rooms needs one room of qa-self-owner to copy (E2E-SO-DEV-1); add it in the app first');
+  // Dev: the missing names of E2E-SO-DEV-1..6. Local: as many new rooms as it takes to reach 6, named after the count.
+  const have = new Set(rows.map((r) => String(r.room_name).trim()));
+  const names = targetDev
+    ? Array.from({ length: wanted }, (_, i) => `E2E-SO-DEV-${i + 1}`).filter((n) => !have.has(n))
+    : Array.from({ length: Math.max(0, wanted - rows.length) }, (_, i) => `E2E-SO-DEV-${rows.length + i + 1}`);
+  if (!names.length || check) return names;
+  const columns = async (table, skip) => (await db.query(
+    `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
+    [table],
+  )).rows.map((r) => r.column_name).filter((c) => !skip.includes(c));
+  const roomCols = await columns('self_owner_rooms', ['id', 'room_name', 'visibility', 'listing_description', 'created_at', 'updated_at']);
+  const priceCols = await columns('self_owner_room_prices', ['id', 'room_id', 'created_at', 'updated_at']);
+  for (const name of names) {
+    const id = (await db.query(
+      `INSERT INTO public.self_owner_rooms (${roomCols.map(ident).join(', ')}, room_name, visibility, listing_description)
+       SELECT ${roomCols.map(ident).join(', ')}, $2, 'private', $3 FROM public.self_owner_rooms WHERE id = $1 AND owner_user_id = $4
+       RETURNING id`,
+      [template.id, name, `QA seed room (scripts/db-self-owner-contracts.cjs, copy of ${template.room_name})`, ownerId],
+    )).rows[0]?.id;
+    if (!id) fail(`could not copy room ${template.id}`);
+    await db.query(
+      `INSERT INTO public.self_owner_room_prices (room_id, ${priceCols.map(ident).join(', ')})
+       SELECT $2, ${priceCols.map(ident).join(', ')} FROM public.self_owner_room_prices WHERE room_id = $1`,
+      [template.id, id],
+    );
+  }
+  return names;
+}
+
 // ---- main ----
 
 async function main() {
   const dbUrl = env('DATABASE_URL');
   if (env('ALLOW_SELF_OWNER_CONTRACT_SEED') !== 'true')
-    fail('ALLOW_SELF_OWNER_CONTRACT_SEED=true is not set in the env file (local DB only, never set it for dev/prod)');
+    fail('ALLOW_SELF_OWNER_CONTRACT_SEED=true is not set in the env file (local DB, or NESTYK - Dev with --target=dev; never prod)');
   if (!dbUrl) fail('DATABASE_URL is required');
-  // What pg will connect to (its own parser: ?host= / ?hostaddr= / ?port= override the URL's host and port).
-  let target;
-  try {
-    target = assertLocalDatabase(dbUrl);
-  } catch (error) {
-    fail(`${error.message}; this seed runs only against the local DB (127.0.0.1:54422)`);
-  }
   const supaUrl = env('SUPABASE_URL');
-  if (!check) {
-    if (!supaUrl || !env('SUPABASE_SERVICE_ROLE_KEY')) fail('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required (contract storage)');
-    if (!LOCAL_HOSTS.has(hostOf(supaUrl, 'SUPABASE_URL')))
-      fail(`SUPABASE_URL points at ${hostOf(supaUrl, 'SUPABASE_URL')}; uploads go only to the local Supabase`);
+  let target;
+  if (targetDev) {
+    // QA item 9: NESTYK - Dev only; both URLs are checked before anything connects.
+    try {
+      target = assertDevTarget(dbUrl, supaUrl);
+    } catch (error) {
+      fail(error.message);
+    }
+    if (!check && !env('SUPABASE_SERVICE_ROLE_KEY')) fail('SUPABASE_SERVICE_ROLE_KEY is required (contract storage)');
+  } else {
+    // What pg will connect to (its own parser: ?host= / ?hostaddr= / ?port= override the URL's host and port).
+    try {
+      target = assertLocalDatabase(dbUrl);
+    } catch (error) {
+      fail(`${error.message}; without --target=dev this seed runs only against the local DB (127.0.0.1:54422)`);
+    }
+    if (!check) {
+      if (!supaUrl || !env('SUPABASE_SERVICE_ROLE_KEY')) fail('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required (contract storage)');
+      if (!LOCAL_HOSTS.has(hostOf(supaUrl, 'SUPABASE_URL')))
+        fail(`SUPABASE_URL points at ${hostOf(supaUrl, 'SUPABASE_URL')}; without --target=dev uploads go only to the local Supabase`);
+    }
   }
   const today = todayArg ?? bangkokToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) fail('--today must be YYYY-MM-DD');
   const domain = (env('TEST_USER_EMAIL_DOMAIN') || 'nestyk.test').toLowerCase();
 
-  console.log(`Target: ${target.host}:${target.port}${check ? ' (check only, read-only transaction)' : ''} · today ${today}`);
+  console.log(`Target: ${targetDev ? 'NESTYK - Dev ' : ''}${target.host}:${target.port}${check ? ' (check only, read-only transaction)' : ''} · today ${today}`);
   // reflect-metadata before the services (their decorators read it). Agent helpers: contract numbers and contract terms.
   require('reflect-metadata');
   const { nextContractNo, formatContractNo, parseContractSeq, contractNoPrefix, validateContract } =
     require('../src/agent/contracts/agent-contracts.service.ts');
 
-  const db = new Client({ connectionString: dbUrl, ssl: false });
+  // Same TLS setting as the API's own connection to a hosted DB (src/database/database.module.ts).
+  const db = new Client({ connectionString: dbUrl, ssl: targetDev ? { rejectUnauthorized: false } : false });
   await db.connect();
   const uploaded = [];
   let storage = null;
@@ -341,14 +409,22 @@ async function main() {
       console.warn(`Warning: ${emails.tenant} has no tenant role (roles ${tenant.roles.join(',') || '-'})`);
     console.log(`Creator ${emails.admin} id=${admin.id} [${admin.roles.join(',')}] · owner ${emails.owner} id=${owner.id} · tenant ${emails.tenant} id=${tenant.id}`);
 
-    const roomRows = await selfOwnerRooms(db, owner.id);
-    const labels = ['A', 'B', 'C'];
+    const ownRooms = async () => (targetDev ? qaRoomsOf(await selfOwnerRooms(db, owner.id)) : await selfOwnerRooms(db, owner.id));
+    let roomRows = await ownRooms();
+    const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+    let toCreate = [];
+    if (createRooms) {
+      toCreate = await createQaRooms(db, owner.id, roomRows, ROOMS_FOR_QA_CASES);
+      if (toCreate.length) console.log(`${check ? 'Would create' : 'Created'} room(s): ${toCreate.join(', ')} (copies of ${roomRows[0].room_name})`);
+      if (check) roomRows = [...roomRows, ...toCreate.map((name, i) => ({ ...roomRows[0], id: -(i + 1), room_name: name }))];
+      else if (toCreate.length) roomRows = await ownRooms();
+    }
     if (roomRows.length < ROOMS_NEEDED) {
       console.table(roomRows.map((r, i) => ({ room: labels[i], id: r.id, name: r.room_name, number: r.room_number, property: r.property })));
       fail(`${emails.owner} has ${roomRows.length} self owner room(s); missing: ${labels.slice(roomRows.length, ROOMS_NEEDED).map((l) => `room ${l}`).join(', ')}. ` +
         `Add rooms in the app as qa-self-owner (ห้องของฉัน), then run again.`);
     }
-    const chosen = roomRows.slice(0, ROOMS_NEEDED);
+    const chosen = roomRows.slice(0, roomRows.length >= ROOMS_FOR_QA_CASES ? ROOMS_FOR_QA_CASES : ROOMS_NEEDED);
     const unpriced = chosen.filter((r) => r.price == null).map((r, i) => `room ${labels[roomRows.indexOf(r)]} (id ${r.id})`);
     if (unpriced.length) fail(`no rent price on ${unpriced.join(', ')}; set a price in the app first`);
     const rooms = chosen.map((r) => ({
@@ -425,8 +501,9 @@ async function main() {
         ...(['lease', 'renewal'].includes(c.formKind) ? { endDate: c.end_date, monthlyRent: Number(c.monthly_rent), deposit: Number(c.deposit) } : {}),
       }, c.formKind);
 
-    console.log(`Rooms: ${rooms.map((r, i) => `${labels[i]}=${r.id} (${r.property ?? r.roomName} ${r.roomNumber ?? ''}, ${r.monthlyRent})`).join(' · ')}`);
-    console.log(`Previous run to remove: ${prev.ids.length} contract(s)${prev.children.length ? ` + ${prev.children.map((c) => `${c.tbl}=${c.rows}`).join(' ')}` : ''}, ` +
+    console.log(`Rooms: ${rooms.map((r, i) => `${labels[i]}=${r.id} (${r.roomName ?? r.property} ${r.roomNumber ?? ''}, ${r.monthlyRent})`).join(' · ')}`);
+    if (rooms.length < ROOMS_FOR_QA_CASES) console.log(`Only ${rooms.length} rooms: QA cases D, E, F need ${ROOMS_FOR_QA_CASES} (use --create-rooms)`);
+    console.log(`Previous run to remove: ${prev.offers.length} deal offer(s), ${prev.ids.length} contract(s)${prev.children.length ? ` + ${prev.children.map((c) => `${c.tbl}=${c.rows}`).join(' ')}` : ''}, ` +
       `${prev.tenancies.length} tenancies, ${prev.tenants.length} tenants, ${prev.leads.length} leads, ${prev.owners.length} property owner(s), ${prev.paths.length} storage file(s)`);
     console.table(plan.contracts.map((c, i) => ({
       no: contractNos[i],
@@ -440,9 +517,10 @@ async function main() {
       signed: c.signatures.map((s) => s.party).join(',') || '-',
       documents: templates[c.formKind].groups.map((g) => `${g.subject}:${g.document_type_code}`).join(' ') || '-',
     })));
-    console.log(`Also: 1 property owner, ${plan.leads.length} leads, ${plan.tenants.length} tenants, ${plan.tenancies.length} tenancies (${plan.tenancies.map((t) => `${labels[t.roomIndex]}:${t.status}`).join(' ')})`);
+    console.log(`Also: 1 property owner, ${plan.offers.length} confirmed deal offers (recorded by NESTYK), ${plan.leads.length} leads, ${plan.tenants.length} tenants, ${plan.tenancies.length} tenancies (${plan.tenancies.map((t) => `${labels[t.roomIndex]}:${t.status}`).join(' ')})`);
     const billKinds = (plan.bills ?? []).reduce((n, b) => {
-      const kind = b.status === 'paid' ? 'paid' : b.slip ? 'awaiting review' : b.grace_until < today ? 'overdue' : 'pending';
+      const kind = b.status === 'paid' ? 'paid' : b.slip ? 'awaiting review' : b.slip_return_note ? 'slip returned'
+        : b.grace_until < today ? 'overdue' : 'pending';
       n[kind] = (n[kind] ?? 0) + 1;
       return n;
     }, {});
@@ -479,6 +557,17 @@ async function main() {
       )).rows[0].id);
     for (const [i, l] of plan.leads.entries())
       await db.query('UPDATE public.leads SET tenant_id = $2 WHERE id = $1', [leadIds[i], tenantIds[l.tenantIndex]]);
+    // Jom with QA, 4 Dec 2026: each deal's offer, confirmed by NESTYK for the owner (agent_recorded).
+    for (const o of plan.offers)
+      await db.query(
+        `INSERT INTO public.deal_offers (lead_id, rent_room_id, self_owner_room_id, status, revision, monthly_rent, term_months, start_date,
+           deposit_amount, contract_date, rent_due_day, renewal_notice_days, co_broke, confirmed_at, confirmed_by_user_id,
+           confirmation_channel, confirmation_method, confirmation_note, created_by_user_id)
+         VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+        [leadIds[o.leadIndex], o.self_owner_room_id, o.status, o.revision, o.monthly_rent, o.term_months, o.start_date, o.deposit_amount,
+          o.contract_date, o.rent_due_day, o.renewal_notice_days, o.co_broke, o.confirmed_at, o.confirmed_by_user_id,
+          o.confirmation_channel, o.confirmation_method, o.confirmation_note, o.created_by_user_id],
+      );
     const tenancyIds = [];
     for (const t of plan.tenancies)
       tenancyIds.push((await db.query(
@@ -575,10 +664,10 @@ async function main() {
       }
       await db.query(
         `INSERT INTO public.tenant_bills (lease_contract_id, tenant_id, period, document_no, issue_date, due_date, grace_until, amount,
-           status, payment_slip_path, slip_submitted_at, paid_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           status, payment_slip_path, slip_submitted_at, paid_at, slip_return_note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [leaseId, tenantId, b.period, billDocumentNo(leaseId, b.period), b.issue_date, b.due_date, b.grace_until, b.amount,
-          b.status, slipPath, b.slip_submitted_at, b.paid_at],
+          b.status, slipPath, b.slip_submitted_at, b.paid_at, b.slip_return_note ?? null],
       );
       billCount += 1;
     }
@@ -592,7 +681,7 @@ async function main() {
     console.table(plan.contracts.map((c, i) => ({
       id: contractIds[i], no: contractNos[i], demo: c.demo ?? '(extra)', kind: c.formKind, status: c.status, room: labels[c.roomIndex],
     })));
-    console.log(`Committed: ${contractIds.length} contracts, ${documents} attachments, ${signatureCount} signatures, ` +
+    console.log(`Committed: ${toCreate.length} new room(s), ${plan.offers.length} deal offers, ${contractIds.length} contracts, ${documents} attachments, ${signatureCount} signatures, ` +
       `${tenancyIds.length} tenancies, ${tenantIds.length} tenants, ${leadIds.length} leads, ${billCount} bills, property owner ${propertyOwnerId}. ` +
       `Removed ${removed}/${prev.paths.length} file(s) of the previous run.`);
     console.log(`Count: SELECT count(*) FROM lease_contracts WHERE data->>'seed' = '${SEED_MARK}';  -> ${contractIds.length}`);

@@ -14,6 +14,6 @@ export type SelfOwnerViewing = {
   roomNumber: string | null;
   scheduledAt: string;
   status: SelfOwnerViewingStatus;
-  /** The visitor's first name only. */
-  visitorFirstName: string;
+  /** The visitor's full name (Review R4, Jom 4 Dec 2026: same as the deal offers). */
+  visitorName: string;
 };

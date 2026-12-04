@@ -158,7 +158,7 @@ export function SelfOwnerRoomsPage({
         </span>
       );
     }
-    if (room.state === "listed") return <span className="awr-nowrap">{interpolate(shared.interests, { n: room.interestCount ?? 0 })}</span>;
+    if (room.state === "listed" && room.interestCount !== undefined) return <span className="awr-nowrap">{interpolate(shared.interests, { n: room.interestCount })}</span>;
     return <span className="awr-none">—</span>;
   };
   const statusBadge = (room: SelfOwnerRoom) => <StatusBadge label={shared.roomState[room.state]} intent={STATE_INTENT[room.state]} />;

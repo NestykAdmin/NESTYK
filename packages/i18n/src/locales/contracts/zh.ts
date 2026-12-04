@@ -79,6 +79,7 @@ export const contractsZh: ContractCopy = {
     endAfterStart: '结束日期必须晚于开始日期',
     termEndsBeforeAnniversary: '结束日为满期前一天。例如 12 月 25 日开始、租 12 个月，到次年 12 月 24 日结束。',
     commissionEither: '佣金请选择按金额或按月数填写，二选一',
+    commissionPositive: '佣金必须是大于 0 的数字',
   },
   reservation: {
     fields: {
@@ -575,6 +576,7 @@ export const contractsZh: ContractCopy = {
     send: '发送给房东在应用中确认',
     sentHint: '已发送给房东。如修改条件，房东会看到最新版本',
     noLandlordApp: '此房间的房东没有应用账户。请与房东确认后代为记录确认',
+    selfOwnerRecord: '此房间由房东自行发布，房东不在应用内确认。请由NESTYK与房东确认后代为记录确认',
     record: '记录房东已确认',
     recordTitle: '房东通过什么方式确认',
     methods: {

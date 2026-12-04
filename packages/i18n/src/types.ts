@@ -508,6 +508,13 @@ export interface TranslationSchema {
     };
     dealOverview: {
       title: string;
+      dealCreator: string;
+      requestHandler: string;
+      offerCreator: string;
+      offerConfirmationRecorder: string;
+      bookingCreator: string;
+      documentCreator: string;
+      actorMissing: string;
       loadError: string;
       progress: string;
       next: string;
@@ -618,7 +625,7 @@ export interface TranslationSchema {
     workspaceLabel: string;
     main: string;
     /** C2.4: NESTYK's deals on self owner rooms, worked on the agent's pages. */
-    deals: { leads: string; tenants: string; createDeal: string; createDealFailed: string };
+    deals: { group: string; menu: string; leads: string; tenants: string; createDeal: string; createDealFailed: string };
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: string;
@@ -771,6 +778,10 @@ export interface TranslationSchema {
     addListing: string;
     comingSoon: string;
     demoNote: string;
+    /** Banner when the rooms are the owner's real rooms but other sections are still demo. */
+    demoNoteMixed: string;
+    /** Tag on a Dashboard section that still shows demo data. */
+    sampleTag: string;
     myRooms: string;
     roomCount: string;
     occupiedCount: string;
@@ -784,7 +795,7 @@ export interface TranslationSchema {
     rentTitle: string;
     received: string;
     outstanding: string;
-    rentState: { paid: string, due: string, overdue: string };
+    rentState: { paid: string, due: string, overdue: string, awaiting_review: string };
     noRent: string;
     todoTitle: string;
     todo: { overdue_rent: string, new_interest: string, awaiting_signature: string, renewal: string };
@@ -809,6 +820,7 @@ export interface TranslationSchema {
     colRent: string;
     colStatus: string;
     status: { active: string; ending_soon: string; awaiting_signature: string; processing: string; ended: string };
+    awaitingLeaseReview: string;
     signFailed: string;
     /** The confirm button while the signature goes to the API. */
     signSending: string;
@@ -856,6 +868,7 @@ export interface TranslationSchema {
     signing: string;
     signerOwner: string;
     signerBroker: string;
+    signerNestyk: string;
     signedOn: string;
     notSigned: string;
     signAction: string;
@@ -915,6 +928,7 @@ export interface TranslationSchema {
     prevMonth: string;
     nextMonth: string;
     empty: string;
+    billNotIssued: string;
   };
   selfOwnerRooms: {
     title: string;
@@ -932,6 +946,8 @@ export interface TranslationSchema {
     resultCount: string;
     createTitle: string;
     editTitle: string;
+    createHubHint: string;
+    editHubHint: string;
     edit: string;
     viewDetail: string;
     savedDemo: string;
@@ -952,6 +968,9 @@ export interface TranslationSchema {
     privateHint: string;
     /** Saved through the self owner API. */
     saved: string;
+    invalidArea: string;
+    invalidFloor: string;
+    invalidRent: string;
     publishNeedsPhotos: string;
     listedNeedsPhotos: string;
     /** Room detail internal card for the owner (no team, no share page). */

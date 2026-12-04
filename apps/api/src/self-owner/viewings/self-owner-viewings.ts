@@ -14,18 +14,20 @@ import { ViewingRequestEntity } from '../../entities/viewing-request.entity';
  * Self owner «นัดดูห้อง» (Jom 2 Dec 2026): who comes to see the owner's rooms, read only.
  * A viewing lives in the request queue until an admin makes a deal from it; the deal then holds the viewing
  * (createFromViewingRequest finds the person's deal by room and phone). So a person with a deal that has viewings
- * is read from the deal, else from their request. Only confirmed (scheduled) and done viewings, first names only.
+ * is read from the deal, else from their request. Only confirmed (scheduled) and done viewings, with the visitor's
+ * name (no phone or email).
  */
 
 type RoomRef = { id: number; title: string; roomNumber: string | null };
 type DealViewingRow = { id: number; roomId: number; leadPhone: string; leadFirstName: string; leadName: string; scheduledAt: Date; status: string };
 type RequestRow = { id: number; roomId: number; contactPhone: string; contactName: string; scheduledAt: Date | null; status: string };
 
-/** First word of a name ("QA Super Admin" → "QA"); the visitor's surname is not the owner's to see. */
-export function firstNameOf(firstName: string | null | undefined, fullName: string | null | undefined): string {
-  const first = (firstName ?? '').trim();
-  if (first) return first.split(/\s+/)[0];
-  return (fullName ?? '').trim().split(/\s+/)[0] ?? '';
+/**
+ * Review R4 (Jom 4 Dec 2026): the visitor's full name, as the deal offers show it to landlord and self owner alike
+ * (was the first name only); the first name when the deal has no full name.
+ */
+export function visitorNameOf(fullName: string | null | undefined, firstName: string | null | undefined): string {
+  return (fullName ?? '').trim() || (firstName ?? '').trim();
 }
 
 const phoneKey = (roomId: number, phone: string) => `${roomId}:${phone.replace(/\D/g, '')}`;
@@ -40,7 +42,7 @@ export function mergeOwnerViewings(rooms: RoomRef[], deals: DealViewingRow[], re
     if (!r || (d.status !== 'scheduled' && d.status !== 'done')) continue;
     out.push({
       key: `deal-${d.id}`, roomId: r.id, roomTitle: r.title, roomNumber: r.roomNumber,
-      scheduledAt: d.scheduledAt.toISOString(), status: d.status, visitorFirstName: firstNameOf(d.leadFirstName, d.leadName),
+      scheduledAt: d.scheduledAt.toISOString(), status: d.status, visitorName: visitorNameOf(d.leadName, d.leadFirstName),
     });
   }
   for (const q of requests) {
@@ -50,7 +52,7 @@ export function mergeOwnerViewings(rooms: RoomRef[], deals: DealViewingRow[], re
     out.push({
       key: `request-${q.id}`, roomId: r.id, roomTitle: r.title, roomNumber: r.roomNumber,
       scheduledAt: q.scheduledAt.toISOString(), status: q.status === 'viewed' ? 'done' : 'scheduled',
-      visitorFirstName: firstNameOf(null, q.contactName),
+      visitorName: visitorNameOf(q.contactName, null),
     });
   }
   return out.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.key.localeCompare(b.key));

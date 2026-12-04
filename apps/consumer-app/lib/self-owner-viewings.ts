@@ -4,19 +4,19 @@ import { apiGet } from './api';
 
 /**
  * Self owner «นัดดูห้อง» (Jom 2 Dec 2026): the viewings NESTYK booked on the owner's rooms, read only
- * (GET /self-owner/viewings: confirmed and done, first names only). The page is the agent calendar in read-only
+ * (GET /self-owner/viewings: confirmed and done, the visitor's name). The page is the agent calendar in read-only
  * mode, so each row is shaped as the calendar's LeadViewing; nothing here can edit it.
  */
 export function listSelfOwnerViewings(): Promise<SelfOwnerViewing[]> {
   return apiGet('/self-owner/viewings');
 }
 
-/** The calendar's row: the visitor's first name is the "lead" name; ids are positions (rows are never saved back). */
+/** The calendar's row: the visitor's name is the "lead" name; ids are positions (rows are never saved back). */
 export function selfOwnerViewingRows(rows: SelfOwnerViewing[], visitorLabel: string): LeadViewing[] {
   return rows.map((row, index) => ({
     id: index + 1,
     leadId: 0,
-    leadName: visitorLabel.replace('{name}', row.visitorFirstName),
+    leadName: visitorLabel.replace('{name}', row.visitorName),
     rentRoomId: row.roomId,
     roomKind: 'self_owner',
     roomTitle: row.roomTitle,

@@ -62,6 +62,15 @@ export type SelfOwnerDealDocument = {
 };
 
 export type SelfOwnerDealOverview = {
+  /** Recorded names for admin-only display. Null means the action has no verified name. */
+  actors: {
+    requestHandler: string | null;
+    dealCreator: string | null;
+    offerCreator: string | null;
+    offerConfirmationRecorder: string | null;
+    bookingCreator: string | null;
+    documentCreators: Record<SelfOwnerDealDocumentKind, string | null>;
+  };
   lead: {
     id: number;
     status: LeadStatus;

@@ -1,9 +1,11 @@
-import type { SelfOwnerContract, SelfOwnerMonth, SelfOwnerRent, SelfOwnerRentFilter } from '../../lib/self-owner-contracts';
+import type { SelfOwnerContract, SelfOwnerMonth, SelfOwnerRent, SelfOwnerRentFilter, SelfOwnerUnissuedRoom } from '../../lib/self-owner-contracts';
 
 export type SelfOwnerIncomePageProps = {
   contracts: SelfOwnerContract[];
   /** Rows of a month (real bills when signed in); the demo rows from `contracts` when left out. */
   rowsFor?: (year: number, month: number) => SelfOwnerRent[];
+  /** Current-month rooms with a live lease and no bill, kept apart from rent rows and totals. */
+  unissuedRoomsFor?: (year: number, month: number) => SelfOwnerUnissuedRoom[];
   /** Months that can be shown, oldest first (the last is this month). */
   months: SelfOwnerMonth[];
   isDemoPreview: boolean;

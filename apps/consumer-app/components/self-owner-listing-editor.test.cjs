@@ -10,6 +10,7 @@ const React = require('react');
 const root = path.resolve(__dirname, '../../..');
 let locale = 'th';
 const Platform = { OS: 'web' };
+const notices = [];
 let windowWidth = 1440;
 const cache = new Map();
 function load(filename) {
@@ -20,7 +21,7 @@ function load(filename) {
   const localRequire = (name) => {
     if (name === 'expo-constants') return { __esModule: true, default: { expoConfig: { extra: {} } } }; // self-owner-maps-key.ts
     if (name === 'react') return { ...React, useMemo: fn => fn(), useCallback: fn => fn, useSyncExternalStore: (_s, get) => get() };
-    if (name === 'react-native') return { Platform, useWindowDimensions: () => ({ width: windowWidth, height: 900 }) };
+    if (name === 'react-native') return { Alert: { alert: (...args) => notices.push(args) }, Platform, useWindowDimensions: () => ({ width: windowWidth, height: 900 }) };
     if (name === 'expo-image-picker') return { launchImageLibraryAsync: async () => ({ canceled: true }), UIImagePickerPreferredAssetRepresentationMode: {} };
     if (name === '@nestyk/i18n') return { useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }), localizedError: (e, fallback) => e?.message || fallback };
     if (name === '@nestyk/feature-listing') return { MobileCreateListingWizardBody: 'Wizard', defaultOwnerListingConfig: { actorRole: 'landlord' }, interpolate: (t, v) => Object.entries(v).reduce((a, [k, x]) => a.replace(`{${k}}`, String(x)), t) };
@@ -46,7 +47,7 @@ function wizardProps(props = {}) {
 }
 const room = (id) => roomsLib().selfOwnerRoomStore.get().find((r) => r.id === id);
 
-beforeEach(() => { locale = 'th'; roomsLib().selfOwnerRoomStore.reset(now); listingLib().selfOwnerListingDrafts.clear(); });
+beforeEach(() => { locale = 'th'; notices.length = 0; roomsLib().selfOwnerRoomStore.reset(now); listingLib().selfOwnerListingDrafts.clear(); });
 
 test('create passes owner preset and demo lists', async () => {
   const props = wizardProps();
@@ -153,10 +154,14 @@ test('owner texts, optional room name and the profile contact go to the form', (
     sourceSection: so.contactSection,
     contactStepTitle: so.contactSection,
     visibilityPrivateHint: so.privateHint,
+    setupHubHint: so.createHubHint,
+    editSections: so.editHubHint,
   });
   for (const l of ['th', 'en', 'ja', 'zh']) {
-    const c = copyOf(l).selfOwnerRooms;
-    for (const key of ['titleField', 'titleFieldHint', 'titlePlaceholder', 'contactSection', 'autoTitle', 'privateHint']) assert.ok(c[key]?.trim(), `${l}.${key}`);
+    const { selfOwnerRooms: c, agent } = copyOf(l);
+    for (const key of ['titleField', 'titleFieldHint', 'titlePlaceholder', 'contactSection', 'autoTitle', 'privateHint', 'createHubHint', 'editHubHint']) assert.ok(c[key]?.trim(), `${l}.${key}`);
+    assert.notEqual(c.createHubHint, agent.createRoom.setupHubHint);
+    assert.notEqual(c.editHubHint, agent.createRoom.editSections);
     assert.match(c.autoTitle, /\{room\}/);
   }
   assert.doesNotMatch(Object.values(copyOf('th').selfOwnerRooms).join(' ').replace(/\{room\}/g, ''), /Agent|agent/);
@@ -269,6 +274,45 @@ test('connected: a saved room counts as saved even if the choices cannot be read
   await props.onSubmitListing(data);
   assert.equal(saves, 1);
   assert.equal(done.id, '77');
+});
+
+test('self owner validates trimmed area, floor and whole-baht rent against API limits', () => {
+  for (const l of ['th', 'en', 'ja', 'zh']) {
+    locale = l;
+    const copy = copyOf(l).selfOwnerRooms;
+    const validate = wizardProps().validateListingField;
+    for (const area of ['', ' 35.20 ', '0.01', '999999.99']) assert.equal(validate('sizeSqm', area), undefined);
+    for (const area of ['0', '-1', '0x10', '1e5', '1.234', '1000000', '0'.repeat(65) + '1']) {
+      assert.ok(copy.invalidArea);
+      assert.equal(validate('sizeSqm', area), copy.invalidArea);
+    }
+    assert.equal(validate('floor', ` ${'3'.repeat(20)} `), undefined);
+    assert.equal(validate('floor', 'M'), undefined);
+    assert.ok(copy.invalidFloor);
+    assert.equal(validate('floor', '3'.repeat(21)), copy.invalidFloor);
+    assert.equal(validate('rent', ' 9999999999 '), undefined);
+    assert.equal(validate('rent', '30,000'), undefined);
+    for (const rent of ['', '0', '-500', '3.5', '10000000000', '1e6', '1,00']) {
+      assert.ok(copy.invalidRent);
+      assert.equal(validate('rent', rent), copy.invalidRent);
+    }
+  }
+});
+
+test('both successful live web saves notify after saving; demo and failed saves never report live success', async () => {
+  const draft = listingLib().wizardDataFromRoom(room('r5'));
+  await wizardProps().onSubmitListing(draft);
+  const copy = copyOf('th').selfOwnerRooms;
+  assert.deepEqual(notices.splice(0), [[copy.savedDemo]]);
+  roomsLib().selfOwnerRoomStore.connect(connectedBackend(), 'u1');
+  await settle();
+  await wizardProps().onSubmitListing(draft);
+  await wizardProps({ room: { id: '77', title: 'Room', state: 'unlisted' } }).onSubmitListing(draft);
+  assert.deepEqual(notices.splice(0), [[copy.saved], [copy.saved]]);
+  roomsLib().selfOwnerRoomStore.connect(connectedBackend({ save: async () => { throw new Error('API down'); } }), 'u2');
+  await settle();
+  await assert.rejects(wizardProps().onSubmitListing(draft), /API down/);
+  assert.deepEqual(notices, []);
 });
 
 // Browser check (20 Nov 2026): opening "add room" straight from a page load renders the form before the app connects

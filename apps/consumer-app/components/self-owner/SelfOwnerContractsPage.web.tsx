@@ -23,7 +23,7 @@ import {
   type SelfOwnerRoomContracts,
   type SelfOwnerSignResult,
 } from "../../lib/self-owner-contracts";
-import { contractDetailView, contractParty } from "./contract-detail-rows";
+import { contractDetailView, contractParty, contractStatusLabel } from "./contract-detail-rows";
 import { SelfOwnerWebPager } from "./SelfOwnerWebPager";
 import { SELF_OWNER_ROOMS_WEB_PAGE_SIZE, clampPage } from "../../lib/self-owner-rooms";
 import type { SelfOwnerContractsPageProps } from "./SelfOwnerContractsPage.types";
@@ -57,7 +57,7 @@ function useFormat() {
 function StatusPill({ contract }: { contract: SelfOwnerContract }) {
   const { t } = useLocale();
   const so = t.selfOwnerContracts;
-  return <StatusBadge label={isFulfilledReservation(contract) ? so.fulfilled : so.status[contract.status]} intent={CONTRACT_STATUS_INTENT[contract.status]} />;
+  return <StatusBadge label={isFulfilledReservation(contract) ? so.fulfilled : contractStatusLabel(contract, so)} intent={CONTRACT_STATUS_INTENT[contract.status]} wrap={contract.awaitingLeaseReview} />;
 }
 
 function StatusLine({ contract }: { contract: SelfOwnerContract }) {
@@ -66,7 +66,7 @@ function StatusLine({ contract }: { contract: SelfOwnerContract }) {
   return (
     <span className="sor-detail">
       <span className="sor-status-cell">
-        <StatusBadge label={isFulfilledReservation(contract) ? so.fulfilled : so.status[contract.status]} intent={CONTRACT_STATUS_INTENT[contract.status]} />
+        <StatusBadge label={isFulfilledReservation(contract) ? so.fulfilled : contractStatusLabel(contract, so)} intent={CONTRACT_STATUS_INTENT[contract.status]} wrap={contract.awaitingLeaseReview} />
       </span>
       {contract.daysLeft !== undefined ? <small>{interpolate(so.daysLeft, { n: contract.daysLeft })}</small> : null}
     </span>

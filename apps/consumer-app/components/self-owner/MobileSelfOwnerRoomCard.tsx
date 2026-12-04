@@ -67,8 +67,8 @@ export function MobileSelfOwnerRoomCard({
             {interpolate(copy.tenantLine, { name: room.tenantName ?? '' })}
             {leaseEnds ? `  ${interpolate(copy.leaseEnds, { date: leaseEnds })}` : ''}
           </Text>
-        ) : room.state === 'listed' ? (
-          <Text style={[styles.caption, { color: muted }]}>{interpolate(copy.interests, { n: room.interestCount ?? 0 })}</Text>
+        ) : room.state === 'listed' && room.interestCount !== undefined ? (
+          <Text style={[styles.caption, { color: muted }]}>{interpolate(copy.interests, { n: room.interestCount })}</Text>
         ) : null}
       </View>
     </Card>

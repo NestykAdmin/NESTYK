@@ -19,6 +19,8 @@ export interface AgentTenant {
   property: string;
   room: string | null;
   fullAddress: string | null;
+  /** QA item 8: the self owner room of a NESTYK tenant's lead (its broker appointment must name a commission). */
+  selfOwnerRoomId?: number | null;
   contracts: AgentContract[];
 }
 /** `awaiting_review`: the tenant attached a slip the agent has not confirmed or rejected yet. */

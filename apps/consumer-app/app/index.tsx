@@ -63,7 +63,7 @@ import { isNestykDeals, setNestykDeals } from '../lib/deal-api-base';
 import { useAgentDashboard } from '../lib/agent-dashboard';
 import { useSelfOwnerDashboard } from '../lib/self-owner-dashboard';
 import { selfOwnerRoomStore, useSelfOwnerRooms } from '../lib/self-owner-rooms';
-import { selfOwnerContractStore, selfOwnerIncomeStore, useSelfOwnerContracts, useSelfOwnerIncome } from '../lib/self-owner-contracts';
+import { selfOwnerContractStore, selfOwnerIncomeStore, useSelfOwnerContracts, useSelfOwnerIncome, type SelfOwnerMonth } from '../lib/self-owner-contracts';
 import { selfOwnerIncomeApi } from '../lib/self-owner-income-api';
 import { selfOwnerContractsApi } from '../lib/self-owner-contracts-api';
 import { selfOwnerRoomsApi } from '../lib/self-owner-rooms-api';
@@ -576,9 +576,11 @@ export function AppHomeScreen() {
     goBackFromSecondary();
   }, [goBackFromSecondary]);
 
-  /** Saved: say so (the demo says it was not kept), then back to the rooms list. */
+  /** Return to the room list after saving. The editor shows the web toast. */
   const finishSelfOwnerForm = useCallback(() => {
-    Alert.alert(t.selfOwnerRooms.createTitle, selfOwnerRoomStore.backend() ? t.selfOwnerRooms.saved : t.selfOwnerRooms.savedDemo);
+    if (Platform.OS !== 'web') {
+      Alert.alert(t.selfOwnerRooms.createTitle, selfOwnerRoomStore.backend() ? t.selfOwnerRooms.saved : t.selfOwnerRooms.savedDemo);
+    }
     setSecondaryReturnTab(null);
     setActiveTab('listingRoom');
   }, [t]);
@@ -1236,11 +1238,6 @@ export function AppHomeScreen() {
     locale,
     onSettled: finishPageRefresh,
   });
-  // Self owner Dashboard (UI round, 19 Nov 2026): rooms from the room store; rent, to-dos and viewings still demo.
-  const selfOwnerDashboardSnapshot = useSelfOwnerDashboard({
-    greetingName: dashboardGreetingName,
-    locale,
-  });
   // A signed-in self owner works on their own rooms through the self owner API (20 Nov 2026, D4); signed out, the demo.
   const selfOwnerAccount = isAuthenticated && activeRole === 'self_owner' ? session?.userId ?? null : null;
   useEffect(() => {
@@ -1252,9 +1249,9 @@ export function AppHomeScreen() {
     else if (!isAuthenticated) selfOwnerIncomeStore.disconnect();
   }, [selfOwnerAccount, isAuthenticated]);
   const selfOwnerRooms = useSelfOwnerRooms();
-  // Contracts and income are read only and demo until NESTYK admin creates contracts (Jom 24 Nov 2026).
+  // Live income uses bills and checks the signed-in owner's leases for rooms without a bill.
   const selfOwnerContracts = useSelfOwnerContracts();
-  const selfOwnerIncome = useSelfOwnerIncome();
+  const selfOwnerIncome = useSelfOwnerIncome(selfOwnerAccount == null ? undefined : String(selfOwnerAccount));
   // The owner's profile is the room contact in the self owner room form (Jom 20 Nov 2026).
   const selfOwnerContact = useMemo(
     () => ({ name: isAuthenticated ? displayName : '', phone: session?.phone ?? '' }),
@@ -1269,12 +1266,30 @@ export function AppHomeScreen() {
     onSettled: finishPageRefresh,
   });
   // Self owner «นัดดูห้อง» (Jom 2 Dec 2026): the viewings NESTYK booked on the owner's rooms, read only.
+  // The Dashboard shows today's viewings from the same list (QA 4 Dec 2026).
   const selfOwnerViewings = useSelfOwnerViewings({
-    enabled: activeRole === 'self_owner' && activeTab === 'calendar' && isAuthenticated,
+    enabled: activeRole === 'self_owner' && (activeTab === 'calendar' || activeTab === 'dashboard') && isAuthenticated,
     accountId: session?.userId ?? null,
     refreshToken: calendarReloadToken,
     onSettled: finishPageRefresh,
   });
+  // Self owner Dashboard: signed in, live rooms, bills, contracts and viewings (QA 4 Dec 2026); signed out, the demo.
+  const selfOwnerDashboardSnapshot = useSelfOwnerDashboard({
+    greetingName: dashboardGreetingName,
+    locale,
+    accountKey: selfOwnerAccount == null ? undefined : String(selfOwnerAccount),
+    viewings: selfOwnerViewings,
+  });
+  // The overdue to-do opens the income page on the newest month with an overdue bill, filtered to overdue rows.
+  const [selfOwnerIncomeFocus, setSelfOwnerIncomeFocus] = useState<{ month?: SelfOwnerMonth; key: number } | null>(null);
+  useEffect(() => {
+    if (activeTab !== 'income') setSelfOwnerIncomeFocus(null);
+  }, [activeTab]);
+  const openSelfOwnerOverdue = () => {
+    const month = selfOwnerDashboardSnapshot.todo.overdueMonth;
+    setSelfOwnerIncomeFocus((current) => ({ month, key: (current?.key ?? 0) + 1 }));
+    handleTabPress('income');
+  };
 
   useEffect(() => {
     // A completion from a previous tab/role must never stop a newer refresh.
@@ -1290,8 +1305,13 @@ export function AppHomeScreen() {
     if (partyInbox && activeRole !== 'agent') {
       setPartyContractsReloadToken(token);
     } else if (activeRole === 'self_owner' && (activeTab === 'dashboard' || activeTab === 'listingRoom')) {
-      // The owner's rooms from the self owner API (the rest of the Dashboard is still demo).
-      void selfOwnerRoomStore.refresh().finally(() => finishPageRefresh(token));
+      // The owner's rooms, contracts and bills from the API; the Dashboard's viewings reload with the calendar token.
+      const loads = [selfOwnerRoomStore.refresh()];
+      if (activeTab === 'dashboard') {
+        loads.push(selfOwnerContractStore.refresh(), selfOwnerIncomeStore.refresh());
+        setCalendarReloadToken(token);
+      }
+      void Promise.allSettled(loads).finally(() => finishPageRefresh(token));
     } else if (activeRole === 'agent' && activeTab === 'dashboard') {
       setDashboardRefreshKey(token);
     } else if ((activeRole === 'agent' || activeRole === 'self_owner') && activeTab === 'calendar') {
@@ -1399,7 +1419,9 @@ export function AppHomeScreen() {
           onOpenRooms={() => handleTabPress('listingRoom')}
           onAddListing={openCreateListing}
           onOpenIncome={() => handleTabPress('income')}
+          onOpenOverdue={openSelfOwnerOverdue}
           onOpenContracts={() => handleTabPress('contracts')}
+          onOpenViewings={() => handleTabPress('calendar')}
         />
       ) : (
         <View style={styles.bodyContainer}>
@@ -1410,7 +1432,9 @@ export function AppHomeScreen() {
             onOpenRooms={() => handleTabPress('listingRoom')}
             onAddListing={openCreateListing}
             onOpenIncome={() => handleTabPress('income')}
+            onOpenOverdue={openSelfOwnerOverdue}
             onOpenContracts={() => handleTabPress('contracts')}
+            onOpenViewings={() => handleTabPress('calendar')}
           />
         </View>
       );
@@ -1485,12 +1509,12 @@ export function AppHomeScreen() {
     }
 
     if (activeRole === 'self_owner' && activeTab === 'income') {
-      // Read-only rent income (24 Nov 2026, ClickUp z8rcteng6f): which rooms paid this month; same rows as the Dashboard.
+      // Read-only rent income: issued bills and current-month rooms awaiting their bill.
       return isSelfOwnerWeb ? (
-        <SelfOwnerIncomePage contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} rowsFor={selfOwnerIncome.rowsFor} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status === 'available' || selfOwnerIncome.status === 'not_configured' ? 'ready' : selfOwnerIncome.status} onRetry={() => void selfOwnerIncomeStore.refresh()} />
+        <SelfOwnerIncomePage initialFilter={selfOwnerIncomeFocus ? 'overdue' : 'all'} initialMonth={selfOwnerIncomeFocus?.month} key={selfOwnerIncomeFocus?.key ?? 'income'} contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} rowsFor={selfOwnerIncome.rowsFor} unissuedRoomsFor={selfOwnerIncome.unissuedRoomsFor} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status === 'available' || selfOwnerIncome.status === 'not_configured' ? 'ready' : selfOwnerIncome.status} onRetry={() => void selfOwnerIncomeStore.refresh()} />
       ) : (
         <View style={styles.bodyContainer}>
-          <MobileSelfOwnerIncomeScreen contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} rowsFor={selfOwnerIncome.rowsFor} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status === 'available' || selfOwnerIncome.status === 'not_configured' ? 'ready' : selfOwnerIncome.status} onRetry={() => void selfOwnerIncomeStore.refresh()} />
+          <MobileSelfOwnerIncomeScreen initialFilter={selfOwnerIncomeFocus ? 'overdue' : 'all'} initialMonth={selfOwnerIncomeFocus?.month} key={selfOwnerIncomeFocus?.key ?? 'income'} contracts={selfOwnerIncome.contracts} months={selfOwnerIncome.months} rowsFor={selfOwnerIncome.rowsFor} unissuedRoomsFor={selfOwnerIncome.unissuedRoomsFor} isDemoPreview={selfOwnerIncome.isDemoPreview} status={selfOwnerIncome.status === 'available' || selfOwnerIncome.status === 'not_configured' ? 'ready' : selfOwnerIncome.status} onRetry={() => void selfOwnerIncomeStore.refresh()} />
         </View>
       );
     }

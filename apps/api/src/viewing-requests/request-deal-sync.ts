@@ -6,13 +6,19 @@ import type { ViewingRequestStatus } from '@nestyk/types';
 /**
  * QA Aof 2 Dec 2026 (known issues #1): a self owner request keeps its deal's viewing in step. The deal made from a
  * request (createFromViewingRequest) copies the viewing once; when the admin later confirms the time, marks it viewed
- * or the request is cancelled, the deal's viewing follows in the same transaction as the request.
+ * or the request is cancelled or closed, the deal's viewing follows in the same transaction as the request.
  * The deal is the person's open or booked lead on the room (same room and phone, as createFromViewingRequest finds it);
  * its viewing is the one carrying the request's note. No deal yet: nothing to do (the deal copies it when made).
  */
 
 /** The note on the deal viewing that came from request #id (written by createFromViewingRequest). */
 export const requestViewingNote = (requestId: number) => `จากคำร้องนัดดูห้อง #${requestId}`;
+
+/**
+ * Review R3 #2 (Mos 4 Dec 2026): the sync finds a request's viewing by this note, so a viewing carrying it is tied to
+ * its request and its note is not editable (lead-viewings.service). Long term: a viewing_request_id column.
+ */
+export const isRequestViewingNote = (note: string | null | undefined) => /^จากคำร้องนัดดูห้อง #\d+$/.test(note ?? '');
 
 export type DealViewingSync = { kind: 'schedule'; at: Date } | { kind: 'done'; at: Date | null } | { kind: 'cancel' };
 
@@ -24,7 +30,8 @@ export function dealViewingSyncFor(before: RequestState, patch: RequestPatch): D
   if (before.self_owner_room_id == null || !patch.status) return null;
   if (patch.status === 'scheduled' && patch.scheduled_at) return { kind: 'schedule', at: patch.scheduled_at };
   if (patch.status === 'viewed') return { kind: 'done', at: before.scheduled_at };
-  if (patch.status === 'cancelled') return { kind: 'cancel' };
+  // Review R3 #4 (Jom 4 Dec 2026): closing the request ends it without a viewing, so the deal's viewing is called off too.
+  if (patch.status === 'cancelled' || patch.status === 'closed') return { kind: 'cancel' };
   return null;
 }
 
@@ -55,6 +62,9 @@ export async function syncDealViewing(
   }
   const status = sync.kind === 'schedule' ? 'scheduled' : 'done';
   const at = sync.at ?? viewing?.scheduled_at ?? null;
+  // Review R3 #1 (Mos 4 Dec 2026): what the admin did on the deal stands. A cancelled viewing is not revived, and one
+  // already done does not go back to scheduled (cancel above already leaves anything but a scheduled one alone).
+  if (viewing && (viewing.status === 'cancelled' || (viewing.status === 'done' && sync.kind === 'schedule'))) return 'none';
   if (viewing) {
     await viewings.update({ id: viewing.id }, { status, ...(at ? { scheduled_at: at } : {}), updated_at: now });
     return 'updated';
