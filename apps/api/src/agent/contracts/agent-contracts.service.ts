@@ -1687,6 +1687,9 @@ export class AgentContractsService {
       if (!saved.invoice)
         throw new BadRequestException("กรุณาสร้างใบแจ้งหนี้ก่อนสร้างใบเสร็จ");
       const prev = saved.receipt;
+      // D11: the form offers the agent as the receiver only when the reservation has a power of attorney, so the
+      // choice is not first refused on submit (QA 2 Dec 2026, deal #21: HTTP 400 POWER_OF_ATTORNEY_REQUIRED).
+      const powerOfAttorney = await this.db.transaction((manager) => this.hasPowerOfAttorney(manager, [c.id]));
       return {
         ...saved.invoice,
         documentNo: prev?.documentNo || base.documentNo,
@@ -1696,6 +1699,7 @@ export class AgentContractsService {
         paymentDetails: prev?.paymentDetails || (c.payment_submitted_at ? saved.invoice.paymentDetails || 'ตามสลิปการชำระเงินที่แนบ' : ''),
         receiverName: prev?.receiverName || '',
         notes: prev?.notes || '',
+        powerOfAttorney,
       };
     }
     return base;

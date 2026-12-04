@@ -126,6 +126,9 @@ export function FinancialDocumentForm({
   } | null>(null);
   const [slipSourceOpen, setSlipSourceOpen] = useState(false);
   const [receivedBy, setReceivedBy] = useState<ReceiptReceiver>("landlord");
+  /** D11: false when the booking has no power of attorney, so the agent cannot be the receiver; null = not known. */
+  const [powerOfAttorney, setPowerOfAttorney] = useState<boolean | null>(null);
+  const agentBlocked = landlordReceipt === "reservation" && powerOfAttorney === false;
   const [withholding, setWithholding] = useState("");
   const saving = useRef(false);
   const isReceipt = kind === "receipt";
@@ -238,8 +241,10 @@ export function FinancialDocumentForm({
     setLoading(true);
     setError("");
     getFinancialDocumentDefaults(contractId, kind)
-      .then((data) => {
+      .then(({ powerOfAttorney: poa, ...data }) => {
         if (!active) return;
+        setPowerOfAttorney(typeof poa === "boolean" ? poa : null);
+        if (poa === false) setReceivedBy("landlord");
         setForm(withCustomerNames(data));
         setDiscount(String(data.discount));
         setItems(
@@ -710,13 +715,15 @@ export function FinancialDocumentForm({
                 <MobileButton
                   key={who}
                   variant={receivedBy === who ? "primary" : "outline"}
-                  disabled={busy}
+                  disabled={busy || (who === "agent" && agentBlocked)}
                   onPress={() => setReceivedBy(who)}
                 >
                   {rc[who]}
                 </MobileButton>
               ))}
-              {receivedBy === "agent" ? (
+              {agentBlocked ? (
+                <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{rc.poaRequired}</Text>
+              ) : receivedBy === "agent" ? (
                 <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{rc.agentHint}</Text>
               ) : null}
               {landlordReceipt === "reservation" ? (
