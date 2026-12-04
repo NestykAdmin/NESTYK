@@ -11,7 +11,8 @@ const { adminWebNavSections, selfOwnerWebNavSections } = mod.exports;
 const copy = {
   comingSoon: 'Coming soon', dashboard: 'Dashboard', services: 'Services',
   drawer: { users: 'Users', tickets: 'Tickets', system: 'System', audit: 'Audit log', opsSettings: 'Operations settings' },
-  admin: { main: 'Platform', viewing: { menu: 'Viewing requests', newCount: '{count} new' }, deals: { leads: 'Owner room deals', tenants: 'Tenants' } },
+  admin: { main: 'Platform', viewing: { menu: 'Viewing requests', newCount: '{count} new' },
+    deals: { group: 'Rooms listed by owners', menu: 'Deals', tenants: 'Tenants' } },
   selfOwner: { main: 'My rooms', money: 'Tenants and money', listings: 'Rooms and listings', listingsView: 'View rooms', listingsCreate: 'Add room', interested: 'Interested people', viewings: 'Viewings', tenants: 'Tenants', contracts: 'Contracts', billsIncome: 'Bills and income', repairs: 'Repairs' },
 };
 
@@ -28,22 +29,25 @@ function check(sections, captions, ids) {
   }
 }
 
-test('admin sidebar: overview, viewing requests (works, with the new count), users, tickets, services, then System', () => {
+test('admin sidebar separates owner-listed rooms from platform work, keeping both direct links and queue badge', () => {
   const calls = [];
   const sections = adminWebNavSections(copy, 'dashboard', (id) => calls.push(id), 3);
-  assert.deepEqual(sections.map((s) => s.caption), ['Platform', 'System']);
-  const items = sections.flatMap((s) => s.items);
-  // C2.4: NESTYK's deals (leads) and tenants work too, on the agent's pages.
-  assert.deepEqual(items.map((i) => i.id), ['dashboard', 'viewingRequests', 'listingLead', 'clients', 'users', 'tickets', 'services', 'audit', 'opsSettings']);
-  const [overview, viewing, deals, tenants, ...rest] = items;
-  assert.deepEqual([deals.label, tenants.label, deals.disabled, tenants.disabled], ['Owner room deals', 'Tenants', undefined, undefined]);
+  const [platform, ownerRooms, system] = sections;
+  assert.deepEqual(sections.map((s) => s.caption), ['Platform', 'Rooms listed by owners', 'System']);
+  assert.deepEqual(platform.items.map((i) => i.id), ['dashboard', 'viewingRequests', 'users', 'tickets', 'services']);
+  assert.deepEqual(ownerRooms.items.map((i) => [i.id, i.label]), [['listingLead', 'Deals'], ['clients', 'Tenants']]);
+  assert.deepEqual(system.items.map((i) => i.id), ['audit', 'opsSettings']);
+  const [overview, viewing, ...comingSoon] = platform.items;
+  const [deals, tenants] = ownerRooms.items;
+  assert.equal(deals.disabled, undefined);
+  assert.equal(tenants.disabled, undefined);
   assert.equal(overview.active, true);
   assert.equal(viewing.active, false);
   assert.equal(viewing.disabled, undefined, 'viewing requests work (plan step 3, Mos 24 Nov 2026)');
   assert.equal(viewing.label, 'Viewing requests');
   assert.equal(viewing.count, 3);
   assert.equal(viewing.countLabel, '3 new', 'screen readers hear what the number means (review R9)');
-  for (const item of rest) {
+  for (const item of [...comingSoon, ...system.items]) {
     assert.equal(item.disabled, true, item.id);
     assert.equal(item.badge, 'Coming soon', item.id);
   }
@@ -52,7 +56,10 @@ test('admin sidebar: overview, viewing requests (works, with the new count), use
   deals.onPress();
   tenants.onPress();
   assert.deepEqual(calls, ['dashboard', 'viewingRequests', 'listingLead', 'clients']);
-  assert.equal(adminWebNavSections(copy, 'clients', () => {}, 0).flatMap((s) => s.items)[3].active, true);
+  for (const active of ['clients', 'listingLead']) {
+    assert.deepEqual(adminWebNavSections(copy, active, () => {}).flatMap((s) => s.items)
+      .filter((i) => i.active).map((i) => i.id), [active]);
+  }
   const onViewing = adminWebNavSections(copy, 'viewingRequests', () => {}, 0).flatMap((s) => s.items);
   assert.equal(onViewing[1].active, true);
   assert.equal(onViewing[0].active, false);

@@ -108,6 +108,10 @@
 .soi-tile strong { font-family: "NotoSansThai_600SemiBold", sans-serif; font-size: 20px; color: var(--aw-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .soi-tile.is-received strong { color: var(--aw-success, var(--aw-ink)); }
 .soi-tile.is-overdue strong { color: var(--aw-danger, var(--aw-ink)); }
+.soi-unissued { list-style: none; margin: 0; padding: var(--aw-s3); }
+.soi-unissued li { display: flex; flex-wrap: wrap; gap: var(--aw-s2); align-items: baseline; color: var(--aw-muted); overflow-wrap: anywhere; }
+.soi-unissued li + li { margin-top: var(--aw-s2); }
+.soi-unissued strong { color: var(--aw-ink); }
 @media (max-width: 599px) {
   .soi-summary { grid-template-columns: minmax(0, 1fr); }
 }

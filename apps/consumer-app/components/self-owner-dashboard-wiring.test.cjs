@@ -188,7 +188,8 @@ test('the contracts and income tabs of the self owner open their pages (web) or 
     assert.ok(start < code.indexOf("if (activeRole === 'agent'", start) || code.indexOf("if (activeRole === 'agent'", start) < 0);
   }
   assert.match(code, /const selfOwnerContracts = useSelfOwnerContracts\(\)/);
-  assert.match(code, /const selfOwnerIncome = useSelfOwnerIncome\(\)/);
+  assert.match(code, /useSelfOwnerIncome\(selfOwnerAccount == null \? undefined : String\(selfOwnerAccount\)\)/);
+  assert.equal((code.match(/unissuedRoomsFor=\{selfOwnerIncome\.unissuedRoomsFor\}/g) ?? []).length, 2);
 });
 
 test('the contracts and income pages are titled with the self owner words', () => {

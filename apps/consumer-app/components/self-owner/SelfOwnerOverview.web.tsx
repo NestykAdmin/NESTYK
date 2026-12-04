@@ -17,12 +17,15 @@ import "./self-owner-overview.css";
 
 const TODO_ORDER: SelfOwnerWorkKind[] = ["overdue_rent", "new_interest", "awaiting_signature", "renewal"];
 
-function Section({ title, aside, className = "", children }: { title: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) {
+function Section({ title, tag, aside, className = "", children }: { title: string; tag?: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) {
   const id = useId();
   return (
     <section className={`sov-section ${className}`} aria-labelledby={id}>
       <div className="sov-section-head">
-        <h2 id={id}>{title}</h2>
+        <h2 id={id}>
+          {title}
+          {tag ? <span className="sov-sample">{tag}</span> : null}
+        </h2>
         {aside}
       </div>
       {children}
@@ -66,6 +69,10 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
   };
 
   const isReady = (status: DashboardSectionStatus) => status === "available" || status === "demo";
+  // QA 4 Dec 2026 (item 11): the rooms can be the owner's real rooms while rent, to-dos and viewings are still demo;
+  // then each demo section carries a tag and the banner says which part is real.
+  const realRooms = snapshot.rooms.status !== "demo";
+  const sampleTag = (status: DashboardSectionStatus) => (realRooms && status === "demo" ? copy.sampleTag : undefined);
   const rooms = summarizeRooms(snapshot.rooms.items);
   const rent = summarizeRent(snapshot.rent.items);
   const receivedShare = rent.total > 0 ? Math.round((rent.received / rent.total) * 100) : 0;
@@ -99,7 +106,8 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
         </>
       );
     }
-    if (room.state === "listed") return <span>{interpolate(copy.interests, { n: room.interestCount ?? 0 })}</span>;
+    // QA 4 Dec 2026 (item 11): the API has no interest count yet, so a real room shows none rather than a made-up 0.
+    if (room.state === "listed" && room.interestCount !== undefined) return <span>{interpolate(copy.interests, { n: room.interestCount })}</span>;
     return null;
   };
 
@@ -152,7 +160,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
           {snapshot.isDemoPreview ? (
             <p className="sov-demo" role="note">
               <MobileIcon name="info" size={16} color="currentColor" />
-              {copy.demoNote}
+              {realRooms ? copy.demoNoteMixed : copy.demoNote}
             </p>
           ) : null}
 
@@ -196,7 +204,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
           </Section>
 
           <div className="sov-columns">
-            <Section title={interpolate(copy.rentTitle, { period })} className="sov-panel sov-rent" aside={viewAll(copy.viewAllRent, onOpenIncome)}>
+            <Section title={interpolate(copy.rentTitle, { period })} tag={sampleTag(snapshot.rent.status)} className="sov-panel sov-rent" aside={viewAll(copy.viewAllRent, onOpenIncome)}>
               {ready(
                 snapshot.rent.status,
                 snapshot.rent.items.length === 0 ? (
@@ -239,7 +247,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
             </Section>
 
             <div className="sov-side">
-              <Section title={copy.todoTitle} className="sov-panel">
+              <Section title={copy.todoTitle} tag={sampleTag(snapshot.todo.status)} className="sov-panel">
                 {ready(
                   snapshot.todo.status,
                   todo.length === 0 ? (
@@ -265,7 +273,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
                   ),
                 )}
               </Section>
-              <Section title={copy.viewingsTitle} className="sov-panel" aside={viewAll(copy.viewCalendar)}>
+              <Section title={copy.viewingsTitle} tag={sampleTag(snapshot.viewings.status)} className="sov-panel" aside={viewAll(copy.viewCalendar)}>
                 {ready(
                   snapshot.viewings.status,
                   viewings.length === 0 ? (

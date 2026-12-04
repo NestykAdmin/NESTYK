@@ -170,3 +170,20 @@ test('phone: rent "view all" and the to-dos link to income and contracts (24 Nov
   assert.deepEqual(calls, ['income', 'income', 'contracts', 'contracts']);
   assert.equal(byTestId(tree, 'so-todo-new_interest')[0].props.onPress, undefined);
 });
+
+test('QA item 11: real rooms with demo rent, to-dos and viewings tag those sections and show no made-up interest count', () => {
+  locale = 'th';
+  const demo = fixture();
+  const rooms = demo.rooms.items.map(({ interestCount, ...room }) => room);
+  const real = load(path.join(__dirname, '../lib/self-owner-dashboard.ts')).createSelfOwnerDashboardDemoFixture({
+    greetingName: 'Jom', localDateLabel: 'x', now: new Date('2026-11-19T04:00:00Z'), rooms, roomsStatus: 'available',
+  });
+  const copy = copyOf();
+  const tree = render(real);
+  const all = texts(tree);
+  assert.equal(byTestId(tree, 'so-sample-tag').length, 3);
+  assert.ok(all.includes(copy.demoNoteMixed));
+  assert.ok(!all.includes(copy.demoNote));
+  assert.ok(!all.some((text) => text.startsWith(copy.interests.split('{n}')[0])), 'no interest line for real rooms');
+  assert.equal(byTestId(render(demo), 'so-sample-tag').length, 0);
+});

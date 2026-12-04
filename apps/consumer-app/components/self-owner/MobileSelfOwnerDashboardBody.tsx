@@ -87,7 +87,16 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
     if (status === 'not_configured') return <Text style={mutedText}>{copy.comingSoon}</Text>;
     return content;
   };
-  const Title = ({ children }: { children: string }) => <Text style={[styles.sectionTitle, { color: ink }]}>{children}</Text>;
+  // QA 4 Dec 2026 (item 11): real rooms with demo rent, to-dos and viewings: tag each demo section (same as the web).
+  const realRooms = snapshot.rooms.status !== 'demo';
+  const Title = ({ children, status }: { children: string; status?: DashboardSectionStatus }) => (
+    <View style={styles.titleRow}>
+      <Text style={[styles.sectionTitle, { color: ink }]}>{children}</Text>
+      {realRooms && status === 'demo' ? (
+        <Text testID="so-sample-tag" style={[styles.sampleTag, { backgroundColor: subtle.brandBg, color: subtle.warningFg }]}>{copy.sampleTag}</Text>
+      ) : null}
+    </View>
+  );
   // Same place as the agent's "view all" rows; disabled as coming soon until the pages exist.
   const ViewAll = ({ id, label, onOpen }: { id: string; label: string; onOpen?: () => void }) => (
     <Pressable
@@ -133,7 +142,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       {snapshot.isDemoPreview ? (
         <View style={[styles.demo, { backgroundColor: subtle.brandBg, borderColor: tokens.colors.icon.brand }]}>
           <MobileIcon name="info" size={14} color={subtle.warningFg} />
-          <Text style={[styles.small, styles.flex, { color: subtle.warningFg }]}>{copy.demoNote}</Text>
+          <Text style={[styles.small, styles.flex, { color: subtle.warningFg }]}>{realRooms ? copy.demoNoteMixed : copy.demoNote}</Text>
         </View>
       ) : null}
 
@@ -161,7 +170,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{interpolate(copy.rentTitle, { period })}</Title>
+        <Title status={snapshot.rent.status}>{interpolate(copy.rentTitle, { period })}</Title>
         {ready(
           snapshot.rent.status,
           snapshot.rent.items.length === 0 ? (
@@ -211,7 +220,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{copy.todoTitle}</Title>
+        <Title status={snapshot.todo.status}>{copy.todoTitle}</Title>
         {ready(
           snapshot.todo.status,
           todo.length === 0 ? (
@@ -245,7 +254,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{copy.viewingsTitle}</Title>
+        <Title status={snapshot.viewings.status}>{copy.viewingsTitle}</Title>
         {ready(
           snapshot.viewings.status,
           viewings.length === 0 ? (
@@ -275,6 +284,8 @@ const styles = StyleSheet.create({
   greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   greetingText: { flex: 1, minWidth: 0, gap: 2 },
   greeting: { fontFamily: tokens.typography.native.headingTh, fontSize: 22, lineHeight: 32, fontWeight: '500' },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  sampleTag: { fontFamily: tokens.typography.native.body, fontSize: 12, lineHeight: 18, paddingHorizontal: 8, borderRadius: 999, overflow: 'hidden' },
   demo: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   card: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 8, overflow: 'hidden' },
   sectionTitle: { fontFamily: tokens.typography.native.headingTh, fontSize: 16, lineHeight: 24, fontWeight: '500' },

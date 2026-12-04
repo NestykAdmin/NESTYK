@@ -117,8 +117,9 @@ export function AdminSelfOwnerDealPage({
   const months = (value: number | null) => value == null ? null : copy.months.replace('{count}', numbers.format(value));
   const publicBase = guestWebBase(process.env.EXPO_PUBLIC_GUEST_WEB_URL) ?? '';
   const parties = new Intl.ListFormat(tags);
+  const actorName = (name: string | null | undefined) => name ?? copy.actorMissing;
 
-  const renderOverview = ({ room, owner, tenant, offer, documents, steps, next, viewings, request }: SelfOwnerDealOverview) => {
+  const renderOverview = ({ room, owner, tenant, offer, documents, steps, next, viewings, request, actors }: SelfOwnerDealOverview) => {
     const runAction = (action: SelfOwnerDealNextAction) => {
       if (action.kind === 'schedule_viewing') {
         setViewingDialog({ viewing: viewings.find((viewing) => viewing.status === 'scheduled') ?? null });
@@ -136,6 +137,10 @@ export function AdminSelfOwnerDealPage({
     return (
       <>
         <WebCard title={copy.progress} testID="admin-deal-progress">
+          <DealFacts rows={[
+            [copy.dealCreator, actorName(actors?.dealCreator)],
+            [copy.requestHandler, actorName(actors?.requestHandler)],
+          ]} />
           <ol className="asd-steps">
             {steps.map((step) => (
               <li key={step.key} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
@@ -197,6 +202,7 @@ export function AdminSelfOwnerDealPage({
                           <>
                             <span className="asd-document-meta">{contract.contractNo} · {copy.contractStatuses[contract.status]}</span>
                             <span className="asd-muted">{signed.length ? copy.signedBy.replace('{parties}', parties.format(signed)) : copy.noSignatures}</span>
+                            <DealFacts rows={[[copy.documentCreator, actorName(actors?.documentCreators[kind])]]} />
                           </>
                         ) : <span className="asd-muted">{copy.documentMissing}</span>}
                       </div>
@@ -264,6 +270,8 @@ export function AdminSelfOwnerDealPage({
                     [copy.term, months(offer.termMonths)],
                     [copy.startDate, formatMoveIn(offer.startDate, locale)],
                     [copy.deposit, money(offer.depositAmount)],
+                    [copy.offerCreator, actorName(actors?.offerCreator)],
+                    [copy.offerConfirmationRecorder, offer.confirmedAt ? actorName(actors?.offerConfirmationRecorder) : null],
                   ]} />
                 </>
               ) : <p className="asd-muted">{copy.noOffer}</p>}
@@ -276,6 +284,7 @@ export function AdminSelfOwnerDealPage({
                   <DealFacts rows={[
                     [copy.email, tenant.email ? `✓ ${tenant.email}` : copy.missing],
                     [copy.identityNumber, tenant.hasIdentityNumber ? `✓ ${copy.present}` : copy.missing],
+                    [copy.bookingCreator, actorName(actors?.bookingCreator)],
                   ]} />
                 </>
               ) : <p className="asd-muted">{copy.tenantMissing}</p>}

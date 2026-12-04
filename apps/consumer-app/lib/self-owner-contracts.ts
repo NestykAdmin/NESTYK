@@ -35,6 +35,8 @@ export type SelfOwnerContract = {
   advanceRentMonths: number;
   depositMonths: number;
   status: SelfOwnerContractStatus;
+  /** The initial lease has all signatures and still needs review. */
+  awaitingLeaseReview?: boolean;
   /** Days to the end date; only when ending soon. */
   daysLeft?: number;
   /** A renewal: the contract it renews. */
@@ -239,9 +241,9 @@ export function createSelfOwnerContractsDemo(now: Date = new Date()): SelfOwnerC
   );
 }
 
-/** Who signs each kind: the owner always; the tenant (or booker), or the broker for a broker appointment. A self owner's
- * booking letter has no broker signing it (in the agent system the agent signs, Jom 25 Nov 2026). */
+/** QA 4 Dec 2026: align reservations with the API's three parties, with NESTYK in the broker slot. */
 export function selfOwnerSigners(contract: SelfOwnerContract): SelfOwnerSigner[] {
+  if (contract.kind === 'reservation') return ['owner', 'tenant', 'broker'];
   return contract.kind === 'broker_appointment' ? ['owner', 'broker'] : ['owner', 'tenant'];
 }
 
@@ -425,6 +427,7 @@ export function fromPartyContract(c: PartyContract, today: string): SelfOwnerCon
     advanceRentMonths: monthsOf(field('advanceMonths')),
     depositMonths,
     status,
+    ...(kind === 'lease' && c.status === 'awaiting_agent_review' ? { awaitingLeaseReview: true } : {}),
     signatures,
   };
   if (daysLeft !== undefined) contract.daysLeft = daysLeft;
@@ -453,7 +456,7 @@ export type SelfOwnerSignResult = { ok: true } | { ok: false; message: string };
 /** Used when a failed sign has no message of its own (no answer from the server); pages pass their localized copy. */
 const SIGN_FAILED_FALLBACK = 'ลงนามไม่สำเร็จ กรุณาลองอีกครั้ง';
 
-type ContractStoreState = { source: 'demo' | 'api'; status: DashboardSectionStatus; contracts: SelfOwnerContract[] };
+type ContractStoreState = { source: 'demo' | 'api'; status: DashboardSectionStatus; accountKey?: string; contracts: SelfOwnerContract[] };
 
 /**
  * The owner's contracts, shared by the contracts pages. Demo contracts until the app connects the API; connected, it
@@ -462,7 +465,6 @@ type ContractStoreState = { source: 'demo' | 'api'; status: DashboardSectionStat
 function createContractStore() {
   let state: ContractStoreState = { source: 'demo', status: 'demo', contracts: createSelfOwnerContractsDemo() };
   let backend: SelfOwnerContractsBackend | null = null;
-  let accountKey: string | null = null;
   let loadId = 0;
   // Bumped by connect and disconnect: the backend object is shared by every account, so a call that outlives its
   // connection is told apart by this, not by the backend.
@@ -499,21 +501,19 @@ function createContractStore() {
     },
     /** Use the API for this account; the same account again is a no-op, another account loads its own contracts. */
     connect(next: SelfOwnerContractsBackend, account: string): void {
-      if (backend === next && accountKey === account) return;
+      if (backend === next && state.accountKey === account) return;
       backend = next;
-      accountKey = account;
       generation++;
-      set({ source: 'api', status: 'loading', contracts: [] });
+      set({ source: 'api', status: 'loading', accountKey: account, contracts: [] });
       void load();
     },
     refresh: (): Promise<void> => load(),
     /** Signed out: back to the demo contracts. */
     disconnect(now: Date = new Date()): void {
       backend = null;
-      accountKey = null;
       generation++;
       loadId++;
-      set(demoNow(now));
+      set({ ...demoNow(now), accountKey: undefined });
     },
     /** Back to the demo, not connected (tests). */
     reset(now: Date = new Date()): void {
@@ -571,7 +571,6 @@ export function useSelfOwnerContracts(): { status: DashboardSectionStatus; isDem
   return useMemo(() => ({ status: state.status, isDemoPreview: state.source === 'demo', contracts: state.contracts }), [state]);
 }
 
-/** The owner's rent income: the contracts and the months that can be shown (demo for now). */
 // ---- Income on real bills (plan 2026-11-27-self-owner-bills-api, Task 4) ----
 
 const isSelfOwnerBill = (b: TenantBill) => b.selfOwnerRoomId != null;
@@ -595,6 +594,25 @@ export function rentRowsFromBills(bills: TenantBill[], year: number, month: numb
     });
 }
 
+export type SelfOwnerUnissuedRoom = Pick<SelfOwnerContract, 'roomId' | 'roomTitle' | 'project'>;
+
+/** The current month's in-force rooms without a bill, including leases that just renewed. */
+export function unissuedSelfOwnerRooms(contracts: SelfOwnerContract[], bills: TenantBill[], year: number, month: number, today: string): SelfOwnerUnissuedRoom[] {
+  const period = `${year}-${pad(month)}`;
+  if (period !== today.slice(0, 7)) return [];
+  const currentBills = bills.filter((bill) => isSelfOwnerBill(bill) && bill.period === period);
+  const billedRooms = new Set(currentBills.map((bill) => String(bill.selfOwnerRoomId)));
+  const billedContracts = new Set(currentBills.map((bill) => bill.leaseContractId));
+  const rooms = new Map<string, SelfOwnerUnissuedRoom>();
+  for (const contract of contracts) {
+    const { apiId, roomId, roomTitle, project, startDate, endDate, status } = contract;
+    if (apiId === undefined || !isRentContract(contract) || (status !== 'active' && status !== 'ending_soon')) continue;
+    if (startDate > today || endDate < today || billedRooms.has(roomId) || billedContracts.has(apiId)) continue;
+    if (!rooms.has(roomId)) rooms.set(roomId, { roomId, roomTitle, project });
+  }
+  return [...rooms.values()];
+}
+
 /** Months with bills of self owner rooms, from the oldest period to this month (never after it); this month alone when none. */
 export function incomeMonthsFromBills(bills: TenantBill[], now: Date = new Date()): SelfOwnerMonth[] {
   const [thisYear, thisMonth] = bangkokToday(now).split('-').map(Number);
@@ -614,12 +632,11 @@ export interface SelfOwnerIncomeBackend {
   list(): Promise<TenantBill[]>;
 }
 
-type IncomeStoreState = { source: 'demo' | 'api'; status: DashboardSectionStatus; bills: TenantBill[] };
+type IncomeStoreState = { source: 'demo' | 'api'; status: DashboardSectionStatus; accountKey?: string; bills: TenantBill[] };
 
 function createIncomeStore() {
   let state: IncomeStoreState = { source: 'demo', status: 'demo', bills: [] };
   let backend: SelfOwnerIncomeBackend | null = null;
-  let accountKey: string | null = null;
   let loadId = 0;
   const listeners = new Set<() => void>();
   const set = (next: Partial<IncomeStoreState>) => {
@@ -648,11 +665,10 @@ function createIncomeStore() {
     getState: (): IncomeStoreState => state,
     /** Use the API for this account; the same account again is a no-op, another account loads its own bills. */
     connect(next: SelfOwnerIncomeBackend, account: string): void {
-      if (backend === next && accountKey === account) return;
+      if (backend === next && state.accountKey === account) return;
       backend = next;
-      accountKey = account;
       loadId++;
-      set({ source: 'api', status: 'loading', bills: [] });
+      set({ source: 'api', status: 'loading', accountKey: account, bills: [] });
       void load();
     },
     /** Load again (retry, pull to refresh); nothing to do on the demo. */
@@ -660,9 +676,8 @@ function createIncomeStore() {
     /** Signed out: back to the demo. */
     disconnect(): void {
       backend = null;
-      accountKey = null;
       loadId++;
-      set({ source: 'demo', status: 'demo', bills: [] });
+      set({ source: 'demo', status: 'demo', accountKey: undefined, bills: [] });
     },
   };
 }
@@ -673,24 +688,30 @@ export const selfOwnerIncomeStore = createIncomeStore();
  * The owner's rent income. Signed in: bills of their self owner rooms from the API; otherwise the demo contracts.
  * `rowsFor(year, month)` gives the rows of a month; `months` the months that can be shown, oldest first.
  */
-export function useSelfOwnerIncome(): {
+export function useSelfOwnerIncome(accountKey?: string): {
   status: DashboardSectionStatus;
   isDemoPreview: boolean;
   contracts: SelfOwnerContract[];
   months: SelfOwnerMonth[];
   rowsFor: (year: number, month: number) => SelfOwnerRent[];
+  unissuedRoomsFor: (year: number, month: number) => SelfOwnerUnissuedRoom[];
 } {
   const state = useSyncExternalStore(selfOwnerIncomeStore.subscribe, selfOwnerIncomeStore.getState, selfOwnerIncomeStore.getState);
+  const leaseState = useSyncExternalStore(selfOwnerContractStore.subscribe, selfOwnerContractStore.getState, selfOwnerContractStore.getState);
   return useMemo(() => {
     const now = new Date();
     if (state.source === 'api') {
       const today = bangkokToday(now);
+      const hasLiveData = accountKey !== undefined && state.accountKey === accountKey && state.status === 'available' &&
+        leaseState.source === 'api' && leaseState.accountKey === accountKey && leaseState.status === 'available';
       return {
         status: state.status,
         isDemoPreview: false,
         contracts: [],
         months: incomeMonthsFromBills(state.bills, now),
         rowsFor: (year: number, month: number) => rentRowsFromBills(state.bills, year, month, today),
+        unissuedRoomsFor: (year: number, month: number) => hasLiveData
+          ? unissuedSelfOwnerRooms(leaseState.contracts, state.bills, year, month, today) : [],
       };
     }
     const contracts = createSelfOwnerContractsDemo(now);
@@ -700,6 +721,7 @@ export function useSelfOwnerIncome(): {
       contracts,
       months: selfOwnerIncomeMonths(contracts, now),
       rowsFor: (year: number, month: number) => selfOwnerRentForMonth(contracts, year, month, now),
+      unissuedRoomsFor: () => [],
     };
-  }, [state]);
+  }, [accountKey, leaseState, state]);
 }

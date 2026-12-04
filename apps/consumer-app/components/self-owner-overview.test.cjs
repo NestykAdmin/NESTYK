@@ -196,3 +196,22 @@ test('rent "view all" and the to-dos link to income and contracts when the shell
   const plain = render();
   assert.equal(nodes(plain.find(n => n?.props?.['data-kind'] === 'overdue_rent').props.children).find(n => n?.type === 'button'), undefined);
 });
+
+test('QA item 11: real rooms with demo rent, to-dos and viewings tag those sections and show no made-up interest count', () => {
+  locale = 'th';
+  const demo = fixture();
+  const rooms = demo.rooms.items.map(({ interestCount, ...room }) => room);
+  const real = lib().createSelfOwnerDashboardDemoFixture({ greetingName: 'Jom', localDateLabel: 'x', now: new Date('2026-11-19T04:00:00Z'), rooms, roomsStatus: 'available' });
+  const copy = copyOf();
+  const tree = render(real);
+  const all = texts(tree);
+  assert.equal(byClass(tree, 'sov-sample').length, 3);
+  assert.ok(all.includes(copy.demoNoteMixed));
+  assert.ok(!all.includes(copy.demoNote));
+  assert.ok(!all.some((text) => text.startsWith(copy.interests.split('{n}')[0])), 'no interest line for real rooms');
+  // The all-demo preview keeps the one banner and no tags.
+  const demoTree = render(demo);
+  assert.equal(byClass(demoTree, 'sov-sample').length, 0);
+  assert.ok(texts(demoTree).includes(copy.demoNote));
+  for (const l of ['th', 'en', 'ja', 'zh']) for (const key of ['sampleTag', 'demoNoteMixed']) assert.ok(copyOf(l)[key]?.trim(), `${l}.${key}`);
+});

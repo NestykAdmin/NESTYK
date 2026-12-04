@@ -69,6 +69,16 @@
 .sov-section { display: grid; gap: var(--aw-s3); min-width: 0; }
 .sov-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--aw-s2) var(--aw-s4); }
 .sov-section-head h2 { font: 18px/1.5 "Mitr_500Medium", sans-serif; }
+.sov-sample {
+  margin-left: var(--aw-s2);
+  padding: 0 var(--aw-s2);
+  border-radius: var(--aw-r-pill);
+  background: var(--aw-brand-soft);
+  color: var(--aw-brand-text);
+  font-size: var(--aw-t-caption);
+  font-weight: 400;
+  vertical-align: middle;
+}
 .sov-counts { display: flex; flex-wrap: wrap; gap: var(--aw-s4); color: var(--aw-muted); font-size: var(--aw-t-small); }
 .sov-count-occupied { color: var(--sov-accent); }
 
