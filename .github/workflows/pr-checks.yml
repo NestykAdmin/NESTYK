@@ -1,0 +1,72 @@
+name: PR checks
+
+# Runs the checks from AGENTS.md section 6 on every pull request into pr/dev, pr/sit, develop, sit or main.
+# No secrets and no project env are used. API tests are report-only for now (see the last step).
+
+on:
+  pull_request:
+    branches: [pr/dev, pr/sit, develop, sit, main]
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: tsc + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: tsc (app)
+        if: ${{ !cancelled() }}
+        working-directory: apps/consumer-app
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: tsc (api)
+        if: ${{ !cancelled() }}
+        working-directory: apps/api
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: tsc (web)
+        if: ${{ !cancelled() }}
+        working-directory: apps/web
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Tests (app)
+        if: ${{ !cancelled() }}
+        working-directory: apps/consumer-app
+        run: node --test components/*.test.cjs lib/*.test.cjs lib/*/*.test.cjs
+
+      - name: Tests (web)
+        if: ${{ !cancelled() }}
+        working-directory: apps/web
+        run: node --test lib/*.test.cjs
+
+      - name: Tests (packages)
+        if: ${{ !cancelled() }}
+        run: node --test packages/*/test/*.test.cjs
+
+      - name: Role check
+        if: ${{ !cancelled() }}
+        run: npm run check:roles
+
+      # Report-only until one clean run shows these tests pass without project env.
+      # Then remove continue-on-error so they block the PR like the others.
+      - name: Tests (api, report-only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: apps/api
+        run: node --test test/*.test.cjs
