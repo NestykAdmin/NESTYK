@@ -42,7 +42,7 @@ const NOT_ON_SIT_YET = (commit: string, what: string) =>
 /** เหตุผลที่ข้อของหน้าสัญญาข้ามบน SIT (สร้างสัญญาของห้อง self-owner ผ่าน API ไม่ได้ที่ d00d0f1) */
 const NO_SIT_CONTRACTS = 'บน SIT ยังไม่มีสัญญาของห้อง self-owner (Mos 3 ธ.ค. 2026: สร้างผ่าน flow ดีลหลัง 2c1416e ขึ้น SIT)';
 /** dev (ขั้นที่ 167): qa-self-owner บน dev มี 0 ห้องและไม่มีสัญญา (ขั้นที่ 166 รอบ 3) ช่วงแรกอ่านอย่างเดียว */
-const NO_DEV_CONTRACTS = 'บน dev ยังไม่มีสัญญาของห้อง self-owner (qa-self-owner มี 0 ห้อง ช่วงแรกบน dev อ่านอย่างเดียว)';
+const NO_DEV_CONTRACTS = 'บน dev ยังไม่มีสัญญาของห้อง self-owner (qa-self-owner มีแค่ห้อง E2E-SO-DEV-1/2 ไม่มีสัญญา ; seed self-owner-contracts ใช้ได้เฉพาะฐานในเครื่อง)';
 /** ชื่อเมนู Viewings ใน SO.nav.comingSoon (labels.self-owner.ts) ใช้แยก SIT กับ dev ใน SOW-006 */
 const VIEWINGS = 'Viewings';
 /** ปุ่มหน้าก่อน (agent.listings.web.prevPage packages/i18n/src/locales/en.ts:2358 ที่ d00d0f1 ; ปุ่ม SelfOwnerRoomsPage.web.tsx:443) */

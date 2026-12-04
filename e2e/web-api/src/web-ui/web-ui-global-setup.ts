@@ -112,7 +112,8 @@ export default async function webUiGlobalSetup(): Promise<void> {
   const missing = roles.filter((role) => passwordOf(role) === null).map((role) => PASSWORD_VARIABLES[role]);
   console.log(
     `[เทส UI เว็บ] ตั้งรหัสผ่านแล้ว ${roles.length - missing.length} จาก ${roles.length} บัญชี` +
-      (missing.length ? ` (ไม่ได้ตั้ง ${missing.join(', ')}: เทสที่ใช้บัญชีนั้นจะข้าม)` : ''),
+      (missing.length ? ` (ไม่ได้ตั้ง ${missing.join(', ')}: เทสที่ใช้บัญชีนั้นจะข้าม)` : '') +
+      ` ; qa-self-owner นับแยก: ${passwordOf('self_owner') !== null ? 'ตั้งแล้ว' : 'ไม่ได้ตั้ง (ข้อของ self-owner จะข้าม)'}`,
   );
   if (isDeployed()) {
     try {
