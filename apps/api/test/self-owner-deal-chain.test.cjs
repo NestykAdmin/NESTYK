@@ -157,21 +157,23 @@ test('NESTYK works the deal on a self owner room: lead, viewing, offer, the self
   locks.length = 0;
   const offer = await offers.create(other, { ...terms, leadId: lead.id, rentRoomId: 40 });
   assert.deepEqual(locks, ['LeadEntity', 'SelfOwnerRoomEntity']);
-  assert.deepEqual([offer.rentRoomId, offer.roomKind, offer.roomLabel, offer.landlordInApp], [40, 'self_owner', 'Sky Place · ห้อง 7A', true]);
+  assert.deepEqual([offer.rentRoomId, offer.roomKind, offer.roomLabel, offer.landlordInApp], [40, 'self_owner', 'Sky Place · ห้อง 7A', false],
+    'Jom with QA, 4 Dec 2026: the self owner does not confirm in the app');
   const offerRow = rows(DealOfferEntity)[0];
   assert.deepEqual([offerRow.rent_room_id, offerRow.self_owner_room_id, offerRow.created_by_user_id], [null, 40, OTHER_ADMIN]);
   assert.deepEqual((await offers.listForLead(admin, lead.id)).map((o) => o.id), [offer.id], 'any admin lists it');
   await assert.rejects(() => offers.listForLead(AGENT, lead.id), (e) => e.getStatus() === 404);
 
-  // The self owner confirms it in the app; someone else cannot.
-  await offers.send(admin, offer.id, { revision: 1 });
-  await assert.rejects(() => offers.confirmAsLandlord(61, offer.id, { revision: 1 }), (e) => e.getStatus() === 404);
-  // Review R4 (Mos 4 Dec 2026): the landlord role (rooms an agent listed) does not reach a self owner room's offer.
+  // Jom with QA, 4 Dec 2026: the self owner only views and signs. The offer is not sent to it or listed to it, and it
+  // cannot confirm it under any role; NESTYK confirms with the owner and records that.
+  await assert.rejects(() => offers.send(admin, offer.id, { revision: 1 }), (e) => e.getStatus() === 400 && e.getResponse().code === 'OFFER_NO_LANDLORD_APP');
   const landlordOnly = { agentRooms: true, selfOwnerRooms: false }, selfOwnerOnly = { agentRooms: false, selfOwnerRooms: true };
-  assert.deepEqual(await offers.listForLandlord(SELF_OWNER, landlordOnly), []);
-  await assert.rejects(() => offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, landlordOnly), (e) => e.getStatus() === 404);
-  assert.deepEqual((await offers.listForLandlord(SELF_OWNER, selfOwnerOnly)).map((o) => [o.id, o.status]), [[offer.id, 'awaiting_landlord']]);
-  assert.equal((await offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, selfOwnerOnly)).status, 'confirmed');
+  for (const scope of [landlordOnly, selfOwnerOnly, { agentRooms: true, selfOwnerRooms: true }]) {
+    assert.deepEqual(await offers.listForLandlord(SELF_OWNER, scope), [], JSON.stringify(scope));
+    await assert.rejects(() => offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, scope), (e) => e.getStatus() === 404, JSON.stringify(scope));
+  }
+  const recorded = await offers.recordConfirmation(admin, offer.id, { revision: 1, method: 'phone', note: 'เจ้าของยืนยันทางโทรศัพท์' });
+  assert.deepEqual([recorded.status, recorded.confirmationChannel], ['confirmed', 'agent_recorded']);
 
   // Booking: the tenant is made by whichever admin; the lead keeps its room and is booked.
   const tenants = new AgentTenantsService(db, {});

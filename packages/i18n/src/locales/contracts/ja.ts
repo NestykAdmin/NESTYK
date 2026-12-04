@@ -575,6 +575,7 @@ export const contractsJa: ContractCopy = {
     send: 'アプリで貸主に確認を依頼',
     sentHint: '貸主に送信しました。条件を編集すると、貸主には最新の内容が表示されます',
     noLandlordApp: 'この部屋の貸主はアプリのアカウントがありません。貸主に確認してから、確認を記録してください',
+    selfOwnerRecord: 'オーナーが自分で掲載した部屋のため、オーナーはアプリで確認しません。NESTYKがオーナーに確認してから、確認を記録してください',
     record: '貸主の確認を記録',
     recordTitle: '貸主はどの方法で確認しましたか',
     methods: {

@@ -575,6 +575,7 @@ export const contractsEn: ContractCopy = {
     send: 'Send to the landlord to confirm in the app',
     sentHint: 'Sent to the landlord. If you edit the offer, the landlord sees the latest version',
     noLandlordApp: 'The landlord of this room has no app account. Confirm with the landlord, then record the confirmation',
+    selfOwnerRecord: 'The owner listed this room themselves and does not confirm in the app. NESTYK confirms with the owner, then records the confirmation',
     record: 'Record the landlord\'s confirmation',
     recordTitle: 'How did the landlord confirm?',
     methods: {

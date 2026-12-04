@@ -102,7 +102,8 @@ export class PartyContractsController {
 
   /**
    * D2: offers on the landlord's rooms, to confirm (awaiting_landlord) or already confirmed.
-   * Review R4 (Mos 4 Dec 2026): also the self owner's, each role on its own kind of room (owner-room-scope.ts).
+   * The self owner role may call it (its contracts page is the landlord's) but always gets none: Jom with QA,
+   * 4 Dec 2026, a self owner only views and signs, and NESTYK confirms the offers on its rooms.
    */
   @Get("mine/deal-offers")
   @Roles("landlord", "self_owner")
@@ -110,8 +111,9 @@ export class PartyContractsController {
     return this.dealOffers().listForLandlord(user.id, ownerRoomScope(user.roleNames));
   }
 
+  /** The landlord confirms an offer on a room an agent listed for them (never a self owner room, see above). */
   @Post("mine/deal-offers/:id/confirm")
-  @Roles("landlord", "self_owner")
+  @Roles("landlord")
   @HttpCode(HttpStatus.OK)
   landlordConfirm(
     @CurrentUser() user: AuthRequestUser,

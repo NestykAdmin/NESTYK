@@ -575,6 +575,7 @@ export const contractsZh: ContractCopy = {
     send: '发送给房东在应用中确认',
     sentHint: '已发送给房东。如修改条件，房东会看到最新版本',
     noLandlordApp: '此房间的房东没有应用账户。请与房东确认后代为记录确认',
+    selfOwnerRecord: '此房间由房东自行发布，房东不在应用内确认。请由NESTYK与房东确认后代为记录确认',
     record: '记录房东已确认',
     recordTitle: '房东通过什么方式确认',
     methods: {

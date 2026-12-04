@@ -391,15 +391,16 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
   for (const [method, path] of [['GET', '/contracts/mine/deal-offers'], ['POST', '/contracts/mine/deal-offers/5/confirm']]) {
     assert.equal((await fetch(base + path, as(9, method, {}))).status, 403, `${path} tenant`);
     assert.equal((await fetch(base + path, as(7, method, {}))).status, 403, `${path} agent`);
-    // Review R4 (Mos 4 Dec 2026): the self owner role confirms offers on its own rooms too (not via the landlord role).
-    for (const user of [50, 52, 53]) assert.equal((await fetch(base + path, as(user, method, { revision: 2 }))).status, 200, `${path} ${user}`);
+    for (const user of [50, 53]) assert.equal((await fetch(base + path, as(user, method, { revision: 2 }))).status, 200, `${path} ${user}`);
+    // Jom with QA, 4 Dec 2026: a self owner only views and signs. Its contracts page may list offers (the service
+    // gives it none, below), but confirming is the landlord role's only.
+    assert.equal((await fetch(base + path, as(52, method, { revision: 2 }))).status, method === 'GET' ? 200 : 403, `${path} self owner`);
   }
-  // Each role reaches its own kind of room only: landlord = rooms an agent listed, self_owner = the rooms it listed.
   const landlord = { agentRooms: true, selfOwnerRooms: false }, selfOwner = { agentRooms: false, selfOwnerRooms: true };
+  const both = { agentRooms: true, selfOwnerRooms: true };
   assert.deepEqual(calls, [
-    ['listForLandlord', 50, landlord], ['listForLandlord', 52, selfOwner], ['listForLandlord', 53, { agentRooms: true, selfOwnerRooms: true }],
-    ['confirmAsLandlord', 50, 5, { revision: 2 }, landlord], ['confirmAsLandlord', 52, 5, { revision: 2 }, selfOwner],
-    ['confirmAsLandlord', 53, 5, { revision: 2 }, { agentRooms: true, selfOwnerRooms: true }]]);
+    ['listForLandlord', 50, landlord], ['listForLandlord', 53, both], ['listForLandlord', 52, selfOwner],
+    ['confirmAsLandlord', 50, 5, { revision: 2 }, landlord], ['confirmAsLandlord', 53, 5, { revision: 2 }, both]]);
 });
 
 // D2 round 2 (AC-2.4, Aof 26 Oct 2026): a confirmed offer changes with a reason and how the landlord agreed (the
