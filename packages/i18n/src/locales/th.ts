@@ -788,7 +788,7 @@ export const th: TranslationSchema = {
     rentTitle: 'ค่าเช่า {period}',
     received: 'ได้รับแล้ว {received} จาก {total}',
     outstanding: 'ค้างชำระ {amount}',
-    rentState: { paid: 'จ่ายแล้ว', due: 'ครบกำหนด {date}', overdue: 'เลยกำหนด {days} วัน' },
+    rentState: { paid: 'จ่ายแล้ว', due: 'ครบกำหนด {date}', overdue: 'เลยกำหนด {days} วัน', awaiting_review: 'รอยืนยันสลิป' },
     noRent: 'เดือนนี้ยังไม่มีค่าเช่าที่ต้องเก็บ',
     todoTitle: 'ต้องจัดการ',
     todo: { overdue_rent: 'ค่าเช่าค้างชำระ', new_interest: 'ผู้สนใจใหม่', awaiting_signature: 'สัญญารอเซ็น', renewal: 'สัญญาใกล้หมด' },

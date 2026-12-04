@@ -795,7 +795,7 @@ export interface TranslationSchema {
     rentTitle: string;
     received: string;
     outstanding: string;
-    rentState: { paid: string, due: string, overdue: string };
+    rentState: { paid: string, due: string, overdue: string, awaiting_review: string };
     noRent: string;
     todoTitle: string;
     todo: { overdue_rent: string, new_interest: string, awaiting_signature: string, renewal: string };

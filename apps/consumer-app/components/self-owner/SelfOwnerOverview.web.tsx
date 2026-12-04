@@ -38,7 +38,7 @@ function Section({ title, tag, aside, className = "", children }: { title: strin
  * (--aw-* tokens, Mitr headings), laid out around the owner's own rooms. Pages it would link to do not exist yet,
  * so it has no navigation; the one action is shown disabled as "coming soon".
  */
-export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts }: SelfOwnerOverviewProps) {
+export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts, onOpenOverdue, onOpenViewings }: SelfOwnerOverviewProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const copy = t.selfOwnerDashboard;
@@ -93,7 +93,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
     );
   // To-dos that have a page (24 Nov 2026): rent → income, contract signing and renewals → contracts.
   const todoLink = (kind: SelfOwnerWorkKind) =>
-    kind === "overdue_rent" ? onOpenIncome : kind === "awaiting_signature" || kind === "renewal" ? onOpenContracts : undefined;
+    kind === "overdue_rent" ? onOpenOverdue ?? onOpenIncome : kind === "awaiting_signature" || kind === "renewal" ? onOpenContracts : undefined;
   const more = (total: number, shown: number) =>
     total > shown ? <p className="sov-more">{interpolate(copy.moreItems, { n: total - shown })}</p> : null;
 
@@ -233,6 +233,8 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
                           <span className="sov-rent-state">
                             {row.state === "paid"
                               ? copy.rentState.paid
+                              : row.state === "awaiting_review"
+                                ? copy.rentState.awaiting_review
                               : row.state === "overdue"
                                 ? interpolate(copy.rentState.overdue, { days: row.overdueDays ?? 0 })
                                 : interpolate(copy.rentState.due, { date: day(row.dueDate, false) })}
@@ -273,7 +275,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
                   ),
                 )}
               </Section>
-              <Section title={copy.viewingsTitle} tag={sampleTag(snapshot.viewings.status)} className="sov-panel" aside={viewAll(copy.viewCalendar)}>
+              <Section title={copy.viewingsTitle} tag={sampleTag(snapshot.viewings.status)} className="sov-panel" aside={viewAll(copy.viewCalendar, onOpenViewings)}>
                 {ready(
                   snapshot.viewings.status,
                   viewings.length === 0 ? (

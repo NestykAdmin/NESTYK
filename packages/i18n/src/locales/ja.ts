@@ -788,7 +788,7 @@ export const ja: TranslationSchema = {
     rentTitle: '{period}の家賃',
     received: '{total}中 {received} 受領済み',
     outstanding: '未払い {amount}',
-    rentState: { paid: '支払済み', due: '期日 {date}', overdue: '{days}日超過' },
+    rentState: { paid: '支払済み', due: '期日 {date}', overdue: '{days}日超過', awaiting_review: '明細確認待ち' },
     noRent: '今月回収する家賃はありません',
     todoTitle: 'やること',
     todo: { overdue_rent: '家賃滞納', new_interest: '新しい問い合わせ', awaiting_signature: '署名待ちの契約', renewal: 'まもなく終了する契約' },

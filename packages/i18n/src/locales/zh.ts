@@ -787,7 +787,7 @@ export const zh: TranslationSchema = {
     rentTitle: '{period}租金',
     received: '已收 {received} / {total}',
     outstanding: '逾期 {amount}',
-    rentState: { paid: '已支付', due: '{date} 到期', overdue: '逾期 {days} 天' },
+    rentState: { paid: '已支付', due: '{date} 到期', overdue: '逾期 {days} 天', awaiting_review: '凭证待确认' },
     noRent: '本月没有需要收取的租金',
     todoTitle: '待办',
     todo: { overdue_rent: '逾期租金', new_interest: '新的意向', awaiting_signature: '待签合同', renewal: '即将到期的合同' },

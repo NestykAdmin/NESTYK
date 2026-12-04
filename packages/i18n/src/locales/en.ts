@@ -788,7 +788,7 @@ export const en: TranslationSchema = {
     rentTitle: 'Rent for {period}',
     received: '{received} of {total} received',
     outstanding: '{amount} overdue',
-    rentState: { paid: 'Paid', due: 'Due {date}', overdue: '{days} days overdue' },
+    rentState: { paid: 'Paid', due: 'Due {date}', overdue: '{days} days overdue', awaiting_review: 'Slip awaiting confirmation' },
     noRent: 'No rent to collect this month',
     todoTitle: 'To do',
     todo: { overdue_rent: 'Overdue rent', new_interest: 'New interest', awaiting_signature: 'Contracts to sign', renewal: 'Leases ending soon' },

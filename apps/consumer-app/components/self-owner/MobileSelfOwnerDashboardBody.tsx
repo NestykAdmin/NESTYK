@@ -37,13 +37,17 @@ export type MobileSelfOwnerDashboardBodyProps = {
   onOpenContracts?: () => void;
   /** Opens the add-room form; without it "list a room" stays "coming soon". */
   onAddListing?: () => void;
+  /** The overdue-rent to-do: the income page on overdue rows (else `onOpenIncome`). */
+  onOpenOverdue?: () => void;
+  /** Opens the viewings page ("view calendar"). */
+  onOpenViewings?: () => void;
 };
 
 /**
  * Self owner phone Dashboard (UI round, 19 Nov 2026, ClickUp z8rcteng6b). Same sections and order as the web page:
  * my rooms → rent this month → to do → today's viewings. No navigation yet; the one action is disabled.
  */
-export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts }: MobileSelfOwnerDashboardBodyProps) {
+export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts, onOpenOverdue, onOpenViewings }: MobileSelfOwnerDashboardBodyProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const copy = t.selfOwnerDashboard;
@@ -113,7 +117,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
   );
   // To-dos that have a page (24 Nov 2026): rent → income, contract signing and renewals → contracts.
   const todoLink = (kind: SelfOwnerWorkKind) =>
-    kind === 'overdue_rent' ? onOpenIncome : kind === 'awaiting_signature' || kind === 'renewal' ? onOpenContracts : undefined;
+    kind === 'overdue_rent' ? onOpenOverdue ?? onOpenIncome : kind === 'awaiting_signature' || kind === 'renewal' ? onOpenContracts : undefined;
   const More = ({ total, shown }: { total: number; shown: number }) =>
     total > shown ? <Text style={[styles.caption, { color: muted }]}>{interpolate(copy.moreItems, { n: total - shown })}</Text> : null;
 
@@ -204,6 +208,8 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
                       <Text style={[styles.chip, { backgroundColor: tone.bg, color: tone.fg }]}>
                         {row.state === 'paid'
                           ? copy.rentState.paid
+                          : row.state === 'awaiting_review'
+                            ? copy.rentState.awaiting_review
                           : row.state === 'overdue'
                             ? interpolate(copy.rentState.overdue, { days: row.overdueDays ?? 0 })
                             : interpolate(copy.rentState.due, { date: day(row.dueDate, false) })}
@@ -272,7 +278,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
           ),
         )}
         {isReady(snapshot.viewings.status) ? <More total={viewings.length} shown={SELF_OWNER_PREVIEW.viewings} /> : null}
-        <ViewAll id="calendar" label={copy.viewCalendar} />
+        <ViewAll id="calendar" label={copy.viewCalendar} onOpen={onOpenViewings} />
       </View>
     </View>
   );
