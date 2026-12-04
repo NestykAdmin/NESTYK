@@ -29,6 +29,7 @@ import { AgreementDocumentEntity } from "../../entities/agreement-document.entit
 import { contractAmount } from "./contract-money";
 import { asIsoDate, isIsoDate, leaseTermEnd } from "./lease-term";
 import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
+import { ALL_OWNER_ROOMS, ownerRoomKindAllowed, type OwnerRoomScope } from "./owner-room-scope";
 
 /**
  * D2 (AC-2.1 to 2.4, round 1, Aof 22 Oct 2026): the terms agreed for a lead and a room. The landlord confirms them
@@ -537,11 +538,16 @@ export class DealOffersService {
     return this.view(row);
   }
 
-  /** The landlord's offers to confirm, and the ones already confirmed, for rooms the landlord owns. */
-  async listForLandlord(userId: number): Promise<DealOffer[]> {
-    const rooms = await this.db.getRepository(RentRoomEntity).find({ where: { owner_id: userId } });
+  /**
+   * The landlord's offers to confirm, and the ones already confirmed, for rooms the landlord owns.
+   * Review R4: `scope` = the caller's roles (landlord → agent rooms, self_owner → its own listed rooms).
+   */
+  async listForLandlord(userId: number, scope: OwnerRoomScope = ALL_OWNER_ROOMS): Promise<DealOffer[]> {
+    const rooms = scope.agentRooms ? await this.db.getRepository(RentRoomEntity).find({ where: { owner_id: userId } }) : [];
     // C2.2: and the self owner's own rooms, whose deals NESTYK works.
-    const ownRooms = await this.db.getRepository(SelfOwnerRoomEntity).find({ select: { id: true }, where: { owner_user_id: userId } });
+    const ownRooms = scope.selfOwnerRooms
+      ? await this.db.getRepository(SelfOwnerRoomEntity).find({ select: { id: true }, where: { owner_user_id: userId } })
+      : [];
     if (!rooms.length && !ownRooms.length) return [];
     const statuses = In(["awaiting_landlord", "confirmed"]);
     const rows = await this.db.getRepository(DealOfferEntity).find({
@@ -554,14 +560,16 @@ export class DealOffersService {
     return Promise.all(rows.map(async (row) => landlordDealOffer(await this.view(row))));
   }
 
-  async confirmAsLandlord(userId: number, id: number, input: unknown): Promise<DealOffer> {
+  async confirmAsLandlord(userId: number, id: number, input: unknown, scope: OwnerRoomScope = ALL_OWNER_ROOMS): Promise<DealOffer> {
     const b = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
     if (Object.keys(b).some((key) => key !== "revision")) throw new BadRequestException("ข้อมูลการยืนยันมีฟิลด์ที่ไม่รองรับ");
     const revision = revisionOf(input);
     const row = await this.db.transaction(async (manager) => {
       const row = await manager.findOne(DealOfferEntity, { where: { id }, lock: { mode: "pessimistic_write" } });
       // Someone else's offer reads as missing, so its existence does not leak; C2.2: also the self owner's rooms.
-      if (!row || (await landlordOf(manager, row)) !== userId) throw new NotFoundException("ไม่พบข้อเสนอ");
+      // Review R4: and only on the kind of room the caller's role owns.
+      if (!row || !ownerRoomKindAllowed(requireDealRoomRef(row).kind, scope) || (await landlordOf(manager, row)) !== userId)
+        throw new NotFoundException("ไม่พบข้อเสนอ");
       if (row.status !== "awaiting_landlord")
         throw new ConflictException({
           code: "OFFER_LOCKED",

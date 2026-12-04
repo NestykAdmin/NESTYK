@@ -235,13 +235,13 @@ test('reminder routes: the agent\'s needs the agent role, the landlord\'s the la
     { provide: AgentContractsService, useValue: {} },
     { provide: AgreementAttachmentsService, useValue: {} },
     { provide: AuthService, useValue: { findBySupabaseUserId: async (id) => ({ id: Number(id) }),
-      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : ['tenant'] }) } },
+      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : id === 52 ? ['self_owner'] : ['tenant'] }) } },
   ] })(TestModule);
   const app = await NestFactory.create(TestModule, { logger: false }); await app.listen(0, '127.0.0.1'); t.after(() => app.close());
   const service = app.get(ContractRemindersService);
   const calls = [];
   service.forAgent = async (id) => { calls.push(['agent', id]); return []; };
-  service.forLandlord = async (id) => { calls.push(['landlord', id]); return []; };
+  service.forLandlord = async (id, today, scope) => { calls.push(['landlord', id, today, scope]); return []; };
   const base = await app.getUrl();
   const as = (id) => ({ headers: { Authorization: `Bearer dev|${id}|u@example.invalid` } });
   assert.equal((await fetch(`${base}/agent/reminders`)).status, 401);
@@ -249,7 +249,10 @@ test('reminder routes: the agent\'s needs the agent role, the landlord\'s the la
   assert.equal((await fetch(`${base}/agent/reminders`, as(7))).status, 200);
   assert.equal((await fetch(`${base}/contracts/mine/reminders`, as(9))).status, 403, 'a tenant');
   assert.equal((await fetch(`${base}/contracts/mine/reminders`, as(50))).status, 200);
-  assert.deepEqual(calls, [['agent', 7], ['landlord', 50]]);
+  // Review R4 (Mos 4 Dec 2026): the self owner role gets its own rooms' reminders.
+  assert.equal((await fetch(`${base}/contracts/mine/reminders`, as(52))).status, 200);
+  assert.deepEqual(calls, [['agent', 7], ['landlord', 50, undefined, { agentRooms: true, selfOwnerRooms: false }],
+    ['landlord', 52, undefined, { agentRooms: false, selfOwnerRooms: true }]]);
 });
 
 test('H2: the job reads ended leases too (their refunds and unpaid rent are still due), only cancelled ones are left out', async () => {
@@ -292,4 +295,26 @@ test('AC-8.7: an ended lease with no decision yet is no move-out: no deposit ref
   const kinds = (c) => dueReminders('2027-12-15', [c], []).map((r) => r.kind);
   assert.deepEqual(kinds(lease), []);
   assert.deepEqual(kinds({ ...lease, data: { undecided: { since: '2027-11-01' }, notRenewing: { recordedOn: '2027-11-03' } } }), ['deposit_refund_late']);
+});
+
+// Review R4 (Mos 4 Dec 2026): a landlord sees reminders of agent rooms, a self owner of the rooms it listed (and only
+// when the room is still its own, as party contracts check), someone with both roles both.
+test('landlord reminders follow the caller\'s roles and the self owner room\'s owner', async () => {
+  const { landlordRowInScope } = require('../src/agent/reminders/contract-reminders.service.ts');
+  const agentRow = { self_owner_room_id: null, self_owner_room: null };
+  const ownRow = { self_owner_room_id: 40, self_owner_room: { owner_user_id: 9 } };
+  const otherRow = { self_owner_room_id: 41, self_owner_room: { owner_user_id: 77 } };
+  const both = { agentRooms: true, selfOwnerRooms: true };
+  const at = (scope) => [agentRow, ownRow, otherRow].map((row) => landlordRowInScope(row, 9, scope));
+  assert.deepEqual(at({ agentRooms: true, selfOwnerRooms: false }), [true, false, false]);
+  assert.deepEqual(at({ agentRooms: false, selfOwnerRooms: true }), [false, true, false]);
+  assert.deepEqual(at(both), [true, true, false]);
+  const wheres = [];
+  const db = { getRepository: () => ({ find: async (options) => { wheres.push(options); return []; } }) };
+  const service = new ContractRemindersService(db);
+  await service.forLandlord(9, '2027-12-01', { agentRooms: false, selfOwnerRooms: true });
+  await service.forLandlord(9, '2027-12-01', { agentRooms: true, selfOwnerRooms: false });
+  assert.equal(wheres[0].where.self_owner_room_id._type, 'not');
+  assert.equal(wheres[1].where.self_owner_room_id._type, 'isNull');
+  assert.equal(wheres[0].relations.self_owner_room, true);
 });

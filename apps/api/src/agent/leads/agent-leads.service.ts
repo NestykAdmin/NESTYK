@@ -359,13 +359,14 @@ export class AgentLeadsService {
       const selfOwnerRoomId = await this.leadRoom(agentId, input, em);
       const id = await this.insertLead(em, agentId, validated, selfOwnerRoomId);
       if (request.scheduled_at && (request.status === 'scheduled' || request.status === 'viewed')) {
-        const upcoming = request.status === 'scheduled' && request.scheduled_at.getTime() > Date.now();
         await em.getRepository(LeadViewingEntity).insert({
           lead_id: id,
           ...roomColumns({ kind: 'self_owner', id: request.self_owner_room_id }),
           created_by_user_id: userIdOf(agentId),
           scheduled_at: request.scheduled_at,
-          status: upcoming ? 'scheduled' : 'done',
+          // Review R3 #3 (Mos 4 Dec 2026): a passed time is not a viewing done (done would let the deal skip to
+          // booking); it stays scheduled until the request is marked viewed, which the sync then carries over.
+          status: request.status === 'viewed' ? 'done' : 'scheduled',
           note,
         });
       }

@@ -18,7 +18,9 @@ test('which request changes reach the deal: schedule, viewed and cancel on a sel
   assert.deepEqual(S.dealViewingSyncFor(soRow, { status: 'scheduled', scheduled_at: at('2026-12-31T04:30:00Z') }), { kind: 'schedule', at: at('2026-12-31T04:30:00Z') });
   assert.deepEqual(S.dealViewingSyncFor({ ...soRow, status: 'scheduled', scheduled_at: at('2026-12-31T04:30:00Z') }, { status: 'viewed' }), { kind: 'done', at: at('2026-12-31T04:30:00Z') });
   assert.deepEqual(S.dealViewingSyncFor(soRow, { status: 'cancelled', cancelled_by: 'admin' }), { kind: 'cancel' });
-  for (const patch of [{ status: 'admin_handling', handled_by: 'admin' }, { status: 'closed', close_reason: 'x' }, {}])
+  // Review R3 #4 (Jom 4 Dec 2026): closing the request calls the deal's viewing off, as cancelling does.
+  assert.deepEqual(S.dealViewingSyncFor({ ...soRow, status: 'scheduled' }, { status: 'closed', close_reason: 'x' }), { kind: 'cancel' });
+  for (const patch of [{ status: 'admin_handling', handled_by: 'admin' }, {}])
     assert.equal(S.dealViewingSyncFor(soRow, patch), null, JSON.stringify(patch));
   // Agent rooms are not deals of NESTYK: untouched.
   assert.equal(S.dealViewingSyncFor({ ...soRow, self_owner_room_id: null }, { status: 'scheduled', scheduled_at: at('2026-12-31T04:30:00Z') }), null);
@@ -105,4 +107,30 @@ test('the store syncs the deal inside the request\'s transaction (same manager, 
   await store.mutate(3, () => ({ patch: { status: 'scheduled', scheduled_at: at('2026-12-31T04:30:00Z') }, event: { actorUserId: 12, from: 'admin_handling', to: 'scheduled', note: null } }));
   assert.deepEqual(order, ['begin', 'request', 'deal', 'event', 'commit']);
   assert.equal(em.viewings[0].status, 'scheduled');
+});
+
+// Review R3 #1 (Mos 4 Dec 2026): the request never undoes what the admin did on the deal's viewing.
+test('schedule and viewed leave a viewing the admin cancelled; schedule leaves one already done', async () => {
+  const one = (status) => fakeEm({ leads: [lead], viewings: [
+    { id: 1, lead_id: 21, self_owner_room_id: 15, status, note: 'จากคำร้องนัดดูห้อง #3', scheduled_at: at('2026-12-20T03:00:00Z') },
+  ] });
+  for (const sync of [{ kind: 'schedule', at: at('2026-12-31T04:30:00Z') }, { kind: 'done', at: at('2026-12-31T04:30:00Z') }]) {
+    const cancelled = one('cancelled');
+    assert.equal(await S.syncDealViewing(cancelled, request, sync, 12), 'none', sync.kind);
+    assert.deepEqual([cancelled.viewings.length, cancelled.viewings[0].status, cancelled.viewings[0].scheduled_at.toISOString()],
+      [1, 'cancelled', '2026-12-20T03:00:00.000Z'], sync.kind);
+  }
+  const done = one('done');
+  assert.equal(await S.syncDealViewing(done, request, { kind: 'schedule', at: at('2026-12-31T04:30:00Z') }, 12), 'none');
+  assert.deepEqual([done.viewings.length, done.viewings[0].status, done.viewings[0].scheduled_at.toISOString()], [1, 'done', '2026-12-20T03:00:00.000Z']);
+  // A scheduled one still follows both.
+  const scheduled = one('scheduled');
+  assert.equal(await S.syncDealViewing(scheduled, request, { kind: 'done', at: at('2026-12-20T03:00:00Z') }, 12), 'updated');
+  assert.equal(scheduled.viewings[0].status, 'done');
+});
+
+test('request notes are recognised exactly, so a viewing tied to a request can be told apart', () => {
+  assert.equal(S.isRequestViewingNote('จากคำร้องนัดดูห้อง #3'), true);
+  for (const note of [null, '', 'นัดเพิ่มโดยแอดมิน', 'จากคำร้องนัดดูห้อง #3 · เพิ่มเติม', 'จากคำร้องนัดดูห้อง #'])
+    assert.equal(S.isRequestViewingNote(note), false, String(note));
 });

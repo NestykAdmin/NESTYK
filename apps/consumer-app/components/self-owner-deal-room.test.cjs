@@ -51,7 +51,8 @@ test('the admin viewing dialog creates the appointment on the deal room and conf
   const dialog = readOptional('agent-web/AdminDealViewingDialog.web.tsx');
   assert.match(dialog, /<WebDialog/);
   assert.match(dialog, /createLeadViewing\(leadId, \{ rentRoomId: roomId, scheduledAt, note:/);
-  assert.match(dialog, /updateLeadViewing\(viewing\.id, \{ scheduledAt, note:/);
+  // Review R3 #2: a request viewing's note is not sent (admin-deal-viewing-note.test.cjs).
+  assert.match(dialog, /updateLeadViewing\(viewing\.id, noteLocked \? \{ scheduledAt \} : \{ scheduledAt, note:/);
   assert.match(dialog, /confirmCancel[\s\S]*?updateLeadViewing\(viewing\.id, \{ status: 'cancelled' \}\)/);
   const section = read('LeadViewingsSection.tsx');
   assert.match(section, /adminWeb \? \([\s\S]*?<AdminDealViewingDialog[\s\S]*?\) : \(\s*<LeadViewingSheet/);

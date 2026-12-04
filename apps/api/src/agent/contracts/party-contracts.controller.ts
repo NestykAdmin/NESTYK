@@ -27,6 +27,7 @@ import { MAX_CONTRACT_DOCUMENT_BYTES } from "./contract-document-storage.service
 import { HandoverService } from "./handover.service";
 import { DepositSettlementService } from "./deposit-settlement";
 import { DealOffersService } from "./deal-offers.service";
+import { ownerRoomScope } from "./owner-room-scope";
 import { ContractRemindersService } from "../reminders/contract-reminders.service";
 
 @Controller("contracts")
@@ -99,30 +100,33 @@ export class PartyContractsController {
     return this.offers;
   }
 
-  /** D2: offers on the landlord's rooms, to confirm (awaiting_landlord) or already confirmed. */
+  /**
+   * D2: offers on the landlord's rooms, to confirm (awaiting_landlord) or already confirmed.
+   * Review R4 (Mos 4 Dec 2026): also the self owner's, each role on its own kind of room (owner-room-scope.ts).
+   */
   @Get("mine/deal-offers")
-  @Roles("landlord")
+  @Roles("landlord", "self_owner")
   landlordOffers(@CurrentUser() user: AuthRequestUser) {
-    return this.dealOffers().listForLandlord(user.id);
+    return this.dealOffers().listForLandlord(user.id, ownerRoomScope(user.roleNames));
   }
 
   @Post("mine/deal-offers/:id/confirm")
-  @Roles("landlord")
+  @Roles("landlord", "self_owner")
   @HttpCode(HttpStatus.OK)
   landlordConfirm(
     @CurrentUser() user: AuthRequestUser,
     @Param("id", DatabaseIdPipe) id: number,
     @Body() body: unknown,
   ) {
-    return this.dealOffers().confirmAsLandlord(user.id, id, body);
+    return this.dealOffers().confirmAsLandlord(user.id, id, body, ownerRoomScope(user.roleNames));
   }
 
-  /** D4 (AC-7.5): the landlord is told when rent on their rooms is 15 days late. */
+  /** D4 (AC-7.5): the landlord is told when rent on their rooms is 15 days late (R4: the self owner on its rooms). */
   @Get("mine/reminders")
-  @Roles("landlord")
+  @Roles("landlord", "self_owner")
   landlordReminders(@CurrentUser() user: AuthRequestUser) {
     if (!this.reminders) throw new ServiceUnavailableException("ยังไม่เปิดใช้การแจ้งเตือน");
-    return this.reminders.forLandlord(user.id);
+    return this.reminders.forLandlord(user.id, undefined, ownerRoomScope(user.roleNames));
   }
 
   @Get("mine")

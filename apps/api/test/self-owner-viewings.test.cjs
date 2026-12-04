@@ -16,11 +16,12 @@ const { AuthService } = require('../src/auth/auth.service.ts');
 const rooms = [{ id: 15, title: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05' }, { id: 11, title: 'QA วิมานไพลิน', roomNumber: 'QA-VW-01' }];
 const at = (iso) => new Date(iso);
 
-test('first name only: the first word of the first name, else of the full name', () => {
-  assert.equal(V.firstNameOf('มานพ', 'มานพ ดีงาม'), 'มานพ');
-  assert.equal(V.firstNameOf('', 'QA Super Admin'), 'QA');
-  assert.equal(V.firstNameOf('  Anna Maria ', 'x'), 'Anna');
-  assert.equal(V.firstNameOf(null, null), '');
+// Review R4 (Jom 4 Dec 2026): the owner sees the visitor's full name, as on the deal offers (landlord and self owner alike).
+test('visitor name: the full name, else the first name', () => {
+  assert.equal(V.visitorNameOf('มานพ ดีงาม', 'มานพ'), 'มานพ ดีงาม');
+  assert.equal(V.visitorNameOf('  QA Super Admin ', ''), 'QA Super Admin');
+  assert.equal(V.visitorNameOf('', 'Anna'), 'Anna');
+  assert.equal(V.visitorNameOf(null, null), '');
 });
 
 test('confirmed and done only; a person with a deal viewing is read from the deal, not the queue', () => {
@@ -42,18 +43,19 @@ test('confirmed and done only; a person with a deal viewing is read from the dea
     { id: 11, roomId: 99, contactPhone: '0855555555', contactName: 'Other Room', scheduledAt: at('2026-12-07T07:00:00Z'), status: 'scheduled' },
   ];
   assert.deepEqual(V.mergeOwnerViewings(rooms, deals, requests), [
-    { key: 'request-8', roomId: 11, roomTitle: 'QA วิมานไพลิน', roomNumber: 'QA-VW-01', scheduledAt: '2026-12-05T07:00:00.000Z', status: 'scheduled', visitorFirstName: 'Mana' },
-    { key: 'deal-3', roomId: 15, roomTitle: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05', scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', visitorFirstName: 'QA' },
+    { key: 'request-8', roomId: 11, roomTitle: 'QA วิมานไพลิน', roomNumber: 'QA-VW-01', scheduledAt: '2026-12-05T07:00:00.000Z', status: 'scheduled', visitorName: 'Mana Rakdee' },
+    { key: 'deal-3', roomId: 15, roomTitle: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05', scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', visitorName: 'QA Super Admin' },
   ]);
 });
 
-test('no phone, email or surname leaves the API', () => {
+test('no phone or email leaves the API', () => {
   const rows = V.mergeOwnerViewings(rooms,
     [{ id: 1, roomId: 15, leadPhone: '0999', leadFirstName: 'Anna', leadName: 'Anna Smith', scheduledAt: at('2026-12-01T00:00:00Z'), status: 'scheduled' }],
     [{ id: 2, roomId: 11, contactPhone: '0888', contactName: 'Ben Jones', scheduledAt: at('2026-12-02T00:00:00Z'), status: 'scheduled' }]);
   const text = JSON.stringify(rows);
-  for (const secret of ['0999', '0888', 'Smith', 'Jones', 'phone', 'email']) assert.ok(!text.includes(secret), secret);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['key', 'roomId', 'roomNumber', 'roomTitle', 'scheduledAt', 'status', 'visitorFirstName']);
+  for (const secret of ['0999', '0888', 'phone', 'email']) assert.ok(!text.includes(secret), secret);
+  assert.deepEqual(rows.map((r) => r.visitorName), ['Anna Smith', 'Ben Jones']);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['key', 'roomId', 'roomNumber', 'roomTitle', 'scheduledAt', 'status', 'visitorName']);
 });
 
 test('the service reads only the caller\'s rooms', async () => {
@@ -72,7 +74,7 @@ test('the service reads only the caller\'s rooms', async () => {
   assert.deepEqual(await service.list({ id: 2 }), [], 'an owner with no rooms sees nothing');
   const rows = await service.list({ id: 1 });
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].visitorFirstName, 'QA');
+  assert.equal(rows[0].visitorName, 'QA Super Admin');
   const viewingWhere = seen.find(([name]) => name === 'LeadViewingEntity')[1];
   assert.deepEqual(viewingWhere.self_owner_room_id._value, [15]);
   const requestWhere = seen.find(([name]) => name === 'ViewingRequestEntity')[1];

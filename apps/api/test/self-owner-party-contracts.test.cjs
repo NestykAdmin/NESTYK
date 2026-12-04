@@ -284,8 +284,7 @@ test('controller allows self_owner', () => {
   const roles = Reflect.getMetadata('roles', PartyContractsController);
   assert.ok(roles.includes('self_owner'));
   assert.ok(roles.includes('tenant') && roles.includes('landlord'));
-  // The landlord-only deal-offer confirm stays landlord-only.
-  assert.deepEqual(Reflect.getMetadata('roles', PartyContractsController.prototype.landlordConfirm), ['landlord']);
-  assert.deepEqual(Reflect.getMetadata('roles', PartyContractsController.prototype.landlordOffers), ['landlord']);
-  assert.deepEqual(Reflect.getMetadata('roles', PartyContractsController.prototype.landlordReminders), ['landlord']);
+  // Review R4 (Mos 4 Dec 2026): offers and reminders open to self_owner too (each role on its own rooms, owner-room-scope.ts).
+  for (const method of ['landlordConfirm', 'landlordOffers', 'landlordReminders'])
+    assert.deepEqual(Reflect.getMetadata('roles', PartyContractsController.prototype[method]), ['landlord', 'self_owner'], method);
 });

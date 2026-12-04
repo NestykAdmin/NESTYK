@@ -166,8 +166,12 @@ test('NESTYK works the deal on a self owner room: lead, viewing, offer, the self
   // The self owner confirms it in the app; someone else cannot.
   await offers.send(admin, offer.id, { revision: 1 });
   await assert.rejects(() => offers.confirmAsLandlord(61, offer.id, { revision: 1 }), (e) => e.getStatus() === 404);
-  assert.deepEqual((await offers.listForLandlord(SELF_OWNER)).map((o) => [o.id, o.status]), [[offer.id, 'awaiting_landlord']]);
-  assert.equal((await offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 })).status, 'confirmed');
+  // Review R4 (Mos 4 Dec 2026): the landlord role (rooms an agent listed) does not reach a self owner room's offer.
+  const landlordOnly = { agentRooms: true, selfOwnerRooms: false }, selfOwnerOnly = { agentRooms: false, selfOwnerRooms: true };
+  assert.deepEqual(await offers.listForLandlord(SELF_OWNER, landlordOnly), []);
+  await assert.rejects(() => offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, landlordOnly), (e) => e.getStatus() === 404);
+  assert.deepEqual((await offers.listForLandlord(SELF_OWNER, selfOwnerOnly)).map((o) => [o.id, o.status]), [[offer.id, 'awaiting_landlord']]);
+  assert.equal((await offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, selfOwnerOnly)).status, 'confirmed');
 
   // Booking: the tenant is made by whichever admin; the lead keeps its room and is booked.
   const tenants = new AgentTenantsService(db, {});
@@ -308,6 +312,7 @@ test('creating a deal carries over its scheduled viewing once, inside the reques
   assert.deepEqual(copied.map((row) => row.id), [id]);
 });
 
+// Review R3 #3 (Mos 4 Dec 2026): a time that has passed is not a viewing done; it stays scheduled until the request is viewed.
 test('creating a deal carries over completed and elapsed viewings, and skips requests without a viewing time', async () => {
   const { db, rows } = memoryDb();
   const past = new Date(Date.now() - 60 * 60 * 1000);
@@ -325,6 +330,6 @@ test('creating a deal carries over completed and elapsed viewings, and skips req
   await leads.createFromViewingRequest(actor, 14);
   assert.deepEqual(
     rows(LeadViewingEntity).map((row) => [row.lead_id, row.status, row.scheduled_at]),
-    [[viewed.id, 'done', past], [elapsed.id, 'done', past]],
+    [[viewed.id, 'done', past], [elapsed.id, 'scheduled', past]],
   );
 });

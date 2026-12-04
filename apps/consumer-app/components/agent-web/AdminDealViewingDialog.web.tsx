@@ -12,6 +12,9 @@ function timeKey(date: Date) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Review R3 #2 (Mos 4 Dec 2026): a viewing copied from a viewing request is found by this note; the API locks it. */
+export const REQUEST_VIEWING_NOTE = /^จากคำร้องนัดดูห้อง #\d+$/;
+
 function initialDate(viewing: AdminDealViewingDialogProps['viewing']) {
   if (viewing) return new Date(viewing.scheduledAt);
   const at = new Date();
@@ -26,6 +29,7 @@ export function AdminDealViewingDialog({ leadId, roomId, viewing, onClose, onSav
   const [date, setDate] = useState(() => calendarDateKey(initial));
   const [time, setTime] = useState(() => timeKey(initial));
   const [note, setNote] = useState(viewing?.note ?? '');
+  const noteLocked = REQUEST_VIEWING_NOTE.test(viewing?.note ?? '');
   const [dayViewings, setDayViewings] = useState<LeadViewing[] | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [error, setError] = useState('');
@@ -67,7 +71,7 @@ export function AdminDealViewingDialog({ leadId, roomId, viewing, onClose, onSav
       }
       const scheduledAt = new Date(selectedAt).toISOString();
       const saved = viewing
-        ? await updateLeadViewing(viewing.id, { scheduledAt, note: note.trim() || null })
+        ? await updateLeadViewing(viewing.id, noteLocked ? { scheduledAt } : { scheduledAt, note: note.trim() || null })
         : await createLeadViewing(leadId, { rentRoomId: roomId, scheduledAt, note: note.trim() || null });
       onSaved(saved);
     } catch (err) {
@@ -129,7 +133,7 @@ export function AdminDealViewingDialog({ leadId, roomId, viewing, onClose, onSav
           </div>
           <label className="avr-field">
             <span>{copy.notePlaceholder}</span>
-            <textarea rows={2} maxLength={500} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} />
+            <textarea rows={2} maxLength={500} value={note} disabled={busy || noteLocked} onChange={(event) => setNote(event.target.value)} />
           </label>
           {past ? <p className="avr-notice is-error" role="alert">{copy.timePast}</p> : null}
           {!past && near ? (

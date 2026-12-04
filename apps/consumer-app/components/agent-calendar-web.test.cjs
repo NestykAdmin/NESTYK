@@ -337,15 +337,15 @@ test('self owner sees every non-cancelled viewing without state controls, badges
   assert.doesNotMatch(searched, /Somjai|Nalin/);
 });
 
-test('self owner rows become calendar rows: first name as the visitor, room and time kept, nothing else', () => {
+test('self owner rows become calendar rows: the visitor\'s name, room and time kept, nothing else', () => {
   const { selfOwnerViewingRows } = load(path.join(__dirname, '../lib/self-owner-viewings.ts'));
   const rows = selfOwnerViewingRows([
-    { key: 'deal-3', roomId: 15, roomTitle: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05', scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', visitorFirstName: 'มานพ' },
-    { key: 'request-8', roomId: 11, roomTitle: 'QA วิมานไพลิน', roomNumber: null, scheduledAt: '2026-12-05T07:00:00.000Z', status: 'scheduled', visitorFirstName: 'Mana' },
+    { key: 'deal-3', roomId: 15, roomTitle: 'QA เรือนจันทรา', roomNumber: 'QA-VW-05', scheduledAt: '2026-12-31T04:30:00.000Z', status: 'done', visitorName: 'มานพ ดีงาม' },
+    { key: 'request-8', roomId: 11, roomTitle: 'QA วิมานไพลิน', roomNumber: null, scheduledAt: '2026-12-05T07:00:00.000Z', status: 'scheduled', visitorName: 'Mana Rakdee' },
   ], 'คุณ{name}');
   assert.deepEqual(rows.map((r) => [r.id, r.leadName, r.rentRoomId, r.roomTitle, r.roomNumber, r.status, r.scheduledAt]), [
-    [1, 'คุณมานพ', 15, 'QA เรือนจันทรา', 'QA-VW-05', 'done', '2026-12-31T04:30:00.000Z'],
-    [2, 'คุณMana', 11, 'QA วิมานไพลิน', null, 'scheduled', '2026-12-05T07:00:00.000Z'],
+    [1, 'คุณมานพ ดีงาม', 15, 'QA เรือนจันทรา', 'QA-VW-05', 'done', '2026-12-31T04:30:00.000Z'],
+    [2, 'คุณMana Rakdee', 11, 'QA วิมานไพลิน', null, 'scheduled', '2026-12-05T07:00:00.000Z'],
   ]);
   assert.equal(new Set(rows.map((r) => r.id)).size, 2);
 });

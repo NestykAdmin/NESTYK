@@ -107,3 +107,22 @@ test('viewings HTTP API books, lists by lead and by range, and moves or closes a
 
  const again=await call('leads/5/viewings',{method:'POST',body:{rentRoomId:12,scheduledAt:at(hour)}});assert.equal(again.status,201);
 });
+
+// Review R3 #2 (Mos 4 Dec 2026): the sync finds a request's viewing by its note, so that note cannot be edited.
+test('the note of a viewing that came from a viewing request cannot be changed; the rest of it can',async()=>{
+ const f=fakeService();
+ f.rows.push({id:1,lead_id:5,rent_room_id:11,created_by_user_id:7,scheduled_at:new Date(Date.now()+2*hour),status:'scheduled',note:'จากคำร้องนัดดูห้อง #3',created_at:new Date(),updated_at:new Date()});
+ await assert.rejects(()=>f.service.update(7,1,{note:'เปลี่ยนแล้ว'}),e=>e.getStatus()===409&&e.getResponse().code==='VIEWING_NOTE_LOCKED');
+ await assert.rejects(()=>f.service.update(7,1,{note:null}),e=>e.getResponse().code==='VIEWING_NOTE_LOCKED');
+ assert.equal(f.rows[0].note,'จากคำร้องนัดดูห้อง #3');
+ // Sending the same note back (a form that resends every field) and other changes still work.
+ const later=new Date(Date.now()+5*hour);
+ await f.service.update(7,1,{note:'จากคำร้องนัดดูห้อง #3',scheduledAt:later.toISOString()});
+ assert.equal(new Date(f.rows[0].scheduled_at).getTime(),later.getTime());
+ await f.service.update(7,1,{status:'done'});
+ assert.equal(f.rows[0].status,'done');
+ // A viewing the admin added keeps an editable note.
+ f.rows.push({id:2,lead_id:5,rent_room_id:11,created_by_user_id:7,scheduled_at:new Date(Date.now()+3*hour),status:'scheduled',note:'นัดเพิ่ม',created_at:new Date(),updated_at:new Date()});
+ await f.service.update(7,2,{note:'นัดเพิ่ม ช่วงเย็น'});
+ assert.equal(f.rows[1].note,'นัดเพิ่ม ช่วงเย็น');
+});
