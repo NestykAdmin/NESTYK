@@ -5,7 +5,7 @@ import { GuestHome, LegalPage } from '../../src/web-ui/pages/public.page';
 import { RegisterPage } from '../../src/web-ui/pages/register.page';
 import { ResetPasswordPage } from '../../src/web-ui/pages/reset-password.page';
 import { EN, LEGAL, LEGAL_SECTION_COUNT, LOCALES, UI_LOCALE } from '../../src/web-ui/labels';
-import { isDeployed } from '../../src/config/target';
+import { isDeployed, isDev } from '../../src/config/target';
 import { SIT_GUEST_WEB_REASON } from '../../src/web-ui/web-ui-env';
 
 /**
@@ -117,7 +117,7 @@ test.describe('register', () => {
       if (path.endsWith('/auth/v1/signup') || path.includes('/auth/dev/register')) signUps.push(request);
     });
     // ขั้นที่ 1: กรอกทุกช่องด้วยข้อมูลทดสอบ แต่ไม่ติ๊กยอมรับเงื่อนไข
-    // ลำดับการตรวจของหน้า (register.tsx:78-105): ช่องว่างก่อน แล้วจึงการยอมรับเงื่อนไข จึงต้องกรอกครบทุกช่อง
+    // ลำดับการตรวจของหน้า (register.tsx:85-112 ที่ 2c1416e): ช่องว่างก่อน แล้วจึงการยอมรับเงื่อนไข จึงต้องกรอกครบทุกช่อง
     const register = new RegisterPage(page);
     await register.goto();
     await register.firstName.fill('QA');
@@ -127,6 +127,14 @@ test.describe('register', () => {
     await register.password.fill('QaWebUi2026a');
     await register.confirmPassword.fill('QaWebUi2026a');
     await expect(register.consent).toHaveAttribute('aria-checked', 'false');
+    // เว็บที่ตั้ง Turnstile (dev) รอให้กล่อง Turnstile ได้ token ก่อนกด แบบเดียวกับ cookie-consent.spec.ts ข้อสมัคร
+    //   กล่อง (CaptchaField register.tsx:261) แทรกเหนือปุ่ม Create account (:263) ตอนโหลดเสร็จ ปุ่มจึงเลื่อน ขั้นที่ 178 (dev fde1944, 4 ธ.ค. 2026) กดแล้วไม่มีข้อความใดขึ้นเลย
+    //   ทั้งที่หน้าตรวจการยอมรับเงื่อนไขก่อน captcha (register.tsx:89-95, 109) จึงอนุมานว่ากดพลาดตอนปุ่มเลื่อน
+    const turnstile = page.locator('input[name="cf-turnstile-response"]');
+    if (isDev()) await expect(turnstile.first(), 'หน้าสมัครของ dev ต้องมี Turnstile').toBeAttached({ timeout: 20_000 });
+    if ((await turnstile.count()) > 0) {
+      await expect.poll(() => turnstile.first().inputValue(), { message: 'Turnstile ต้องให้ token ก่อนกดสร้างบัญชี', timeout: 20_000 }).not.toBe('');
+    }
     // ขั้นที่ 2: กดสร้างบัญชี ขึ้นข้อความให้ยอมรับเงื่อนไข และหน้าไม่ส่งคำขอสมัคร
     await register.submit.click();
     await expect(register.alert.filter({ hasText: EN.acceptTermsRequired })).toBeVisible();
