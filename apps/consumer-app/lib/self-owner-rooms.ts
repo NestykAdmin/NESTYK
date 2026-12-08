@@ -101,7 +101,13 @@ export function createSelfOwnerRoomsDemo(now: Date = new Date()): SelfOwnerRoom[
 
 const tieBreak = (a: SelfOwnerRoom, b: SelfOwnerRoom) => a.id.localeCompare(b.id, 'en', { numeric: true });
 
-/** Search (room, project or tenant; trimmed, case-insensitive), then state filter, then sort. Input is not mutated. */
+/** Demo rooms have prefixed local IDs and must not be reported as real rooms. */
+/** SO = self owner room; 8 digits, zero-padded (NK-/SO-00000022), the same as formatRoomUid in feature-listing. */
+export function selfOwnerRoomUid(id: string): string | null {
+  return /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647 ? `SO-${id.padStart(8, '0')}` : null;
+}
+
+/** Search by exact UID or by room, project or tenant, then filter by state and sort. */
 export function filterSelfOwnerRooms(
   rooms: SelfOwnerRoom[],
   q: string,
@@ -109,10 +115,15 @@ export function filterSelfOwnerRooms(
   sort: SelfOwnerRoomSort,
 ): SelfOwnerRoom[] {
   const needle = q.trim().toLowerCase();
+  // A UID is found with or without the leading zeros (SO-22 or SO-00000022).
+  const uid = needle.match(/^(nk|so)-(\d{1,10})$/);
+  const uidSearch = Boolean(uid);
   const out = rooms.filter(
     (room) =>
       (filter === 'all' || room.state === filter) &&
-      (!needle || [room.title, room.project, room.tenantName ?? ''].some((text) => text.toLowerCase().includes(needle))),
+      (!needle || (uidSearch
+        ? uid![1] === 'so' && Number(uid![2]) > 0 && selfOwnerRoomUid(room.id) !== null && Number(room.id) === Number(uid![2])
+        : [room.title, room.project, room.tenantName ?? ''].some((text) => text.toLowerCase().includes(needle)))),
   );
   if (sort === 'rent_asc') return out.sort((a, b) => a.monthlyRent - b.monthlyRent || tieBreak(a, b));
   if (sort === 'rent_desc') return out.sort((a, b) => b.monthlyRent - a.monthlyRent || tieBreak(a, b));

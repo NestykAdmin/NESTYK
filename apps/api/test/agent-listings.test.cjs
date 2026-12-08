@@ -74,6 +74,33 @@ test('detail returns independent lease terms and falls back for legacy rooms', a
   assert.ok(legacy.prices.every((p) => p.advanceRentMonths === 1 && p.depositMonths === 2));
 });
 
+test('list search matches an agent room UID exactly and keeps the agent scope', async () => {
+  const calls = [];
+  const qb = {};
+  for (const method of ['leftJoin', 'where', 'andWhere', 'select', 'addSelect', 'groupBy', 'orderBy', 'addOrderBy', 'offset', 'limit']) {
+    qb[method] = (...args) => { calls.push([method, ...args]); return qb; };
+  }
+  qb.clone = () => qb;
+  qb.getCount = async () => 0;
+  qb.getRawMany = async () => [];
+  const service = new AgentListingsService({ createQueryBuilder: () => qb });
+
+  await service.listMine(7, { q: ' nk-22 ' });
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.id = :roomId' && params.roomId === 22));
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.created_by_user_id = :agentId' && params.agentId === 7));
+
+  // The 8-digit UID shown on screen (NK-00000022) finds the same room.
+  calls.length = 0;
+  await service.listMine(7, { q: 'NK-00000022' });
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.id = :roomId' && params.roomId === 22));
+
+  for (const q of ['SO-22', 'SO-00000022', 'NK-2147483648', 'NK-00000000']) {
+    calls.length = 0;
+    await service.listMine(7, { q });
+    assert.ok(!calls.some(([method, , params]) => method === 'andWhere' && params?.roomId !== undefined), q);
+  }
+});
+
 test('detail endpoint scopes access, returns all prices and cover first, excludes sensitive fields', async (t) => {
   process.env.ALLOW_DEV_AUTH = 'true';
   const service = new AgentListingsService({ findOne: async ({ where }) =>

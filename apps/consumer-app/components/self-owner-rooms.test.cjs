@@ -61,6 +61,17 @@ test('filter by state and counts per state', () => {
   }
 });
 
+test('search by self owner room UID selects the room with that exact ID', () => {
+  const { createSelfOwnerRoomsDemo, filterSelfOwnerRooms } = rooms();
+  const [demo, second] = createSelfOwnerRoomsDemo(now);
+  const live = [{ ...demo, id: '22' }, { ...second, id: '220', title: 'SO-22' }, demo];
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, ' so-22 ', 'all', 'updated_desc')), ['22']);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-00000022', 'all', 'updated_desc')), ['22'], 'the 8-digit UID shown on screen');
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-00000000', 'all', 'updated_desc')), []);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'NK-22', 'all', 'updated_desc')), []);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-1', 'all', 'updated_desc')), []);
+});
+
 test('three sorts', () => {
   const { createSelfOwnerRoomsDemo, filterSelfOwnerRooms } = rooms();
   const list = createSelfOwnerRoomsDemo(now);
@@ -116,4 +127,12 @@ test('page buttons like the agent pager: all pages up to 7, else first, around c
   assert.deepEqual(pageButtons(1, 12), [1, 2, 3, null, 12]);
   assert.deepEqual(pageButtons(6, 12), [1, null, 5, 6, 7, null, 12]);
   assert.deepEqual(pageButtons(12, 12), [1, null, 10, 11, 12]);
+});
+
+test('the self owner room UID has 8 digits, zero-padded; a demo room has none', () => {
+  const { selfOwnerRoomUid } = rooms();
+  assert.equal(selfOwnerRoomUid('22'), 'SO-00000022');
+  assert.equal(selfOwnerRoomUid('1000'), 'SO-00001000');
+  assert.equal(selfOwnerRoomUid('123456789'), 'SO-123456789', 'a larger ID keeps all its digits');
+  assert.equal(selfOwnerRoomUid('demo-1'), null);
 });

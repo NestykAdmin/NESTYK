@@ -912,7 +912,7 @@ export const ja: TranslationSchema = {
   },
   selfOwnerRooms: {
     title: '部屋と掲載',
-    searchPlaceholder: '部屋名・物件・入居者で検索',
+    searchPlaceholder: '部屋名・部屋ID・物件・入居者で検索',
     filterLabel: 'ステータス',
     filterAll: 'すべて',
     colDetail: '詳細',
@@ -2434,7 +2434,7 @@ export const ja: TranslationSchema = {
       providerAgent: '仲介',
       inquireCta: 'この部屋について問い合わせ',
       requestViewing: '内見を申し込む',
-      listingId: '掲載ID: {id}',
+      listingId: '部屋ID: {id}',
       lastUpdated: '更新 {date}',
       shareCompleteBanner: '共有情報完了 {done}/{total} · {percent}%',
       checkShare: '確認 >',
@@ -2518,8 +2518,8 @@ export const ja: TranslationSchema = {
       cancelEdit: '編集をキャンセル',
       photoLoadError: '写真を読み込めません',
 
-      search: '部屋・物件・連絡先を検索',
-      searchRooms: '部屋を検索',
+      search: '部屋・部屋ID・物件・連絡先を検索',
+      searchRooms: '部屋名・部屋IDで検索',
       all: 'すべて',
       allLoaded: '全 {count} 件を表示しました',
       results: '{count} 室',

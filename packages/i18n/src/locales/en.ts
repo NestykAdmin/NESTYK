@@ -912,7 +912,7 @@ export const en: TranslationSchema = {
   },
   selfOwnerRooms: {
     title: 'Rooms and listings',
-    searchPlaceholder: 'Search room, project or tenant',
+    searchPlaceholder: 'Search room, room UID, project or tenant',
     filterLabel: 'Status',
     filterAll: 'All',
     colDetail: 'Details',
@@ -2435,7 +2435,7 @@ export const en: TranslationSchema = {
       providerAgent: 'Agent',
       inquireCta: 'Inquire about this room',
       requestViewing: 'Request a viewing',
-      listingId: 'Listing ID: {id}',
+      listingId: 'Room UID: {id}',
       lastUpdated: 'Updated {date}',
       shareCompleteBanner: 'Share info complete {done}/{total} · {percent}%',
       checkShare: 'Review >',
@@ -2519,8 +2519,8 @@ export const en: TranslationSchema = {
       cancelEdit: 'Cancel editing',
       photoLoadError: 'Could not load photo',
 
-      search: 'Search room, property or contact',
-      searchRooms: 'Search rooms',
+      search: 'Search room, room UID, property or contact',
+      searchRooms: 'Search rooms or room UID',
       all: 'All',
       allLoaded: 'All {count} rooms shown',
       results: '{count} rooms',

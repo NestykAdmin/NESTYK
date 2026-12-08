@@ -911,7 +911,7 @@ export const zh: TranslationSchema = {
   },
   selfOwnerRooms: {
     title: '房间与房源',
-    searchPlaceholder: '搜索房间、项目或租客',
+    searchPlaceholder: '搜索房间、房间编号、项目或租客',
     filterLabel: '状态',
     filterAll: '全部',
     colDetail: '详情',
@@ -2432,7 +2432,7 @@ export const zh: TranslationSchema = {
       providerAgent: '中介',
       inquireCta: '咨询这间房',
       requestViewing: '预约看房',
-      listingId: '房源编号：{id}',
+      listingId: '房间编号：{id}',
       lastUpdated: '更新于 {date}',
       shareCompleteBanner: '可分享信息已完成 {done}/{total} · {percent}%',
       checkShare: '检查 >',
@@ -2516,8 +2516,8 @@ export const zh: TranslationSchema = {
       cancelEdit: '取消编辑',
       photoLoadError: '照片加载失败',
 
-      search: '搜索房间、楼盘或联系人',
-      searchRooms: '搜索房间',
+      search: '搜索房间、房间编号、楼盘或联系人',
+      searchRooms: '搜索房间或房间编号',
       all: '全部',
       allLoaded: '已显示全部 {count} 间房',
       results: '{count} 间',

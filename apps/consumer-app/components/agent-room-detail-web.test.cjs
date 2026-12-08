@@ -41,7 +41,7 @@ function load(filename) {
     if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'en', t: load(`${root}/packages/i18n/src/locales/en.ts`).en }), localizedError: (_error, fallback) => fallback };
     if (name === '@nestyk/ui/native') return { MobileIcon: 'Icon', useMobileTheme: () => ({ theme }) };
     if (name === '@nestyk/ui/web-content') return { WebContentContainer: 'Container' };
-    if (name === '@nestyk/feature-listing') return { MobileAgentRoomBody: 'RoomBody' };
+    if (name === '@nestyk/feature-listing') return { MobileAgentRoomBody: 'RoomBody', formatRoomUid: (prefix, id) => `${prefix}-${String(id).padStart(8, '0')}` };
     if (name === './AgentRoomEditor') return { AgentRoomEditor: 'Editor' };
     if (name === './AgentRoomDesktopBody') return { AgentRoomDesktopBody: 'DesktopBody' };
     if (name === './RoomShareLinkSheet') return { RoomShareLinkSheet: 'ShareSheet' };

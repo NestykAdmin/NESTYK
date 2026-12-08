@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { isDatabaseId } from '../../common/database-id.pipe';
 import { RentRoomEntity } from '../../entities/rent-room.entity';
 import { roomDealStatuses, type RoomStatusResult } from '../rooms/room-deal-status';
 
@@ -220,7 +221,15 @@ export class AgentListingsService {
     // Match the displayed starting monthly rent, before counting and pagination.
     if (minPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} >= :minPrice`, { minPrice });
     if (maxPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} <= :maxPrice`, { maxPrice });
-    if (search) {
+    // Room UID: NK-00000022 (8 digits, zero-padded); NK-22 works too.
+    const uid = search?.match(/^(NK|SO)-(\d{1,10})$/i);
+    if (uid) {
+      const roomId = Number(uid[2]);
+      if (uid[1].toUpperCase() !== 'NK' || !isDatabaseId(roomId)) {
+        return { items: [], total: 0, page, limit };
+      }
+      countQb.andWhere('room.id = :roomId', { roomId });
+    } else if (search) {
       countQb.andWhere(
         '(property.name ILIKE :q OR room.listing_title ILIKE :q OR contact.name ILIKE :q OR contact.phone ILIKE :q)',
         { q: `%${search}%` },

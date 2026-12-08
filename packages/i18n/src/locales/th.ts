@@ -912,7 +912,7 @@ export const th: TranslationSchema = {
   },
   selfOwnerRooms: {
     title: 'ห้องและประกาศ',
-    searchPlaceholder: 'ค้นหาชื่อห้อง โครงการ หรือผู้เช่า',
+    searchPlaceholder: 'ค้นหาห้อง รหัสห้อง โครงการ หรือผู้เช่า',
     filterLabel: 'สถานะ',
     filterAll: 'ทั้งหมด',
     colDetail: 'รายละเอียด',
@@ -2435,7 +2435,7 @@ export const th: TranslationSchema = {
       providerAgent: 'เอเจนต์',
       inquireCta: 'สอบถามห้องนี้',
       requestViewing: 'ขอนัดดูห้อง',
-      listingId: 'รหัสประกาศ: {id}',
+      listingId: 'รหัสห้อง (UID): {id}',
       lastUpdated: 'อัปเดต {date}',
       shareCompleteBanner: 'ข้อมูลสำหรับแชร์ครบ {done}/{total} · {percent}%',
       checkShare: 'ตรวจสอบ >',
@@ -2519,8 +2519,8 @@ export const th: TranslationSchema = {
       cancelEdit: 'ยกเลิกการแก้ไข',
       photoLoadError: 'โหลดรูปไม่สำเร็จ',
 
-      search: 'ค้นหาห้อง โครงการ หรือผู้ติดต่อ',
-      searchRooms: 'ค้นหาห้อง',
+      search: 'ค้นหาห้อง รหัสห้อง โครงการ หรือผู้ติดต่อ',
+      searchRooms: 'ค้นหาห้องหรือรหัสห้อง',
       all: 'ทั้งหมด',
       allLoaded: 'แสดงครบ {count} ห้องแล้ว',
       results: '{count} ห้อง',

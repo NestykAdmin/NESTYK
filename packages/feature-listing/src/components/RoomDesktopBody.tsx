@@ -7,7 +7,7 @@ import {
   type AppIconName,
 } from "@nestyk/ui";
 import { WebContentContainer } from "@nestyk/ui/web-content";
-import type { AgentRoomDetail } from "../agent-room-detail";
+import { roomDetailUid, type AgentRoomDetail } from "../agent-room-detail";
 import { roomStatusLabel } from "../room-status-label";
 import type { RoomShareVisibility } from "../share-completeness";
 import type { RoomOwnerInternalCopy } from "./MobileRoomDetailBody";
@@ -99,6 +99,7 @@ export function RoomDesktopBody({
     cr = t.agent.createRoom,
     rd = t.agent.roomDetail;
   const agent = mode === "agent";
+  const uid = agent ? roomDetailUid(room) : null;
   const visible = (section: keyof typeof shareVisibility) =>
     agent || shareVisibility[section];
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -282,6 +283,7 @@ export function RoomDesktopBody({
                 {room.property?.name || c.details}
               </div>
               <h2>{title}</h2>
+              {uid && <p>{fill(rd.listingId, { id: uid })}</p>}
               {visible("location") && address && (
                 <p>
                   <MobileIcon name="map-pin" size={16} color="currentColor" />
