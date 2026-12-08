@@ -935,6 +935,10 @@ export class AgentContractsService {
     const financial = c.data?.financialDocuments as Partial<Record<string, FinancialDocumentInput>> | undefined;
     const payment = c.data?.reservationPayment as { slipPath?: string; submittedAt?: string; returnNote?: string } | undefined;
     const room = contractRoom(c);
+    // An old delivery timestamp can outlive its linked party. Use the same rule as the app inbox.
+    const ownerCanReadDelivery = c.owner_user_id != null && this.partiesFor(c.owner_user_id, c).includes("owner");
+    const tenantUserId = c.tenant?.user_id;
+    const tenantCanReadDelivery = tenantUserId != null && this.partiesFor(tenantUserId, c).includes("tenant");
     return {
       id: c.id,
       tenantId: c.tenant_id,
@@ -989,8 +993,8 @@ export class AgentContractsService {
       notes: c.notes,
       ownerSignedAt: c.owner_signed_at?.toISOString() || null,
       tenantSignedAt: c.tenant_signed_at?.toISOString() || null,
-      ownerDeliveredAt: c.owner_delivered_at?.toISOString() || null,
-      tenantDeliveredAt: c.tenant_delivered_at?.toISOString() || null,
+      ownerDeliveredAt: ownerCanReadDelivery ? c.owner_delivered_at?.toISOString() ?? null : null,
+      tenantDeliveredAt: tenantCanReadDelivery ? c.tenant_delivered_at?.toISOString() ?? null : null,
       agentSignedAt: c.agent_signed_at?.toISOString() || null,
       ownerSignatureUrl: url(c.owner_signature_url),
       tenantSignatureUrl: url(c.tenant_signature_url),

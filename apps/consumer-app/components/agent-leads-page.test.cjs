@@ -54,6 +54,12 @@ test('the lead card, full-info link and viewings sit left; matched rooms right; 
   );
 });
 
+test('lead detail stacks its columns when the content area is too narrow for both cards', () => {
+  const css = read('agent-web/agent-leads.css');
+  assert.match(css, /\.awl-detail\s*\{[^}]*container:\s*lead-detail\s*\/\s*inline-size;/);
+  assert.match(css, /@container lead-detail \(max-width: 760px\)\s*\{\s*\.awl-detail-col\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*\}\s*\.awl-detail-main\s*\{\s*position:\s*static;/);
+});
+
 test('suggested rooms start open on the desktop web and folded on the phone (unchanged there)', () => {
   const body = read('AgentLeadDetailBody.tsx');
   assert.match(body, /const \[suggestionsOpen, setSuggestionsOpen\] = useState\(webColumns\);/);
