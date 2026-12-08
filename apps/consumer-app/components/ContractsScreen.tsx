@@ -1047,6 +1047,12 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     selected.leaseAgreementStatus === "ready";
   const draftCancelled = selected?.status === "cancelled";
   const documentLocked = reservationLocked || brokerLocked || leaseLocked || draftCancelled;
+  // S49 (QA SIT 8 Dec 2026): once nobody can sign, the signing hints go; a cancelled or ended contract
+  // says so in place of "create the document".
+  const signingOver = !!selected && (signingLocked(selected.status) || documentLocked);
+  const contractClosed =
+    selected?.status === "cancelled" || selected?.status === "expired" || selected?.status === "terminated";
+  const closedNotice = selected?.status === "cancelled" ? sc.cancelledNoGenerate : sc.endedNoGenerate;
   const attachmentsRequired =
     !!selected &&
     (selected.formKind === "reservation" || selected.formKind === "lease");
@@ -3072,12 +3078,12 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           ["side", <>
         <View style={[s.card, card]}>
           <Text style={[s.subtitle, title]}>{docs.signatories}</Text>
-          {attachmentsRequired && !attachmentsReady ? (
+          {attachmentsRequired && !attachmentsReady && !signingOver ? (
             <Text style={[s.small, muted]}>
               {sc.attachBeforeSigning}
             </Text>
           ) : null}
-          {attachmentReadiness?.contractId === selected.id && partyMeta(selected).some((party) => !party.signed) ? (
+          {!signingOver && attachmentReadiness?.contractId === selected.id && partyMeta(selected).some((party) => !party.signed) ? (
             <RejectedAttachmentsNotice items={attachmentReadiness.rejected} />
           ) : null}
           {partyMeta(selected).map((party) => (
@@ -3092,10 +3098,11 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 {!!party.signed && !!signatureChannelText(signatureLog, party.key, docs) && (
                   <Text style={[s.small, muted]}>{signatureChannelText(signatureLog, party.key, docs)}</Text>
                 )}
-                {!party.signed && bookingPaymentBlocksSigning(selected, party.key) && (
+                {!party.signed && !signingOver && bookingPaymentBlocksSigning(selected, party.key) && (
                   <Text style={[s.small, muted]}>{t.mobile.partyContracts.bookingPaymentBeforeSigning}</Text>
                 )}
                 {!party.signed &&
+                  !signingOver &&
                   (party.key === "owner" || party.key === "tenant") &&
                   !!partyDeliveredAt(selected, party.key) && (
                     <Text style={[s.small, muted]}>{docs.shareSignDelivered}</Text>
@@ -3202,6 +3209,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>
@@ -3238,6 +3247,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>
@@ -3275,6 +3286,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>

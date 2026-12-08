@@ -502,8 +502,12 @@ export interface RejectedAttachmentNotice {
   /** The reason the agent gave, if any. */
   note: string | null;
 }
+/** Why the attachments can no longer change (S49): the document was generated or signed, or the deal was cancelled or ended. */
+export type AgreementAttachmentLockReason = "generated" | "cancelled" | "ended";
 export interface AgreementAttachmentChecklist {
   editable: boolean;
+  /** Set when `editable` is false. Older API builds leave it out; read that as "generated". */
+  lockReason?: AgreementAttachmentLockReason | null;
   readyToSign: boolean;
   documentTypes: Array<{ code: string; nameTh: string }>;
   requirements: Array<{

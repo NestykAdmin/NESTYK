@@ -31,7 +31,7 @@ import {
   reviewAgreementAttachment,
   uploadAgreementAttachment,
 } from "../lib/agent-contracts-api";
-import { attachmentReviewText, canReviewAttachment, coBrokeCorrectionUpload, rejectedAttachments } from "../lib/attachment-review";
+import { attachmentLockText, attachmentReviewText, canReviewAttachment, coBrokeCorrectionUpload, rejectedAttachments } from "../lib/attachment-review";
 import { localeTag } from "../lib/lead-format";
 import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import { ContractDocumentPreview } from "./ContractDocumentPreview";
@@ -179,6 +179,7 @@ export function AgreementAttachments({
   const namedExtras = useMemo(() => namedExtraCodes(extraSlots), [extraSlots]);
   const rejected = useMemo(() => rejectedAttachments(state), [state]);
   const coBrokeUpload = coBrokeCorrectionUpload(state);
+  const lockedText = attachmentLockText(state?.lockReason, ac);
   const rejectedKey = JSON.stringify(rejected);
   useEffect(() => {
     // Keep last known readiness while reloading — do not treat busy/null as "not ready".
@@ -494,8 +495,8 @@ export function AgreementAttachments({
             )}
             <Text style={[s.summary, muted]}>
               {!state.editable
-                ? state.requirements.length
-                  ? ac.locked
+                ? state.requirements.length || state.lockReason === "cancelled" || state.lockReason === "ended"
+                  ? lockedText
                   : ac.noRequired
                 : state.readyToSign
                   ? ac.ready
@@ -557,7 +558,7 @@ export function AgreementAttachments({
           </View>
           <Text style={[s.summary, muted]}>
             {!state.editable
-              ? ac.locked
+              ? lockedText
               : ac.extraHint}
           </Text>
           {extraSlots.map((slot) => {

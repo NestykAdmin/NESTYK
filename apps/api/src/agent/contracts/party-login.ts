@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ServiceUnavailableException } from "@nestjs/common";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { DataSource } from "typeorm";
+import { DataSource, EntityManager } from "typeorm";
 import { MasterRoleEntity, MasterRoleName } from "../../entities/master-role.entity";
 import { UserEntity } from "../../entities/user.entity";
 import { UserRoleEntity } from "../../entities/user-role.entity";
@@ -106,16 +106,21 @@ export function sameTenantPerson(a: PersonFields, b: PersonFields): boolean {
 
 export const TENANT_EMAIL_IN_USE =
   "อีเมลนี้เป็นบัญชีของผู้เช่าคนอื่นอยู่แล้ว กรุณาแก้อีเมลในข้อมูลผู้เช่า แล้วบันทึกหนังสือจองอีกครั้ง";
+/** S51: the same refusal when the booking or a tenant edit gives the email, before any reservation letter. */
+export const TENANT_EMAIL_IN_USE_ON_TENANT =
+  "อีเมลนี้เป็นบัญชีของผู้เช่าคนอื่นอยู่แล้ว กรุณาใช้อีเมลอื่นของผู้เช่า";
 
 /**
  * C3: refuse an email whose account already belongs to a different person's tenant record (another
  * lead). Otherwise both people would share one account and the first person's name would be
  * overwritten. The same person renting again keeps the account. The message never names the other
- * tenant, who may belong to another agent. Runs inside ensurePartyLogin before any account is touched.
+ * tenant, who may belong to another agent. Runs inside ensurePartyLogin before any account is touched, and
+ * (S51) already when the booking or a tenant edit gives the email, so the agent hears it before the letter.
  */
 export async function assertTenantEmailNotShared(
-  db: DataSource,
+  db: Pick<EntityManager, "getRepository">,
   input: PersonFields & { email: string; leadId: number },
+  message: string = TENANT_EMAIL_IN_USE,
 ): Promise<void> {
   const email = input.email.trim().toLowerCase();
   if (!email) return;
@@ -135,7 +140,7 @@ export async function assertTenantEmailNotShared(
         input,
       ),
   );
-  if (other) throw new ConflictException({ code: "TENANT_EMAIL_IN_USE", message: TENANT_EMAIL_IN_USE });
+  if (other) throw new ConflictException({ code: "TENANT_EMAIL_IN_USE", message });
 }
 
 /** Create a login for this email, or attach the role when the email already exists. */

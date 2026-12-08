@@ -1,4 +1,4 @@
-import type { ContractParty } from "@nestyk/types";
+import type { AgreementAttachmentLockReason, ContractParty } from "@nestyk/types";
 import {
   BadRequestException,
   ConflictException,
@@ -35,6 +35,16 @@ export function documentsEditable(c: LeaseContractEntity) {
   return ["draft", "awaiting_signatures", "awaiting_agent_review"].includes(
     c.status,
   );
+}
+/**
+ * S49 (QA SIT 8 Dec 2026): why the attachments are locked, so a cancelled deal does not read as a generated
+ * document. A cancelled or ended contract says so even when its PDF was made before.
+ */
+export function documentsLockReason(c: LeaseContractEntity): AgreementAttachmentLockReason | null {
+  if (documentsEditable(c)) return null;
+  if (c.status === "cancelled") return "cancelled";
+  if (c.status === "expired" || c.status === "terminated") return "ended";
+  return "generated";
 }
 export function attachmentChecklist(
   requirements: AgreementDocumentRequirementEntity[],
@@ -238,6 +248,7 @@ export class AgreementAttachmentsService {
     }
     return {
       editable: documentsEditable(c),
+      lockReason: documentsLockReason(c),
       readyToSign: groups.every((g) => g.complete),
       requirements: [...groups, ...coBroke],
       documentTypes: types.map((t) => ({ code: t.code, nameTh: t.name_th })),

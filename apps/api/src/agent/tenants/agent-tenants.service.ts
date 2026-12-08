@@ -21,6 +21,7 @@ import { OFFER_NOT_CONFIRMED, closeOffersOfBookedRoom } from "../contracts/deal-
 import { isNestyk, roomRowScope, roomRowScopeSql, tenantScopeSql, userIdOf, type DealActor } from "../deal-scope";
 import { actorRoomRef, assertLeadRoom, dealRoomRef, findDealRoom, roomColumns, roomWhere } from "../deal-room";
 import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
+import { TENANT_EMAIL_IN_USE_ON_TENANT, assertTenantEmailNotShared } from "../contracts/party-login";
 
 const ROOM_ALREADY_BOOKED = "ห้องนี้มีผู้จองแล้ว";
 export const TENANT_EMAIL_LOCKED =
@@ -431,6 +432,13 @@ export class AgentTenantsService {
         throw new BadRequestException({ code: "OFFER_NOT_CONFIRMED", message: OFFER_NOT_CONFIRMED });
       // C3 (Aof, 22 Oct 2026): the number is checked with the nationality the tenant record will keep.
       assertTenantIdentity(b.identityNumber, b.nationality || lead.nationality);
+      // S51: an email whose account is another person's is refused here, not only at the reservation letter.
+      if (b.email)
+        await assertTenantEmailNotShared(
+          manager,
+          { email: b.email, leadId: lead.id, name: b.name, firstName: b.firstName, lastName: b.lastName, identityNumber: b.identityNumber },
+          TENANT_EMAIL_IN_USE_ON_TENANT,
+        );
       const tenant = await manager.save(
         TenantEntity,
         manager.create(TenantEntity, {
@@ -481,6 +489,20 @@ export class AgentTenantsService {
       assertTenantIdentity(b.identityNumber, b.nationality);
     tenant.identity_number = b.identityNumber || null;
     tenant.nationality = b.nationality || null;
+    // S51: before any login the email (and the person it must belong to) is checked like at booking.
+    if (tenant.user_id == null && tenant.email)
+      await assertTenantEmailNotShared(
+        this.db,
+        {
+          email: tenant.email,
+          leadId: tenant.lead_id,
+          name: tenant.name,
+          firstName: tenant.first_name,
+          lastName: tenant.last_name,
+          identityNumber: tenant.identity_number,
+        },
+        TENANT_EMAIL_IN_USE_ON_TENANT,
+      );
     // Drafts nobody has signed or paid follow the new details (and their booking invoice).
     await this.contracts.saveTenantAndRefreshDrafts(agentId, tenant);
     return this.view(agentId, id);

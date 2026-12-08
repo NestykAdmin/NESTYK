@@ -16,6 +16,19 @@ export function attachmentReviewText(document: AgreementAttachment, copy: Attach
   return copy.pending;
 }
 
+/**
+ * S49 (QA SIT 8 Dec 2026): the line on a locked attachments card. A cancelled or ended contract says so, not
+ * "document created". An API without `lockReason` meant a generated document.
+ */
+export function attachmentLockText(
+  reason: AgreementAttachmentChecklist["lockReason"],
+  copy: { locked: string; lockedCancelled: string; lockedEnded: string },
+): string {
+  if (reason === "cancelled") return copy.lockedCancelled;
+  if (reason === "ended") return copy.lockedEnded;
+  return copy.locked;
+}
+
 /** The API reviews a file once, only while documents can still change, and only the current version. */
 export function canReviewAttachment(document: AgreementAttachment, editable: boolean): boolean {
   return editable && document.isCurrent && document.reviewStatus === "pending";

@@ -13,6 +13,14 @@ const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
 const { QueryFailedError } = require('typeorm');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common'); const { NestFactory } = require('@nestjs/core');
+// S51: the shared-email lookup of a booking or a tenant edit (no account has the email unless a test gives one).
+const { UserEntity: AccountRow } = require('../src/entities/user.entity.ts');
+function emailLookup(account = null, linked = [], asked = []) {
+  return (entity) => {
+    if (entity === AccountRow) { const qb = { where: (sql, params) => { asked.push(params.email); return qb; }, getOne: async () => account }; return { createQueryBuilder: () => qb }; }
+    assert.equal(entity, TenantEntity); return { find: async () => linked };
+  };
+}
 
 const valid = { leadId: 1, rentRoomId: 2, name: 'ผู้เช่าทดสอบ', phone: '0812345678', email: 'tenant@example.invalid', note: 'Test', identityNumber: '', nationality: '' };
 const profile = { name: 'ผู้เช่าทดสอบ', phone: '0812345678', email: 'tenant@example.invalid', note: 'Test', identityNumber: '', nationality: '' };
@@ -57,6 +65,7 @@ function fixture(options = {}) {
       assert.equal(query.where.created_by_user_id, 7); assert.equal(query.lock.mode, 'pessimistic_write'); return options.foreignLead ? null : lead;
     },
     findOneBy: async (entity) => { assert.equal(entity, TenantEntity); return options.existingTenant ? { id: 8 } : null; },
+    getRepository: emailLookup(options.account, options.linked, options.emailAsked),
     create: (_, value) => value,
     update: async (entity, where, patch) => { assert.equal(entity, DealOfferEntity); writes.push(entity); offerUpdates.push({ where, patch }); return { affected: 1 }; },
     // The offers to close are locked first, in id order (two bookings at once must not deadlock).
@@ -148,7 +157,7 @@ test('updates tenant profile fields without requiring lead or room ids', async (
   qb.getOne = async () => tenant;
   const refreshed = [];
   const service = new AgentTenantsService({
-    getRepository: () => ({ createQueryBuilder: () => qb, save: async () => assert.fail('the tenant is saved by the contracts service, with its drafts') }),
+    getRepository: (entity) => entity === AccountRow ? emailLookup()(entity) : ({ createQueryBuilder: () => qb, find: async () => [], save: async () => assert.fail('the tenant is saved by the contracts service, with its drafts') }),
   }, { list: async () => [], saveTenantAndRefreshDrafts: async (agentId, row) => { refreshed.push([agentId, { ...row }]); return []; } });
   service.view = async (agent, id) => {
     assert.equal(agent, 7);
@@ -370,7 +379,7 @@ test('C2: once the tenant has a login the email stays; other details still chang
   for (const k of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) qb[k] = () => qb;
   qb.getOne = async () => tenant;
   const refreshed = [];
-  const service = new AgentTenantsService({ getRepository: () => ({ createQueryBuilder: () => qb }) },
+  const service = new AgentTenantsService({ getRepository: (entity) => entity === AccountRow ? emailLookup()(entity) : ({ createQueryBuilder: () => qb, find: async () => [] }) },
     { list: async () => [], saveTenantAndRefreshDrafts: async (agentId, row) => { refreshed.push(row.email); return []; } });
   service.view = async () => ({ id: 8 });
   const base = { id: 8, lead_id: 1, name: 'Pim', phone: '0811111111', email: 'pim@example.invalid', note: null, identity_number: null, nationality: null, created_at: new Date('2026-09-11'), lead: null };
@@ -435,7 +444,7 @@ test('C3: editing a tenant checks only a changed number or nationality, so an ol
   for (const k of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) qb[k] = () => qb;
   qb.getOne = async () => tenant;
   const refreshed = [];
-  const service = new AgentTenantsService({ getRepository: () => ({ createQueryBuilder: () => qb }) },
+  const service = new AgentTenantsService({ getRepository: (entity) => entity === AccountRow ? emailLookup()(entity) : ({ createQueryBuilder: () => qb, find: async () => [] }) },
     { list: async () => [], saveTenantAndRefreshDrafts: async (agentId, row) => { refreshed.push(row.identity_number); return []; } });
   service.view = async () => ({ id: 8 });
   const base = { id: 8, lead_id: 1, name: 'Pim', phone: '0811111111', email: null, note: null, user_id: null, created_at: new Date('2026-09-11'), lead: null };
@@ -504,3 +513,49 @@ function scoped(where) {
   const { self_owner_room_id, ...rest } = where;
   return rest;
 }
+
+// S51 (QA SIT 8 Dec 2026): an email that is another person's account is refused at booking, not first at the reservation letter.
+test('S51: booking refuses an email whose account is another tenant\'s, before any write; the same person or no email still books', async () => {
+  const { TENANT_EMAIL_IN_USE_ON_TENANT } = require('../src/agent/contracts/party-login.ts');
+  const otherPerson = [{ lead_id: 3, name: 'Wei Li', first_name: 'Wei', last_name: 'Li', identity_number: 'E99999999' }];
+  const asked = [];
+  const refused = fixture({ account: { id: 5 }, linked: otherPerson, emailAsked: asked });
+  await assert.rejects(() => refused.service.create(7, { ...valid, email: ' Tenant@Example.invalid ', identityNumber: 'E12345678' }),
+    (e) => e.getStatus() === 409 && e.getResponse().code === 'TENANT_EMAIL_IN_USE' && e.message === TENANT_EMAIL_IN_USE_ON_TENANT && !e.message.includes('Wei'));
+  assert.deepEqual(asked, ['tenant@example.invalid'], 'looked up in lower case');
+  assert.deepEqual(refused.writes, [], 'refused before any write');
+  assert.equal(refused.lead.status, 'inprogress'); assert.equal(refused.lead.tenant_id, null);
+  // The same person (same number) renting again, this lead's own record, or no email at all: booked.
+  for (const [options, body] of [
+    [{ account: { id: 5 }, linked: [{ ...otherPerson[0], identity_number: 'E12345678' }] }, { identityNumber: 'E12345678' }],
+    [{ account: { id: 5 }, linked: [{ ...otherPerson[0], lead_id: 1 }] }, {}],
+    [{ account: { id: 5 }, linked: otherPerson }, { email: '' }],
+  ]) {
+    const f = fixture(options);
+    await f.service.create(7, { ...valid, ...body });
+    assert.equal(f.lead.status, 'booked');
+  }
+});
+
+test('S51: editing a tenant without a login refuses another person\'s account email; with a login the email is not looked up', async () => {
+  const { TENANT_EMAIL_IN_USE_ON_TENANT } = require('../src/agent/contracts/party-login.ts');
+  const qb = {}; let tenant;
+  for (const k of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) qb[k] = () => qb;
+  qb.getOne = async () => tenant;
+  const refreshed = []; const asked = [];
+  const accounts = emailLookup({ id: 5 }, [{ lead_id: 3, name: 'Wei Li', first_name: 'Wei', last_name: 'Li' }], asked);
+  const service = new AgentTenantsService({ getRepository: (entity) => entity === AccountRow ? accounts(entity) : ({ createQueryBuilder: () => qb, find: accounts(TenantEntity).find }) },
+    { list: async () => [], saveTenantAndRefreshDrafts: async (agentId, row) => { refreshed.push(row.email); return []; } });
+  service.view = async () => ({ id: 8 });
+  const base = { id: 8, lead_id: 1, name: 'Pim', first_name: 'Pim', last_name: '', phone: '0811111111', email: null, note: null, identity_number: null, nationality: null, created_at: new Date('2026-09-11'), lead: null };
+  tenant = { ...base, user_id: null };
+  await assert.rejects(() => service.update(7, 8, { ...profile, name: 'Pim Sukjai', email: 'wei@example.invalid' }),
+    (e) => e.getStatus() === 409 && e.getResponse().code === 'TENANT_EMAIL_IN_USE' && e.message === TENANT_EMAIL_IN_USE_ON_TENANT);
+  assert.deepEqual(refreshed, [], 'nothing is saved');
+  assert.deepEqual(asked, ['wei@example.invalid']);
+  // A login already made for this tenant keeps its email; nothing is looked up.
+  tenant = { ...base, user_id: 9, email: 'pim@example.invalid' };
+  await service.update(7, 8, { ...profile, name: 'Pim Sukjai', email: 'pim@example.invalid' });
+  assert.deepEqual(refreshed, ['pim@example.invalid']);
+  assert.deepEqual(asked, ['wei@example.invalid'], 'no second lookup');
+});
