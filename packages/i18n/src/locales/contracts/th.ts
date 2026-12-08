@@ -744,7 +744,7 @@ export const contractsTh = {
     signedNotice: "ลงนามแล้ว",
   },
   rejectedNotice: {
-    title: 'เอกสารแนบที่ถูกตีกลับ {count} รายการ',
+    title: 'เอกสารแนบที่ส่งคืนเพื่อแก้ไข {count} รายการ',
     itemWithNote: '{name}: {note}',
     hint: 'ยังลงนามได้ แต่ควรอ่านเหตุผลก่อนลงนาม',
   },
