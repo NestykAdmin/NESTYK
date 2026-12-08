@@ -219,13 +219,13 @@ function assertSameSlip(input: unknown, current: string | null | undefined) {
   if (typeof seen !== "string" || !seen.trim() || Number.isNaN(Date.parse(seen)))
     throw new BadRequestException("ไม่พบเวลาของสลิปที่เปิดดู กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง");
   if (!current || seen !== current)
-    throw new ConflictException({ code: SLIP_CHANGED, message: "ผู้เช่าส่งสลิปใหม่แล้ว กรุณาเปิดดูสลิปล่าสุดก่อนตีกลับ" });
+    throw new ConflictException({ code: SLIP_CHANGED, message: "ผู้เช่าส่งสลิปใหม่แล้ว กรุณาเปิดดูสลิปล่าสุดก่อนส่งคืนเพื่อแก้ไข" });
 }
 /** D11: the reason the agent gives when returning a slip (the same rule as rent bills: required, up to 500 characters). */
 export function slipReturnReason(input: unknown) {
   const raw = input && typeof input === "object" && !Array.isArray(input) ? (input as { reason?: unknown }).reason : undefined;
   const reason = typeof raw === "string" ? raw.trim() : "";
-  if (!reason || reason.length > 500) throw new BadRequestException("กรุณาระบุเหตุผลในการตีกลับ (ไม่เกิน 500 ตัวอักษร)");
+  if (!reason || reason.length > 500) throw new BadRequestException("กรุณาระบุเหตุผลที่ส่งคืนเพื่อแก้ไข (ไม่เกิน 500 ตัวอักษร)");
   return reason;
 }
 export async function nextInvoiceNo(manager: EntityManager, at = new Date()) {
@@ -2039,7 +2039,7 @@ export class AgentContractsService {
       throw new BadRequestException("สัญญาเช่าปิดแล้ว ออกใบเสร็จเงินประกันไม่ได้");
     if (hasSlip && row.payment_slip_path && row.slip_submitted_at)
       throw new BadRequestException(lateFee
-        ? "ผู้เช่าส่งสลิปแล้ว ใบเสร็จค่าปรับใช้สลิปของผู้เช่า ถ้าสลิปไม่ถูกต้อง ให้ตีกลับแล้วให้ผู้เช่าส่งใหม่"
+        ? "ผู้เช่าส่งสลิปแล้ว ใบเสร็จค่าปรับใช้สลิปของผู้เช่า ถ้าสลิปไม่ถูกต้อง ให้ส่งคืนเพื่อแก้ไขแล้วให้ผู้เช่าส่งใหม่"
         : "ผู้เช่าส่งสลิปแล้ว ใบเสร็จเงินประกันใช้สลิปของผู้เช่า ถ้าสลิปไม่ถูกต้อง ให้ผู้เช่าส่งใหม่");
   }
 
@@ -2437,8 +2437,8 @@ export class AgentContractsService {
       if (!lease) throw new NotFoundException("ไม่พบสัญญา");
       const current = this.earlyEndMoneyOf(lease);
       if (current?.kind !== "collect") throw new BadRequestException("ไม่มียอดที่ต้องเก็บ");
-      if (current.paidAt) throw new BadRequestException("ยืนยันรับเงินแล้ว ตีกลับสลิปไม่ได้");
-      if (!current.slipPath || !current.slipSubmittedAt) throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตีกลับ");
+      if (current.paidAt) throw new BadRequestException("ยืนยันรับเงินแล้ว ส่งคืนสลิปเพื่อแก้ไขไม่ได้");
+      if (!current.slipPath || !current.slipSubmittedAt) throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตรวจ จึงส่งคืนเพื่อแก้ไขไม่ได้");
       assertSameSlip(input, current.slipSubmittedAt);
       oldPath = current.slipPath;
       const endsOn = (lease.data as { endsOn?: object }).endsOn;
@@ -2577,9 +2577,9 @@ export class AgentContractsService {
         });
         if (!current) throw new NotFoundException("ไม่พบสัญญา");
         this.assertReservationFinancialOpen({ ...current, template: c.template, agreement_type: c.agreement_type });
-        if (current.receipt_url) throw new BadRequestException("ออกใบเสร็จแล้ว ตีกลับสลิปไม่ได้");
+        if (current.receipt_url) throw new BadRequestException("ออกใบเสร็จแล้ว ส่งคืนสลิปเพื่อแก้ไขไม่ได้");
         const payment = current.data?.reservationPayment as { slipPath?: string; submittedAt?: string } | undefined;
-        if (!payment?.slipPath) throw new BadRequestException("ยังไม่มีสลิปที่ส่งมาให้ตีกลับ");
+        if (!payment?.slipPath) throw new BadRequestException("ยังไม่มีสลิปให้ส่งคืนเพื่อแก้ไข");
         assertSameSlip(input, payment.submittedAt);
         oldPath = payment.slipPath;
         const data = {
@@ -2621,9 +2621,9 @@ export class AgentContractsService {
       });
       if (!row) throw new BadRequestException("ยังไม่มีใบแจ้งหนี้เงินประกัน");
       if (row.voided_at) throw new BadRequestException("ใบแจ้งหนี้เงินประกันถูกยกเลิกแล้ว");
-      if (row.receipt_pdf_path) throw new BadRequestException("ออกใบเสร็จแล้ว ตีกลับสลิปไม่ได้");
+      if (row.receipt_pdf_path) throw new BadRequestException("ออกใบเสร็จแล้ว ส่งคืนสลิปเพื่อแก้ไขไม่ได้");
       if (!row.payment_slip_path || !row.slip_submitted_at)
-        throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตีกลับ");
+        throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตรวจ จึงส่งคืนเพื่อแก้ไขไม่ได้");
       assertSameSlip(input, new Date(row.slip_submitted_at).toISOString());
       oldPath = row.payment_slip_path;
       await manager.update(AgentInvoiceEntity, { id: row.id }, {

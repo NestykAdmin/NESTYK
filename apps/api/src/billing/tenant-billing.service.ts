@@ -94,7 +94,7 @@ function returnReason(input: unknown) {
       : undefined,
   );
   if (!reason || reason.length > 500)
-    throw new BadRequestException("กรุณาระบุเหตุผลในการตีกลับ");
+    throw new BadRequestException("กรุณาระบุเหตุผลที่ส่งคืนเพื่อแก้ไข");
   return reason;
 }
 
@@ -724,9 +724,9 @@ export class TenantBillingService {
 
   async returnForAgent(agentId: DealActor | number, id: number, input: unknown) {
     const bill = await this.forAgent(agentId, id);
-    if (bill.status === "paid") throw new BadRequestException("ยืนยันการชำระแล้ว ตีกลับไม่ได้");
+    if (bill.status === "paid") throw new BadRequestException("ยืนยันการชำระแล้ว ส่งคืนสลิปเพื่อแก้ไขไม่ได้");
     if (!bill.payment_slip_path || !bill.slip_submitted_at)
-      throw new BadRequestException("ยังไม่มีสลิปที่ส่งมาให้ตีกลับ");
+      throw new BadRequestException("ยังไม่มีสลิปให้ส่งคืนเพื่อแก้ไข");
     const reason = returnReason(input);
     const oldPath = bill.payment_slip_path;
     const result = await this.db.getRepository(TenantBillEntity).update(
@@ -807,9 +807,9 @@ export class TenantBillingService {
       where: { tenant_bill_id: bill.id, invoice_kind: "late_fee", ...creatorOf(agentId) },
     });
     if (!invoice) throw new BadRequestException("ยังไม่มีใบแจ้งหนี้ค่าปรับ");
-    if (invoice.receipt_pdf_path) throw new BadRequestException("ออกใบเสร็จแล้ว ตีกลับสลิปไม่ได้");
+    if (invoice.receipt_pdf_path) throw new BadRequestException("ออกใบเสร็จแล้ว ส่งคืนสลิปเพื่อแก้ไขไม่ได้");
     if (!invoice.payment_slip_path || !invoice.slip_submitted_at)
-      throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตีกลับ");
+      throw new BadRequestException("ยังไม่มีสลิปที่ผู้เช่าส่งมาให้ตรวจ จึงส่งคืนเพื่อแก้ไขไม่ได้");
     sameLateFeeSlip(input, invoice.slip_submitted_at);
     const reason = returnReason(input);
     const oldPath = invoice.payment_slip_path;

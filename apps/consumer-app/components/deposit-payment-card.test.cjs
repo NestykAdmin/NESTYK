@@ -154,10 +154,10 @@ test('D11 (AC-5.4): the agent can return a slip the tenant sent; the tenant sees
   ]) assert.doesNotMatch(render(patch, props), /slip-return/, label);
   const returned = withDeposit({ status: 'unpaid', slipReturnReason: 'สลิปอ่านไม่ออก' });
   const tenant = render(returned, { onUpload() {} });
-  assert.match(tenant, /นายหน้าตีกลับสลิป: สลิปอ่านไม่ออก กรุณาส่งสลิปใหม่/);
+  assert.match(tenant, /สลิปถูกส่งคืนเพื่อแก้ไข: สลิปอ่านไม่ออก กรุณาส่งสลิปใหม่/);
   assert.match(tenant, /อัปโหลดสลิปชำระเงินประกัน/, 'the tenant can send a new slip');
-  assert.doesNotMatch(render({ ...returned, status: 'terminated' }, { onUpload() {} }), /ตีกลับสลิป/, 'not for a closed lease');
-  assert.doesNotMatch(render(withDeposit({ status: 'submitted', paymentSlipUrl: 'slip.jpg', slipReturnReason: 'old' }), { onUpload() {} }), /ตีกลับสลิป/,
+  assert.doesNotMatch(render({ ...returned, status: 'terminated' }, { onUpload() {} }), /สลิปถูกส่งคืนเพื่อแก้ไข/, 'not for a closed lease');
+  assert.doesNotMatch(render(withDeposit({ status: 'submitted', paymentSlipUrl: 'slip.jpg', slipReturnReason: 'old' }), { onUpload() {} }), /สลิปถูกส่งคืนเพื่อแก้ไข/,
     'the reason shows only while waiting for a new slip');
 });
 
