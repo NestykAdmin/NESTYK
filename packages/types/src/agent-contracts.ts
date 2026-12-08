@@ -144,6 +144,15 @@ export interface DealOfferTerms {
   coBroke: boolean;
   coBrokeAgentName: string | null;
 }
+/** QA items 5 and 6: what a new offer form starts with, as form text ('' when unknown). */
+export interface DealOfferDefaults {
+  monthlyRent: string;
+  termMonths: string;
+  startDate: string;
+  depositAmount: string;
+  contractDate: string;
+  rentDueDay: string;
+}
 export interface SaveDealOffer extends DealOfferTerms {
   /** Create only. */
   leadId?: number;

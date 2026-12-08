@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 import { ActivityIndicator, Text, View } from "react-native";
 import { MobileButton, MobileInput, tokens, useMobileTheme } from "@nestyk/ui/native";
-import type { DealOffer, DealOfferConfirmationMethod, DealOfferRevision } from "@nestyk/types";
+import type { DealOffer, DealOfferConfirmationMethod, DealOfferDefaults, DealOfferRevision } from "@nestyk/types";
 import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import {
   EMPTY_DEAL_OFFER_FORM,
   dealOfferBody,
+  defaultDealOfferForm,
   dealOfferDirty,
   dealOfferForm,
   dealOfferIssues,
@@ -21,6 +22,7 @@ import {
 import {
   cancelDealOffer,
   createDealOffer,
+  getDealOfferDefaults,
   listLeadDealOffers,
   recordDealOfferConfirmation,
   reviseDealOffer,
@@ -141,9 +143,11 @@ export function DealOfferSection({
   const [notice, setNotice] = useState("");
   const text = { color: theme.textSecondary, fontFamily: tokens.typography.native.body, fontSize: 14, lineHeight: 22 };
 
+  /** QA items 5 and 6: the room's numbers a new offer starts with (null until read, or when they could not be read). */
+  const defaultsRef = useRef<DealOfferDefaults | null>(null);
   const show = useCallback((next: DealOffer | null) => {
     setOffer(next);
-    setForm(next ? dealOfferForm(next) : EMPTY_DEAL_OFFER_FORM);
+    setForm(next ? dealOfferForm(next) : defaultDealOfferForm(defaultsRef.current));
     setIssues({});
     setRecording(false);
     setRevising(false);
@@ -156,13 +160,18 @@ export function DealOfferSection({
     setLoading(true);
     try {
       const offers = await listLeadDealOffers(leadId);
-      if (seq === loadSeq.current) show(openDealOfferFor(offers, roomId));
+      const open = openDealOfferFor(offers, roomId);
+      // A new offer starts from the room's rent, deposit and the lead's move-in; the form stays blank if they fail.
+      const defaults = !open && mode === "booking" ? await getDealOfferDefaults(leadId, roomId).catch(() => null) : null;
+      if (seq !== loadSeq.current) return;
+      defaultsRef.current = defaults;
+      show(open);
     } catch (e) {
       if (seq === loadSeq.current) setError(localizedError(e, oc.loadFailed, locale));
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [leadId, roomId, show, oc.loadFailed, locale]);
+  }, [leadId, roomId, mode, show, oc.loadFailed, locale]);
 
   useEffect(() => {
     setError("");

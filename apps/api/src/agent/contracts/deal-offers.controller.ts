@@ -18,6 +18,16 @@ export class DealOffersController {
     return this.offers.listForLead(user.id, leadId);
   }
 
+  /** QA items 5 and 6: the room's and lead's numbers a new offer for this room starts with. */
+  @Get("leads/:leadId/deal-offers/defaults/:roomId")
+  defaults(
+    @CurrentUser() user: AuthRequestUser,
+    @Param("leadId", DatabaseIdPipe) leadId: number,
+    @Param("roomId", DatabaseIdPipe) roomId: number,
+  ) {
+    return this.offers.defaultsFor(user.id, leadId, roomId);
+  }
+
   @Post("deal-offers")
   create(@CurrentUser() user: AuthRequestUser, @Body() body: unknown) {
     return this.offers.create(user.id, body);

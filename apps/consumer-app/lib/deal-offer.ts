@@ -1,4 +1,4 @@
-import type { DealOffer, DealOfferRevision, DealOfferStatus, DealOfferTerms } from "@nestyk/types";
+import type { DealOffer, DealOfferDefaults, DealOfferRevision, DealOfferStatus, DealOfferTerms } from "@nestyk/types";
 
 /**
  * D2 (AC-2.1 to 2.4, round 1): the offer form, the same checks as the API, and which numbers of the reservation
@@ -38,6 +38,17 @@ export const OPEN_DEAL_OFFER_STATUSES: readonly DealOfferStatus[] = ["draft", "a
 /** The lead's open offer for this room (one at most), or null. */
 export function openDealOfferFor(offers: readonly DealOffer[], roomId: number | null | undefined) {
   return offers.find((offer) => offer.rentRoomId === roomId && OPEN_DEAL_OFFER_STATUSES.includes(offer.status)) ?? null;
+}
+
+/** QA items 5 and 6: a new offer form with the API's starting numbers; a blank one keeps the empty form's value. */
+export function defaultDealOfferForm(defaults: Partial<Record<keyof DealOfferDefaults, string>> | null | undefined): DealOfferForm {
+  const form = { ...EMPTY_DEAL_OFFER_FORM };
+  if (!defaults) return form;
+  for (const key of ["monthlyRent", "termMonths", "startDate", "depositAmount", "contractDate", "rentDueDay"] as const) {
+    const value = defaults[key];
+    if (typeof value === "string" && value.trim()) form[key] = value.trim();
+  }
+  return form;
 }
 
 export function dealOfferForm(offer: DealOffer): DealOfferForm {

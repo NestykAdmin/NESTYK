@@ -11,6 +11,7 @@ import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
 import type {
   DealOffer,
   DealOfferConfirmationMethod,
+  DealOfferDefaults,
   DealOfferRevision,
   DealOfferStatus,
   DealOfferTerms,
@@ -23,6 +24,10 @@ import { ContractDocumentStorageService } from "./contract-document-storage.serv
 import { CLOSED_CONTRACT, formKindOf, paidReservationAmount, refreshDealDrafts, type DraftFiles } from "./offer-drafts";
 import { LeadEntity } from "../../entities/lead.entity";
 import { RentRoomEntity } from "../../entities/rent-room.entity";
+import { RentRoomPriceEntity } from "../../entities/rent-room-price.entity";
+import { SelfOwnerRoomPriceEntity } from "../../entities/self-owner-room-price.entity";
+import { pickLeaseRentFromRoom } from "./lease-agreement";
+import { bangkokDate } from "./reservation-letter";
 import { UserEntity } from "../../entities/user.entity";
 import { AgreementTemplateEntity } from "../../entities/agreement-template.entity";
 import { AgreementDocumentEntity } from "../../entities/agreement-document.entity";
@@ -376,6 +381,40 @@ export class DealOffersService {
       where: { lead_id: leadId, ...roomRowScope(agentId) }, order: { id: "DESC" },
     });
     return Promise.all(rows.map((row) => this.view(row)));
+  }
+
+  /**
+   * QA items 5 and 6 (Dec 2026): what a new offer starts with, so the booking sheet is not blank. The rent, term and
+   * deposit come from the room's prices (the lead's lease length picks the row, as the lease defaults do), the start
+   * from the lead's planned move-in when it is not past, the contract date is today and the due day is the start's
+   * day of the month. Blank when unknown; the agent can change all of them.
+   */
+  async defaultsFor(agentId: DealActor | number, leadId: number, roomId: number): Promise<DealOfferDefaults> {
+    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, ...roomRowScope(agentId) });
+    if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
+    const ref = actorRoomRef(agentId, roomId);
+    const room = await findDealRoom(this.db.manager, agentId, ref);
+    if (!room) throw new NotFoundException("ไม่พบห้องที่คุณมีสิทธิ์จัดการ");
+    const price_rows = ref.kind === "agent"
+      ? await this.db.getRepository(RentRoomPriceEntity).find({ where: { rent_room_id: ref.id }, relations: { contract_type: true } })
+      : await this.db.getRepository(SelfOwnerRoomPriceEntity).find({ where: { room_id: ref.id }, relations: { contract_type: true } });
+    const picked = pickLeaseRentFromRoom(
+      { price_rows, advance_rent_months: room.advance_rent_months, deposit_months: room.deposit_months },
+      lead.lease_duration_months,
+    );
+    const rent = Number(picked.monthlyRent);
+    const depositMonths = picked.depositMonths === "" ? NaN : Number(picked.depositMonths);
+    const today = bangkokDate();
+    const moveIn = asIsoDate(lead.move_in_plan);
+    const startDate = isIsoDate(moveIn) && moveIn >= today ? moveIn : "";
+    return {
+      monthlyRent: picked.monthlyRent,
+      termMonths: picked.termMonths,
+      startDate,
+      depositAmount: picked.monthlyRent && Number.isFinite(depositMonths) ? String(rent * depositMonths) : "",
+      contractDate: today,
+      rentDueDay: startDate ? String(Number(startDate.slice(8, 10))) : "",
+    };
   }
 
   async create(agentId: DealActor | number, input: unknown): Promise<DealOffer> {

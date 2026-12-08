@@ -55,9 +55,11 @@ function harness(file, exportName, props, api) {
   return { render, tick, settle, expand };
 }
 function agent(offers, overrides = {}, props = {}) {
-  const calls = [], confirmed = [], revised = [];
+  const calls = [], confirmed = [], revised = [], defaultCalls = [];
   const api = {
     listLeadDealOffers: async (leadId) => { calls.push(['list', leadId]); return typeof offers === 'function' ? offers() : offers; },
+    // QA 14 items 5-6: the first values of a new offer; none unless a test gives them.
+    getDealOfferDefaults: async (leadId, roomId) => { defaultCalls.push([leadId, roomId]); return overrides.defaults ? overrides.defaults() : null; },
     createDealOffer: async (body) => { calls.push(['create', body]); return overrides.create?.(body) ?? offer({ revision: 1 }); },
     updateDealOffer: async (id, body) => { calls.push(['update', id, body]); return overrides.update?.(body) ?? offer({ revision: 3 }); },
     sendDealOffer: async (id, revision) => { calls.push(['send', id, revision]); if (overrides.send) return overrides.send(); return offer({ status: 'awaiting_landlord', revision }); },
@@ -67,7 +69,7 @@ function agent(offers, overrides = {}, props = {}) {
   };
   const h = harness('DealOfferSection.tsx', 'DealOfferSection',
     { leadId: 7, roomId: 42, onConfirmedChange: (value) => confirmed.push(value), onRevised: (value) => revised.push(value), ...props }, api);
-  return { ...h, calls, confirmed, revised };
+  return { ...h, calls, confirmed, revised, defaultCalls };
 }
 const buttons = (tree) => tree.filter((n) => n.type === 'button');
 const button = (tree, text) => buttons(tree).find((n) => label(n) === text);
@@ -100,6 +102,26 @@ test('no offer yet: the agent fills in the terms; the form checks them before cr
   await h.tick(); await h.tick();
   assert.deepEqual(h.calls[1], ['create', { monthlyRent: '15000', termMonths: 12, startDate: '2026-11-01', depositAmount: '30000', contractDate: '2026-10-25',
     rentDueDay: 1, graceDay: null, lateFeePerDay: null, renewalNoticeDays: null, coBroke: true, coBrokeAgentName: 'Other Agent', leadId: 7, rentRoomId: 42 }]);
+});
+
+// QA 14 items 5-6 (Dec 2026): a new offer on the booking sheet starts from the room's rent, the deposit and the
+// lead's move-in; the form stays blank when they fail, and an open offer or the contract screen does not ask.
+test('no offer yet: the form starts from the defaults for this lead and room; a failed read leaves it blank', async () => {
+  const defaults = { monthlyRent: '10000', termMonths: '12', startDate: '2027-03-15', depositAmount: '20000', contractDate: '2026-12-08', rentDueDay: '15' };
+  let h = agent([], { defaults: () => defaults });
+  let tree = await h.settle();
+  assert.deepEqual(h.defaultCalls, [[7, 42]]);
+  for (const [key, value] of Object.entries(defaults)) assert.equal(input(tree, key).props.value, value, key);
+  h = agent([], { defaults: () => Promise.reject(new Error('offline')) });
+  tree = await h.settle();
+  assert.equal(input(tree, 'monthlyRent').props.value, '');
+  assert.ok(texts(tree).includes(oc.intro), 'no error for missing defaults');
+  h = agent([offer()], { defaults: () => defaults });
+  await h.settle();
+  assert.deepEqual(h.defaultCalls, [], 'an open offer shows its own terms');
+  h = agent([], { defaults: () => defaults }, { mode: 'deal' });
+  await h.settle();
+  assert.deepEqual(h.defaultCalls, [], 'the contract screen does not ask');
 });
 
 test('a saved draft: send it to the landlord or record the confirmation, but save edits first; the revision goes with each step', async () => {

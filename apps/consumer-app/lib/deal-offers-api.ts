@@ -1,9 +1,13 @@
-import type { DealOffer, DealOfferConfirmationMethod, ReviseDealOffer, SaveDealOffer } from "@nestyk/types";
+import type { DealOffer, DealOfferConfirmationMethod, DealOfferDefaults, ReviseDealOffer, SaveDealOffer } from "@nestyk/types";
 import { apiGet, apiPost, apiRequest } from "./api";
 
 /** D2: the agent's offers of one lead, newest first. */
 export function listLeadDealOffers(leadId: number): Promise<DealOffer[]> {
   return apiGet(`/agent/leads/${leadId}/deal-offers`);
+}
+/** QA items 5 and 6: the room's and lead's numbers a new offer starts with. */
+export function getDealOfferDefaults(leadId: number, roomId: number): Promise<DealOfferDefaults> {
+  return apiGet(`/agent/leads/${leadId}/deal-offers/defaults/${roomId}`);
 }
 export function createDealOffer(body: SaveDealOffer): Promise<DealOffer> {
   return apiPost("/agent/deal-offers", body);
