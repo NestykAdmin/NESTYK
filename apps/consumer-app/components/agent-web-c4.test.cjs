@@ -205,14 +205,9 @@ test('useIntentTones returns the C4 table under a "c4" provider and the app tabl
 const overviewTsx = read(path.join(web, 'AgentOverview.web.tsx'));
 const overviewCss = read(path.join(web, 'agent-overview.css'));
 
-test('dashboard header: one primary (add room, emerald) and a raised secondary new lead; icons follow the text colour', () => {
-  const start = overviewTsx.indexOf('className="aov-quick-actions"');
-  const quick = overviewTsx.slice(start, overviewTsx.indexOf('</header>', start));
-  assert.equal((quick.match(/className="aw-button aw-button-primary"/g) || []).length, 1);
-  assert.equal((quick.match(/className="aw-button aw-button-secondary"/g) || []).length, 1);
-  assert.doesNotMatch(quick, /aw-button-ink/);
-  assert.equal((quick.match(/color="currentColor"/g) || []).length, 2);
-  assert.doesNotMatch(overviewCss, /aw-button-ink/);
+test('dashboard header: the create buttons moved to the top bar (Mos 8 Dec 2026, option ก); no ink button CSS left', () => {
+  assert.doesNotMatch(overviewTsx, /aw-button-ink/);
+  assert.doesNotMatch(overviewCss, /aw-button-ink|aov-quick-actions/);
 });
 
 test('dashboard work rows: colour bar and chip by urgency (overdue red, leads amber, signing blue, renewal slate)', () => {
@@ -245,4 +240,152 @@ test('dashboard warning tone is C4 amber in both themes and readable', () => {
   const dark = rule(overviewCss, '.aov-scroll[data-theme="dark"] .aov-tone-warning');
   assert.equal(prop(dark, 'color').toLowerCase(), D.yellow.fg.toLowerCase());
   assert.equal(prop(dark, 'background').replace(/\s/g, ''), D.yellow.bg.replace(/\s/g, ''));
+});
+
+// ---- Round 3: Listing /agent/rooms (fields, view switch, filters, pager, selected row), Mos 8 Dec 2026 ----
+
+test('listing: field / selection tokens exist in both themes', () => {
+  for (const block of [rule(css, AGENT), rule(css, AGENT_DARK)]) {
+    for (const name of ['--aw-field-bg', '--aw-primary-soft', '--aw-focus-ring', '--aw-row-selected']) assert.ok(prop(block, name), name);
+  }
+  // link text on the soft fill stays readable (light: read from the tokens, the soft fill is opaque there)
+  const light = rule(css, AGENT);
+  assert.ok(contrast(prop(light, '--aw-link'), prop(light, '--aw-primary-soft')) >= 4.5);
+});
+
+test('listing: search, selects and price inputs use the field line; focus uses the role colour', () => {
+  const fields = ['.awr-search', '.awr-status-select select', '.awr-sort-select select', '.awr-field select', '.awr-price-row input'];
+  const body = rule(css, fields.map((f) => `${AGENT} ${f}`).join(', '));
+  assert.equal(prop(body, 'border-color'), 'var(--aw-field-line)');
+  assert.equal(prop(body, 'background'), 'var(--aw-field-bg)');
+  const focus = rule(css, `${AGENT} .awr-search:focus-within, ${AGENT} .awr-status-select select:focus, ${AGENT} .awr-sort-select select:focus, ${AGENT} .awr-field select:focus, ${AGENT} .awr-price-row input:focus`);
+  assert.equal(prop(focus, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(focus, 'box-shadow'), '0 0 0 3px var(--aw-focus-ring)');
+});
+
+test('listing: chosen things in the page take the role colour (view switch, filters on, chips, current page)', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awr-view`), 'border-color'), 'var(--aw-field-line)');
+  const view = rule(css, `${AGENT} .awr-view-btn.is-active`);
+  assert.equal(prop(view, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(view, 'color'), 'var(--aw-on-primary)');
+  // the filter button is also an .awu-btn: same specificity as the round-1 secondary :hover rule, so it comes later
+  const on = rule(css, `${AGENT} .awu-btn.awr-filter-btn.is-on, ${AGENT} .awu-btn.awr-filter-btn.is-on:hover`);
+  assert.equal(prop(on, 'background'), 'var(--aw-primary-soft)');
+  assert.equal(prop(on, 'border-color'), 'var(--aw-primary)');
+  const count = rule(css, `${AGENT} .awr-filter-count`);
+  assert.equal(prop(count, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(count, 'color'), 'var(--aw-on-primary)');
+  const chip = rule(css, `${AGENT} .awr-chip`);
+  assert.equal(prop(chip, 'background'), 'var(--aw-primary-soft)');
+  assert.equal(prop(chip, 'color'), 'var(--aw-link)');
+  const page = rule(css, `${AGENT} .awr-page-btn`);
+  assert.equal(prop(page, 'background'), 'var(--aw-btn-bg)');
+  assert.equal(prop(page, 'box-shadow'), 'var(--aw-btn-shadow)');
+  const current = rule(css, `${AGENT} .awr-page-btn.is-current`);
+  assert.equal(prop(current, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(current, 'color'), 'var(--aw-on-primary)');
+});
+
+test('listing: a selected table row is light grey with the yellow 3px bar on its first cell', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awu-table tr.is-selected td`), 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(rule(css, `${AGENT} .awu-table tr.is-selected td:first-child`), 'box-shadow'), 'inset 3px 0 0 #f8b615');
+});
+
+test('listing: an invalid price input stays red (the agent field rule outranks agent-rooms.css)', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awr-price-row input[aria-invalid="true"], ${AGENT} .awr-price-row input[aria-invalid="true"]:focus`), 'border-color'), 'var(--aw-danger)');
+  // it must come after the field and focus rules (same or higher specificity wins by order)
+  assert.ok(css.indexOf('.awr-price-row input[aria-invalid="true"], ') > css.indexOf('.awr-price-row input:focus {'));
+});
+
+test('listing: the filter button that is on keeps its look on hover', () => {
+  const hover = rule(css, `${AGENT} .awu-btn.awr-filter-btn.is-on, ${AGENT} .awu-btn.awr-filter-btn.is-on:hover`);
+  assert.equal(prop(hover, 'background'), 'var(--aw-primary-soft)');
+  assert.ok(css.indexOf('.awr-filter-btn.is-on:hover {') > css.indexOf('.awu-btn:not(.awu-btn-primary):hover'));
+});
+
+test('scope guard: every rule after the C4 marker is agent-scoped', () => {
+  const tail = css.slice(css.indexOf('/* ===== Design C4')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{/g, '');
+  for (const m of tail.matchAll(/([^{}]+)\{[^}]*\}/g)) {
+    for (const sel of m[1].split(',')) assert.match(sel.trim(), /^\.aw-shell\[data-role="agent"\]/, sel.trim());
+  }
+});
+
+// ---- One create control (Mos, 8 Dec 2026, option ก): the top bar carries the page's create; no second button below ----
+
+const indexTsx = read(path.join(__dirname, '../app/index.tsx'));
+
+test('top bar: on rooms / leads / tenants the main button is that page\'s create, ▾ opens the other two', () => {
+  const shell = read(path.join(web, 'AgentWorkspace.web.tsx'));
+  assert.match(shell, /const pageCreate: AgentWebCreateKind \| null =\s*!create \|\| settingsOpen \|\| props\.detailOpen\s*\? null\s*: props\.activeTab === "listingRoom"\s*\? "room"\s*: props\.activeTab === "listingLead"\s*\? "lead"\s*: props\.activeTab === "clients" && !props\.creating\s*\? "tenant"\s*: null;/);
+  assert.match(shell, /const createLabel: Record<AgentWebCreateKind, string> = \{\s*room: t\.agent\.listings\.addRoom,\s*lead: t\.agent\.leads\.create,\s*tenant: t\.agent\.tenants\.create,\s*\};/);
+  assert.match(shell, /className="aw-button aw-button-primary aw-create-main"\s*onClick=\{\(\) => create\(pageCreate\)\}/);
+  assert.match(shell, /triggerClassName="aw-create-more"/);
+  assert.match(shell, /items=\{createItems\.filter\(\(item\) => item\.key !== pageCreate\)\}/);
+  // elsewhere (dashboard, calendar, settings) the grey "+ Create" menu with all three
+  assert.match(shell, /triggerClassName="aw-create"[\s\S]*?items=\{createItems\}/);
+});
+
+test('agent web pages lose their own create button: rooms and leads have no header band, tenants keep the subtitle', () => {
+  assert.match(indexTsx, /if \(isAgentWeb && !isSecondary && \(activeTab === 'listingRoom' \|\| activeTab === 'listingLead'\)\) return null;/);
+  assert.match(indexTsx, /onAddPress=\{\s*isAgentWeb\s*\? undefined/);
+});
+
+test('dashboard: no create buttons in the greeting (the top bar menu creates)', () => {
+  assert.doesNotMatch(overviewTsx, /aov-quick-actions/);
+  assert.doesNotMatch(overviewTsx, /aw-button-primary/);
+});
+
+test('top bar split button: emerald main + ▾, 38px to sit in the pill bar', () => {
+  const main = rule(css, `${AGENT} .aw-create-main, ${AGENT} .aw-create-more`);
+  assert.equal(prop(main, 'height'), '38px');
+  assert.equal(prop(main, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(main, 'color'), 'var(--aw-on-primary) !important');
+  assert.equal(prop(rule(css, `${AGENT} .aw-create-main`), 'border-radius'), '999px 0 0 999px');
+  assert.equal(prop(rule(css, `${AGENT} .aw-create-more`), 'border-radius'), '0 999px 999px 0');
+});
+
+test('top bar split button: icon-only on narrow screens (the page title keeps its room), still named for screen readers', () => {
+  const shell = read(path.join(web, 'AgentWorkspace.web.tsx'));
+  assert.match(shell, /className="aw-button aw-button-primary aw-create-main"[\s\S]{0,200}aria-label=\{createLabel\[pageCreate\]\}/);
+  assert.match(css, /@media \(max-width: 1023px\) \{\s*\.aw-shell\[data-role="agent"\] \.aw-create-main \.aw-create-label \{\s*display: none;/);
+});
+
+test('review fixes: no green create on a tenant detail page; one name per create; disabled main button has no pointer', () => {
+  const shell = read(path.join(web, 'AgentWorkspace.web.tsx'));
+  assert.match(read(path.join(web, 'AgentWorkspace.types.ts')), /detailOpen\?: boolean;/);
+  assert.match(indexTsx, /detailOpen=\{isTenantDetail\}/);
+  // the ▾ / grey menu items use the same names as the main button
+  for (const kind of ['room', 'lead', 'tenant']) assert.match(shell, new RegExp(`key: "${kind}" as const, icon: "[a-z-]+" as const, label: createLabel\\.${kind},`));
+  assert.equal(prop(rule(css, `${AGENT} .aw-create-main, ${AGENT} .aw-create-more`), 'cursor'), null);
+  assert.equal(prop(rule(css, `${AGENT} .aw-create-main:not(:disabled), ${AGENT} .aw-create-more`), 'cursor'), 'pointer');
+  assert.doesNotMatch(overviewCss, /\.aov-scroll \.aw-button-primary/);
+});
+
+test('mobile and admin keep their header create buttons (only isAgentWeb moves it to the top bar)', () => {
+  const add = indexTsx.slice(indexTsx.indexOf('onAddPress={'), indexTsx.indexOf('addVariant={'));
+  assert.match(add, /isAgentWeb\s*\? undefined/);
+  assert.match(add, /activeTab === 'listingRoom'\s*\? openCreateListing/);
+  assert.match(add, /activeTab === 'listingLead' && !isAdminWeb\s*\? openCreateLead/);
+  assert.match(add, /activeTab === 'clients'\s*\? \(\) => setCreatingTenant\(true\)/);
+});
+
+// ---- Leads /agent/leads (Mos, 8 Dec 2026): C4 status colours for the agent; admin deals and the mobile app unchanged ----
+
+const leadsTsx = read(path.join(web, 'AgentLeadsPage.web.tsx'));
+
+test('leads: "ปกติ" (new) is slate in C4; viewing ink, in care blue, booked green, lost slate', () => {
+  assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(intents.leadStatusIntent), ['neutral', 'prog', 'appt', 'done', 'neutral']);
+});
+
+test('leads: under the C4 palette the page uses the web badges and chips; otherwise the shared app ones', () => {
+  assert.match(read(path.join(web, 'ui/StatusPalette.tsx')), /export function useStatusPalette\(\): StatusPalette \{\s*return useContext\(StatusPaletteContext\);\s*\}/);
+  assert.match(leadsTsx, /const c4 = useStatusPalette\(\) === "c4";/);
+  assert.match(leadsTsx, /c4 \? \(\s*<>\s*<StatusBadge label=\{c\.statuses\[shown as LeadDisplayStatus\] \|\| shown\} intent=\{leadStatusIntent\(shown\)\} \/>\s*\{leadIsFresh\(lead\) \? <StatusBadge label=\{c\.badgeNew\} intent="attn" \/> : null\}\s*<\/>\s*\) : \(\s*<>\s*<LeadStatusBadge status=\{shown\} \/>\s*<LeadNewBadge lead=\{lead\} \/>\s*<\/>\s*\)/);
+  assert.match(leadsTsx, /c4 \? \(\s*<StatusFilterChip[\s\S]{0,400}intent=\{value \? leadStatusIntent\(value\) : "neutral"\}/);
+  // the mobile file is untouched by this round
+  assert.match(read(path.join(__dirname, 'AgentLeadDetailBody.tsx')), /new: 'yellow',\s*inprogress: 'blue',\s*viewing: 'purple',/);
+});
+
+test('leads: admin deals keep the shared app chip with the app tones and a slate "All"', () => {
+  assert.match(leadsTsx, /<MobileFilterChip[\s\S]{0,300}tone=\{value \? leadStatusTone\(value\) : "slate"\}/);
 });

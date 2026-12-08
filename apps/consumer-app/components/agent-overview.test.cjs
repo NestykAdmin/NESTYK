@@ -48,25 +48,22 @@ function render(snapshot = fixture(), onRefresh) {
 }
 function byClass(tree, name) { return tree.filter(node => node?.props?.className?.split(' ').includes(name)); }
 
-test('desktop quick actions, work filters, room rows and calendar keep existing destinations', () => {
+test('work filters, room rows and calendar keep existing destinations; no create buttons in the greeting (C4: top bar creates)', () => {
   const snapshot = fixture();
   snapshot.schedule.items[0].startsAt = new Date().toISOString();
   snapshot.actionRequired.items.reverse();
   const { tree, calls } = render(snapshot);
-  const actions = byClass(tree, 'aw-button');
-  actions[0].props.onClick();
-  actions[1].props.onClick();
+  assert.equal(byClass(tree, 'aw-button').length, 0);
   const work = byClass(tree, 'aov-work-row');
   work.forEach(button => button.props.onClick());
   byClass(tree, 'aov-property')[0].props.onClick();
   byClass(tree, 'aov-appointment')[0].props.onClick();
-  assert.deepEqual(calls.slice(0, 2), [{ type: 'action', id: 'addListing' }, { type: 'action', id: 'newLead' }]);
-  assert.deepEqual(calls.slice(2, 6).map(link => link.filter.work), ['overdue_payment', 'lead_follow_up', 'awaiting_signature', 'renewal']);
-  assert.deepEqual(calls[6], { type: 'tab', tab: 'listingRoom' });
-  assert.deepEqual(calls[7], { type: 'action', id: 'viewAppointment', appointmentId: 'apt-1' });
+  assert.deepEqual(calls.slice(0, 4).map(link => link.filter.work), ['overdue_payment', 'lead_follow_up', 'awaiting_signature', 'renewal']);
+  assert.deepEqual(calls[4], { type: 'tab', tab: 'listingRoom' });
+  assert.deepEqual(calls[5], { type: 'action', id: 'viewAppointment', appointmentId: 'apt-1' });
   const calendarLabel = load(`${root}/packages/i18n/src/locales/en.ts`).en.agent.dashboard.viewCalendar;
   tree.find(node => node?.type === 'button' && nodes(node.props.children).includes(calendarLabel)).props.onClick();
-  assert.deepEqual(calls[8], { type: 'tab', tab: 'calendar' });
+  assert.deepEqual(calls[6], { type: 'tab', tab: 'calendar' });
   assert.equal(work.length, 4);
   assert.equal(byClass(tree, 'aov-kpi').length, 4);
   assert.equal(tree.filter(node => node?.props?.role === 'note').length, 1);

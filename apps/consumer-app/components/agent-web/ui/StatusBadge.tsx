@@ -14,7 +14,7 @@ export function StatusBadge({ label, intent, wrap }: { label: string; intent: St
 }
 
 export type StatusFilterChipProps = Omit<MobileFilterChipProps, "tone"> & {
-  /** Omit for the "All" chip (brand look, no dot). */
+  /** The "All" chip: omit it for the brand look, or pass "neutral" for the slate chip (agent leads, like the app chip). */
   intent?: StatusIntent;
 };
 

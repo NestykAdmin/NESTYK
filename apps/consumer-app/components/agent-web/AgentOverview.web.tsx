@@ -319,24 +319,7 @@ export function AgentOverview({
             </h1>
             <p className="aov-date">{snapshot.localDateLabel}</p>
           </div>
-          <div className="aov-quick-actions">
-            <button
-              type="button"
-              className="aw-button aw-button-primary"
-              onClick={() => onNavigate({ type: "action", id: "addListing" })}
-            >
-              <MobileIcon name="plus" size={16} color="currentColor" />
-              {copy.addListing}
-            </button>
-            <button
-              type="button"
-              className="aw-button aw-button-secondary"
-              onClick={() => onNavigate({ type: "action", id: "newLead" })}
-            >
-              <MobileIcon name="user-plus" size={16} color="currentColor" />
-              {copy.newLead}
-            </button>
-          </div>
+          {/* No create buttons here (C4, Mos 8 Dec 2026): the top bar's "+ Create" menu is the one place to create. */}
         </header>
         {snapshot.isDemoPreview ? (
           <div className="aov-demo" role="note">

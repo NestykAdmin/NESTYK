@@ -259,8 +259,8 @@ test('one yellow button per page: tenant work rows use the outline button, the d
   assert.doesNotMatch(rows, /awu-btn-primary/);
   assert.match(rows, /className="awu-btn awt-cta"/);
   const overview = read(path.join(web, 'AgentOverview.web.tsx'));
-  // the header keeps the page's one yellow "add room" button
-  assert.equal((overview.match(/aw-button aw-button-primary/g) || []).length, 1);
+  // C4 (8 Dec 2026): the greeting has no create buttons any more; the top bar creates
+  assert.equal((overview.match(/aw-button aw-button-primary/g) || []).length, 0);
   assert.doesNotMatch(overview, /awu-btn awu-btn-primary/);
 });
 

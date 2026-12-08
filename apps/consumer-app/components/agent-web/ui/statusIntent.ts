@@ -55,7 +55,8 @@ const ROOM: Record<string, StatusIntent> = {
 };
 
 const LEAD: Record<LeadDisplayStatus, StatusIntent> = {
-  new: "attn",
+  // "ปกติ" is slate in C4 (Mos, 8 Dec 2026); the separate "ใหม่" badge carries the call to act.
+  new: "neutral",
   inprogress: "prog",
   viewing: "appt",
   booked: "done",

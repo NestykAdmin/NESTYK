@@ -48,7 +48,7 @@ const text = tree => tree.filter(node => typeof node === 'string' || typeof node
 
 test('status intents map every app status and fall back to neutral', () => {
   assert.deepEqual(['available', 'booked', 'rented', 'needs_edit', 'draft', null].map(ui.roomStatusIntent), ['done', 'prog', 'neutral', 'crit', 'neutral', 'neutral']);
-  assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(ui.leadStatusIntent), ['attn', 'prog', 'appt', 'done', 'neutral']);
+  assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(ui.leadStatusIntent), ['neutral', 'prog', 'appt', 'done', 'neutral']);
   assert.deepEqual(['pending', 'awaiting_review', 'overdue', 'paid'].map(ui.billStatusIntent), ['prog', 'attn', 'crit', 'done']);
   assert.deepEqual(['slip', 'overdue', 'signing', 'renewal'].map(ui.tenantWorkIntent), ['attn', 'crit', 'prog', 'attn']);
   const now = new Date('2026-11-03T10:00:00+07:00');

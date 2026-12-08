@@ -12,7 +12,7 @@ import { WebContentContainer } from "@nestyk/ui/web-content";
 import { isAgentComingSoonTab } from "@nestyk/ui/native";
 import { COOKIE_SETTINGS_HREF, cookieConsentAllows } from "@nestyk/ui/cookie-consent";
 import type { UserRole } from "@nestyk/types";
-import type { AgentWorkspaceProps, WorkspaceNavItem } from "./AgentWorkspace.types";
+import type { AgentWebCreateKind, AgentWorkspaceProps, WorkspaceNavItem } from "./AgentWorkspace.types";
 import type { SettingsSection } from "../../lib/app-routes";
 import {
   AGENT_WEB_PRIMARY,
@@ -1118,6 +1118,31 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     </WebContentContainer>
   ) : null;
 
+  // One create control (C4, Mos 8 Dec 2026, option ก): on a list page the top bar's main button is that page's create
+  // and ▾ opens the other two; elsewhere it stays the "+ Create" menu. The pages no longer carry their own button.
+  const pageCreate: AgentWebCreateKind | null =
+    !create || settingsOpen || props.detailOpen
+      ? null
+      : props.activeTab === "listingRoom"
+        ? "room"
+        : props.activeTab === "listingLead"
+          ? "lead"
+          : props.activeTab === "clients" && !props.creating
+            ? "tenant"
+            : null;
+  const createLabel: Record<AgentWebCreateKind, string> = {
+    room: t.agent.listings.addRoom,
+    lead: t.agent.leads.create,
+    tenant: t.agent.tenants.create,
+  };
+  const createItems = create
+    ? [
+        { key: "room" as const, icon: "buildings" as const, label: createLabel.room, disabled: props.navigationDisabled, onSelect: () => create("room") },
+        { key: "lead" as const, icon: "clipboard" as const, label: createLabel.lead, disabled: props.navigationDisabled, onSelect: () => create("lead") },
+        { key: "tenant" as const, icon: "user-plus" as const, label: createLabel.tenant, disabled: props.navigationDisabled, onSelect: () => create("tenant") },
+      ]
+    : [];
+
   return (
       <div
         className={`aw-shell${isCollapsed ? " aw-collapsed" : ""}`}
@@ -1186,7 +1211,27 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               <h1 className="aw-title">{pageTitle}</h1>
             </nav>
             <div className="aw-topbar-actions aw-pillbar">
-              {create ? (
+              {create && pageCreate ? (
+                <div className="aw-create-split" data-testid="shell.create">
+                  <button
+                    type="button"
+                    className="aw-button aw-button-primary aw-create-main"
+                    onClick={() => create(pageCreate)}
+                    disabled={props.navigationDisabled}
+                    aria-label={createLabel[pageCreate]}
+                  >
+                    <MobileIcon name="plus" size={17} color="currentColor" />
+                    <span className="aw-create-label">{createLabel[pageCreate]}</span>
+                  </button>
+                  <WebMenu
+                    label={copy.create}
+                    testID="shell.create.more"
+                    triggerClassName="aw-create-more"
+                    trigger={<MobileIcon name="chevron-down" size={14} color="currentColor" />}
+                    items={createItems.filter((item) => item.key !== pageCreate)}
+                  />
+                </div>
+              ) : create ? (
                 <WebMenu
                   label={copy.create}
                   testID="shell.create"
@@ -1198,11 +1243,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                       <MobileIcon name="chevron-down" size={13} color={isDark ? "#CBD5E1" : "#475569"} />
                     </>
                   }
-                  items={[
-                    { key: "room", icon: "buildings", label: t.agent.dashboard.addListing, disabled: props.navigationDisabled, onSelect: () => create("room") },
-                    { key: "lead", icon: "clipboard", label: t.agent.dashboard.newLead, disabled: props.navigationDisabled, onSelect: () => create("lead") },
-                    { key: "tenant", icon: "user-plus", label: t.agent.tenants.create, disabled: props.navigationDisabled, onSelect: () => create("tenant") },
-                  ]}
+                  items={createItems}
                 />
               ) : null}
               {create ? <span className="aw-pill-sep" aria-hidden="true" /> : null}

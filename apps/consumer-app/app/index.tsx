@@ -1035,6 +1035,9 @@ export function AppHomeScreen() {
       const isSecondary =
         activeTab === 'createListing' || isCreateLead || isCreateTenant || isTenantDetail || isLeadPage;
       const canEditTenant = isTenantDetail && tenantDetail.canEdit;
+      // Agent web (C4, Mos 8 Dec 2026): the page's create moved to the top bar, so rooms and leads have no heading
+      // row left (it was an empty band with one button); tenants keep their subtitle.
+      if (isAgentWeb && !isSecondary && (activeTab === 'listingRoom' || activeTab === 'listingLead')) return null;
 
       return (
         <AgentHeader
@@ -1112,7 +1115,9 @@ export function AppHomeScreen() {
           }
           actionVariant={activeTab === 'leadInfo' || hasLeadMenu || canEditTenant ? 'icon' : undefined}
           onAddPress={
-            !isSecondary && activeTab === 'listingRoom'
+            isAgentWeb
+              ? undefined
+              : !isSecondary && activeTab === 'listingRoom'
               ? openCreateListing
               // Admin deals come only from viewing requests (QA flow, Jom 1 Dec 2026): no blank deal form.
               : !isSecondary && activeTab === 'listingLead' && !isAdminWeb
@@ -2251,6 +2256,7 @@ export function AppHomeScreen() {
         onNavigate={handleTabPress}
         onCreate={isAgentWeb ? openWebCreate : undefined}
         creating={creatingTenant ? 'tenant' : null}
+        detailOpen={isTenantDetail}
         editingLead={activeTab === 'createLead' && !!leadEdit}
         onRoleChange={handleRoleChange}
         allowedRoles={isAuthenticated ? portalSwitcherRoles(session?.roles) : undefined}

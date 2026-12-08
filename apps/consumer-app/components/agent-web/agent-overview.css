@@ -32,13 +32,6 @@
   border-radius: var(--aw-r-sm);
   font-size: var(--aw-t-caption);
 }
-.aov-scroll .aw-button-primary {
-  background: var(--aw-brand);
-  color: var(--aw-on-brand);
-}
-.aov-scroll .aw-button-primary:hover {
-  background: var(--aw-brand-hover);
-}
 .aov-scroll .aw-button-secondary {
   background: var(--aw-surface);
   border-color: var(--aw-border);
@@ -87,17 +80,6 @@
   color: var(--aw-muted);
   font-size: var(--aw-t-caption);
   margin-top: var(--aw-s1) !important;
-}
-.aov-quick-actions {
-  display: flex;
-  gap: var(--aw-s3);
-  flex-wrap: wrap;
-}
-.aov-quick-actions .aw-button {
-  min-height: 40px;
-  padding: 0 var(--aw-s4);
-  font-family: "NotoSansThai_600SemiBold", sans-serif;
-  font-size: var(--aw-t-small);
 }
 .aov-demo {
   display: flex;
@@ -841,13 +823,6 @@ button.aov-kpi:hover {
   }
   .aov-kpis {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .aov-quick-actions {
-    width: 100%;
-  }
-  .aov-quick-actions .aw-button {
-    flex: 1;
-    padding: var(--aw-s3);
   }
   .aov-inventory-summary {
     grid-template-columns: minmax(0, 1fr);

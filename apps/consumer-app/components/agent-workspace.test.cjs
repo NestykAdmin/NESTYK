@@ -116,14 +116,14 @@ test('collapsed sidebar: a group icon goes straight to its first page', () => {
   assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
 });
 
-test('the + Create menu lists add room, create lead and create tenant for the agent only', () => {
+test('the + Create menu lists add room, create lead and create tenant for the agent only (C4: same names as the page buttons)', () => {
   state = [];
   const calls = [];
   const input = props({ onCreate: kind => calls.push(kind) });
   const trigger = render(input).find(node => node?.type === 'button' && node.props['aria-label'] === 'Create');
   assert.ok(trigger);
   trigger.props.onClick();
-  const menu = render(input).filter(node => node?.props?.className === 'awu-menu-item' && ['Add listing', 'New lead', 'Create tenant'].includes(node.props.children[1]?.props?.children));
+  const menu = render(input).filter(node => node?.props?.className === 'awu-menu-item' && ['Add room', 'Create Lead', 'Create tenant'].includes(node.props.children[1]?.props?.children));
   assert.equal(menu.length, 3);
   menu.forEach(node => node.props.onClick());
   assert.deepEqual(calls, ['room', 'lead', 'tenant']);
@@ -689,13 +689,11 @@ test('review R2: the password Turnstile is always visible and is not drawn while
   assert.doesNotMatch(security, /interaction-only/);
 });
 
-test('overview quick actions (C4, Mos 8 Dec 2026; was the 18 Nov CI pair): one primary add room + a secondary new lead', () => {
+test('overview greeting (C4, Mos 8 Dec 2026, option ก): no create buttons; the top bar "+ Create" menu creates', () => {
   const overview = fs.readFileSync(path.join(__dirname, 'agent-web/AgentOverview.web.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'agent-web/agent-overview.css'), 'utf8');
-  const quick = overview.slice(overview.indexOf('className="aov-quick-actions"'), overview.indexOf('</header>', overview.indexOf('className="aov-quick-actions"')));
-  assert.equal((quick.match(/aw-button aw-button-primary/g) || []).length, 1);
-  assert.match(quick, /className="aw-button aw-button-secondary"/);
-  assert.doesNotMatch(css, /aw-button-ink/);
+  assert.doesNotMatch(overview, /aov-quick-actions|aw-button-primary|aw-button-ink/);
+  assert.doesNotMatch(css, /aov-quick-actions|aw-button-ink/);
 });
 
 // Self owner sub menu (Jom 20 Nov 2026): a custom item with children works like the agent Listing group.

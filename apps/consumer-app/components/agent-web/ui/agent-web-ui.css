@@ -284,6 +284,10 @@
   --aw-btn-line: #d5dce6;
   --aw-btn-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   --aw-field-line: #cbd5e1;
+  --aw-field-bg: #ffffff;
+  --aw-primary-soft: #ecfdf5;
+  --aw-focus-ring: rgba(6, 95, 70, 0.18);
+  --aw-row-selected: #f1f5f9;
 }
 .aw-shell[data-role="agent"][data-theme="dark"] {
   --aw-primary: #0f7a57;
@@ -299,6 +303,10 @@
   --aw-btn-line: #575151;
   --aw-btn-shadow: none;
   --aw-field-line: #575151;
+  --aw-field-bg: #262222;
+  --aw-primary-soft: rgba(15, 122, 87, 0.22);
+  --aw-focus-ring: rgba(110, 231, 183, 0.25);
+  --aw-row-selected: #3a3535;
 }
 /* Cards: line + radius 12 + two-layer shadow. Layout and padding stay as each page sets them. */
 .aw-shell[data-role="agent"] .awu-card, .aw-shell[data-role="agent"] .aov-kpi, .aw-shell[data-role="agent"] .aov-panel, .aw-shell[data-role="agent"] .awr-table-card, .aw-shell[data-role="agent"] .awr-card, .aw-shell[data-role="agent"] .awtc-card, .aw-shell[data-role="agent"] .awtc-rail, .aw-shell[data-role="agent"] .awt-tile, .aw-shell[data-role="agent"] .awt-detail-side, .aw-shell[data-role="agent"] .awc-card, .aw-shell[data-role="agent"] .aw-settings-card {
@@ -348,4 +356,106 @@
 }
 .aw-shell[data-role="agent"] .awu-btn:not(.awu-btn-primary):hover, .aw-shell[data-role="agent"] .aw-button-secondary:hover {
   background: var(--aw-btn-hover);
+}
+
+/* ===== C4 round 3 (8 Dec 2026): Listing /agent/rooms; the leads and tenants pages share these classes =====
+   Fields get the firmer field line and a role-colour focus; things the user chose in the page (view switch, filters
+   on, filter chips, current page) take the role colour. The left menu keeps the brand yellow. */
+.aw-shell[data-role="agent"] .awr-search, .aw-shell[data-role="agent"] .awr-status-select select, .aw-shell[data-role="agent"] .awr-sort-select select, .aw-shell[data-role="agent"] .awr-field select, .aw-shell[data-role="agent"] .awr-price-row input {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awr-search:focus-within, .aw-shell[data-role="agent"] .awr-status-select select:focus, .aw-shell[data-role="agent"] .awr-sort-select select:focus, .aw-shell[data-role="agent"] .awr-field select:focus, .aw-shell[data-role="agent"] .awr-price-row input:focus {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+}
+/* Keep the price error visible: the field rules above outrank agent-rooms.css's own invalid style. */
+.aw-shell[data-role="agent"] .awr-price-row input[aria-invalid="true"], .aw-shell[data-role="agent"] .awr-price-row input[aria-invalid="true"]:focus {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awr-view {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awr-view-btn.is-active {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+/* Same specificity as the round-1 secondary :hover rule (0,5,0): it wins by coming later; the :hover twin keeps the look. */
+.aw-shell[data-role="agent"] .awu-btn.awr-filter-btn.is-on, .aw-shell[data-role="agent"] .awu-btn.awr-filter-btn.is-on:hover {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .awr-filter-count {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awr-chip {
+  border-color: transparent;
+  background: var(--aw-primary-soft);
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .awr-page-btn {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-bg);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awr-page-btn:not(.is-current):hover:not(:disabled) {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awr-page-btn.is-current {
+  border-color: transparent;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awu-table tr.is-selected td {
+  background: var(--aw-row-selected);
+}
+.aw-shell[data-role="agent"] .awu-table tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+
+/* ===== C4 (Mos, 8 Dec 2026, option ก): one create control in the top bar =====
+   On rooms / leads / tenants: an emerald split button, the page's create + ▾ for the other two. 38px to sit in the pill bar. */
+.aw-shell[data-role="agent"] .aw-create-split {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+}
+.aw-shell[data-role="agent"] .aw-create-main, .aw-shell[data-role="agent"] .aw-create-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  min-height: 38px;
+  border: 0;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary) !important;
+}
+.aw-shell[data-role="agent"] .aw-create-main:not(:disabled), .aw-shell[data-role="agent"] .aw-create-more {
+  cursor: pointer;
+}
+.aw-shell[data-role="agent"] .aw-create-main {
+  gap: var(--aw-s2);
+  padding: 0 var(--aw-s3) 0 var(--aw-s4);
+  border-radius: 999px 0 0 999px;
+  font-size: var(--aw-t-body) !important;
+}
+.aw-shell[data-role="agent"] .aw-create-more {
+  width: 36px;
+  padding: 0 var(--aw-s2) 0 6px;
+  border-radius: 0 999px 999px 0;
+}
+.aw-shell[data-role="agent"] .aw-create-main:hover:not(:disabled), .aw-shell[data-role="agent"] .aw-create-more:hover, .aw-shell[data-role="agent"] .aw-create-more[aria-expanded="true"] {
+  background: var(--aw-primary-hover);
+}
+/* Under 1024px the main button shows only its + icon, so the page title in the top bar keeps its room. */
+@media (max-width: 1023px) {
+  .aw-shell[data-role="agent"] .aw-create-main .aw-create-label {
+    display: none;
+  }
+  .aw-shell[data-role="agent"] .aw-create-main {
+    padding: 0 var(--aw-s2) 0 var(--aw-s3);
+  }
 }

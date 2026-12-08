@@ -15,6 +15,11 @@ export function StatusPaletteProvider({ value, children }: { value: StatusPalett
   return <StatusPaletteContext.Provider value={value}>{children}</StatusPaletteContext.Provider>;
 }
 
+/** The palette in force, for pages that swap a shared app badge for the web one (agent leads). */
+export function useStatusPalette(): StatusPalette {
+  return useContext(StatusPaletteContext);
+}
+
 /** The tone table of the palette in force. */
 export function useIntentTones(): Record<StatusIntent, StatusIntentTone> {
   return useContext(StatusPaletteContext) === "c4" ? C4_INTENT_TONES : STATUS_INTENT_TONES;
