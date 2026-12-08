@@ -31,7 +31,7 @@ import {
   reviewAgreementAttachment,
   uploadAgreementAttachment,
 } from "../lib/agent-contracts-api";
-import { attachmentReviewText, canReviewAttachment, rejectedAttachments } from "../lib/attachment-review";
+import { attachmentReviewText, canReviewAttachment, coBrokeCorrectionUpload, rejectedAttachments } from "../lib/attachment-review";
 import { localeTag } from "../lib/lead-format";
 import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import { ContractDocumentPreview } from "./ContractDocumentPreview";
@@ -178,6 +178,7 @@ export function AgreementAttachments({
   const extraSlots = useMemo(() => extraSlotsFor(formKind), [formKind]);
   const namedExtras = useMemo(() => namedExtraCodes(extraSlots), [extraSlots]);
   const rejected = useMemo(() => rejectedAttachments(state), [state]);
+  const coBrokeUpload = coBrokeCorrectionUpload(state);
   const rejectedKey = JSON.stringify(rejected);
   useEffect(() => {
     // Keep last known readiness while reloading — do not treat busy/null as "not ready".
@@ -401,8 +402,12 @@ export function AgreementAttachments({
             </Text>
           </View>
           <View style={s.requirementCopy}>
-            <Text style={[s.requirementTitle, ink]}>{requirement.label}</Text>
-            <Text style={[s.requirementHint, muted]}>{options}</Text>
+            <Text style={[s.requirementTitle, ink]}>
+              {requirement.groupKey === "co_broke" ? ar.coBrokeTitle : requirement.label}
+            </Text>
+            <Text style={[s.requirementHint, muted]}>
+              {requirement.groupKey === "co_broke" ? ar.coBrokeRequired : options}
+            </Text>
           </View>
         </View>
         {doc ? (
@@ -479,6 +484,14 @@ export function AgreementAttachments({
           </MobileButton>
         ) : (
           <>
+            {coBrokeUpload && (
+              <View style={[s.requirement, { borderColor: theme.border }]}>
+                <Text style={[s.requirementHint, muted]}>{ar.coBrokeCorrectionHint}</Text>
+                <MobileButton disabled={busy} onPress={() => queuePickAndUpload(coBrokeUpload)}>
+                  {ar.attachCoBroke}
+                </MobileButton>
+              </View>
+            )}
             <Text style={[s.summary, muted]}>
               {!state.editable
                 ? state.requirements.length

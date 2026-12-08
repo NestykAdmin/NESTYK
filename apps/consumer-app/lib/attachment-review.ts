@@ -36,3 +36,22 @@ export function rejectedAttachments(
       note: document.reviewNote?.trim() || null,
     }));
 }
+
+export function coBrokeCorrectionUpload(checklist: AgreementAttachmentChecklist | null) {
+  const subject = "property" as const;
+  const documentTypeCode = "agent_commission_agreement";
+  if (!checklist?.editable ||
+    !checklist.requirements.some((item) => item.groupKey === "co_broke" &&
+      item.subject === subject && item.documentTypeCodes.includes(documentTypeCode)) ||
+    !checklist.documentTypes.some(({ code }) => code === documentTypeCode) ||
+    !checklist.documents.some((doc) => doc.isCurrent && doc.reviewStatus === "rejected"))
+    return null;
+
+  const current = checklist.documents.filter((doc) =>
+    doc.isCurrent && doc.subject === subject && doc.documentTypeCode === documentTypeCode);
+  if (current.some((doc) => doc.reviewStatus !== "rejected")) return null;
+  const replaced = current[0];
+  return replaced
+    ? { subject, documentTypeCode, supersedesDocumentId: replaced.id }
+    : { subject, documentTypeCode };
+}

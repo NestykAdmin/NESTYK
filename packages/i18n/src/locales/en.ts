@@ -2024,6 +2024,10 @@ export const en: TranslationSchema = {
         doneAfterEnd: '{count} bill(s) due after the contract end date need handling',
       },
       attachmentReview: {
+        coBrokeTitle: 'Signed Co-broke agreement',
+        coBrokeRequired: 'Attach before issuing the booking letter when another agent is involved',
+        coBrokeCorrectionHint: 'Attach the signed Co-broke agreement while correcting the documents',
+        attachCoBroke: 'Attach Co-broke agreement',
         pending: 'Not checked yet',
         accepted: 'Checked, correct',
         rejected: 'Returned',

@@ -2051,6 +2051,10 @@ export interface TranslationSchema {
         doneAfterEnd: string;
       };
       attachmentReview: {
+        coBrokeTitle: string;
+        coBrokeRequired: string;
+        coBrokeCorrectionHint: string;
+        attachCoBroke: string;
         pending: string;
         accepted: string;
         rejected: string;

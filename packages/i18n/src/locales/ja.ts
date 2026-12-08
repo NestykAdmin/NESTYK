@@ -2024,6 +2024,10 @@ export const ja: TranslationSchema = {
         doneAfterEnd: '契約終了日以降が支払期日の請求書 {count} 件は別途対応が必要です',
       },
       attachmentReview: {
+        coBrokeTitle: '署名済みの共同仲介契約書',
+        coBrokeRequired: '相手側の仲介業者がいる場合は、予約書の発行前に添付してください',
+        coBrokeCorrectionHint: '書類の修正時に署名済みの共同仲介契約書を添付してください',
+        attachCoBroke: '共同仲介契約書を添付',
         pending: '未確認',
         accepted: '確認済み・問題なし',
         rejected: '差し戻し済み',

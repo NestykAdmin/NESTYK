@@ -2024,6 +2024,10 @@ export const th: TranslationSchema = {
         doneAfterEnd: 'มีบิลที่กำหนดชำระหลังวันสิ้นสุดสัญญา {count} ใบ ต้องจัดการต่อเอง',
       },
       attachmentReview: {
+        coBrokeTitle: 'ข้อตกลง Co-broke ที่ลงนามแล้ว',
+        coBrokeRequired: 'แนบก่อนออกหนังสือจองเมื่อมีนายหน้าอีกฝ่าย',
+        coBrokeCorrectionHint: 'แนบข้อตกลง Co-broke ที่ลงนามแล้วระหว่างแก้ไขเอกสาร',
+        attachCoBroke: 'แนบข้อตกลง Co-broke',
         pending: 'ยังไม่ได้ตรวจ',
         accepted: 'ตรวจแล้ว ถูกต้อง',
         rejected: 'ส่งคืนเพื่อแก้ไขแล้ว',

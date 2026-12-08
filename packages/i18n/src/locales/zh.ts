@@ -2022,6 +2022,10 @@ export const zh: TranslationSchema = {
         doneAfterEnd: '有 {count} 张账单在合同结束日期后到期，需要另行处理',
       },
       attachmentReview: {
+        coBrokeTitle: '已签署的合作经纪协议',
+        coBrokeRequired: '有另一位经纪人参与时，请在出具预订书前上传',
+        coBrokeCorrectionHint: '更正文件时请上传已签署的合作经纪协议',
+        attachCoBroke: '附加合作经纪协议',
         pending: '尚未检查',
         accepted: '已检查，无误',
         rejected: '已退回',
