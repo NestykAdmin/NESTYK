@@ -138,14 +138,14 @@ function toListingCard(room: RentRoomEntity) {
 }
 
 /**
- * A room UID typed in the search box: NK-26000022 (2-digit year + 6 or more digit ID) or the plain ID (NK-22).
+ * A room UID typed in the search box: NK-2600022 (2-digit year + 5 or more digit ID) or the plain ID (NK-22).
  * Eight or more digits read as the year form; fewer digits read as the plain ID.
  */
 export function parseRoomUidSearch(search: string | undefined): { prefix: string; roomId: number; year: number | null } | null {
   const uid = search?.match(/^(NK|SO)-(\d{1,12})$/i);
   if (!uid) return null;
   const digits = uid[2];
-  const yearForm = digits.length >= 8;
+  const yearForm = digits.length >= 7;
   return {
     prefix: uid[1].toUpperCase(),
     roomId: Number(yearForm ? digits.slice(2) : digits),
@@ -237,7 +237,7 @@ export class AgentListingsService {
     // Match the displayed starting monthly rent, before counting and pagination.
     if (minPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} >= :minPrice`, { minPrice });
     if (maxPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} <= :maxPrice`, { maxPrice });
-    // Room UID: NK-26000022 = the year created (26, in Thailand) + room ID 22; the plain ID (NK-22) works too.
+    // Room UID: NK-2600022 = the year created (26, in Thailand) + room ID 22; the plain ID (NK-22) works too.
     const uid = parseRoomUidSearch(search);
     if (uid) {
       if (uid.prefix !== 'NK' || !isDatabaseId(uid.roomId)) {

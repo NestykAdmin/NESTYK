@@ -72,8 +72,8 @@ export type AgentRoomDetail = {
   }[];
 };
 
-/** Room UID (Jom, 8 Dec 2026): prefix + 2-digit year the room was created + 6-digit room ID, e.g. NK-26000022. */
-export const ROOM_UID_DIGITS = 6;
+/** Room UID (Jom, 8 Dec 2026): prefix + 2-digit year the room was created + 5-digit room ID, e.g. NK-2600022. */
+export const ROOM_UID_DIGITS = 5;
 
 /** Thailand is UTC+7 all year (no daylight saving), so the year needs no time zone database. */
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;

@@ -77,7 +77,7 @@ test('detail returns independent lease terms and falls back for legacy rooms', a
 
 test('room UID search reads the year form and the plain ID', () => {
   const { parseRoomUidSearch } = require('../src/agent/listings/agent-listings.service.ts');
-  assert.deepEqual(parseRoomUidSearch('NK-26000022'), { prefix: 'NK', roomId: 22, year: 26 });
+  assert.deepEqual(parseRoomUidSearch('NK-2600022'), { prefix: 'NK', roomId: 22, year: 26 });
   assert.deepEqual(parseRoomUidSearch('nk-271234567'), { prefix: 'NK', roomId: 1234567, year: 27 }, 'a larger ID keeps all its digits');
   assert.deepEqual(parseRoomUidSearch('NK-22'), { prefix: 'NK', roomId: 22, year: null });
   assert.equal(parseRoomUidSearch('ห้อง 22'), null);
@@ -101,13 +101,13 @@ test('list search matches an agent room UID exactly and keeps the agent scope', 
 
   assert.ok(!calls.some(([, sql]) => String(sql).includes('created_at')), 'a plain ID does not check the year');
 
-  // The UID shown on screen (NK-26000022) = year created 26 + room ID 22, and checks the year in Thai time.
+  // The UID shown on screen (NK-2600022) = year created 26 + room ID 22, and checks the year in Thai time.
   calls.length = 0;
-  await service.listMine(7, { q: 'NK-26000022' });
+  await service.listMine(7, { q: 'NK-2600022' });
   assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.id = :roomId' && params.roomId === 22));
   assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql.includes("room.created_at AT TIME ZONE 'Asia/Bangkok'") && params.uidYear === 26));
 
-  for (const q of ['SO-22', 'SO-26000022', 'NK-262147483648', 'NK-26000000', 'NK-00000000']) {
+  for (const q of ['SO-22', 'SO-2600022', 'NK-262147483648', 'NK-2600000', 'NK-0000000']) {
     calls.length = 0;
     await service.listMine(7, { q });
     assert.ok(!calls.some(([method, , params]) => method === 'andWhere' && params?.roomId !== undefined), q);
