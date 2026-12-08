@@ -10,17 +10,28 @@ const body = {
   prices: [{ contractTypeId: 1, price: 18000 }], layout: [{ code: 'bedroom', value: '1' }, { code: 'bathroom', value: '1' }],
   medias: Array.from({ length: 5 }, (_, i) => ({ mediaUrl: `https://legacy.example/${i}.jpg`, category: 'room', isCover: i === 1 })),
 };
-function setup(found = true) {
+function setup(found = true, { scoutProperties = [5], selfOwnerProperties = [], usedElsewhere = [] } = {}) {
   const saved = [], removed = [], checkedPhotos = [];
   const manager = {
     findOne: async (entity, options) => {
       switch (entity.name) {
         case 'RentRoomEntity':
+          // QA addendum 3: is the building one of this agent's scout rooms / still used by another room?
+          if ('properties_id' in options.where) {
+            const id = options.where.properties_id;
+            if ('created_by_user_id' in options.where) {
+              assert.deepEqual(options.where, { properties_id: id, created_by_user_id: 7, is_scout_room: true });
+              return scoutProperties.includes(id) ? { id: 1 } : null;
+            }
+            return usedElsewhere.includes(id) ? { id: 2 } : null;
+          }
           assert.deepEqual(options.where, { id: 9, created_by_user_id: 7, is_scout_room: true });
           assert.equal(options.lock.mode, 'pessimistic_write');
           return found ? { id: 9, properties_id: 5, room_status_id: 2, view_count: 42, listing_description: 'Keep description', available_from_date: '2026-12-01', custom_facilities: ['Keep'], nearby_other: 'Keep nearby', nearby_places: [] } : null;
+        case 'SelfOwnerRoomEntity': return selfOwnerProperties.includes(options.where.properties_id) ? { id: 3 } : null;
         case 'ContactEntity': return { id: 3 };
         case 'PropertyEntity': return { id: 5, name: 'Same property', property_type_id: 1, address: 'A', district: 'D', province: 'P', subdistrict: '-', postal_code: '-', latitude: null, longitude: null };
+        case 'MasterPropertyTypeEntity': return { id: 1 };
         case 'MasterRoomTypeEntity': return { id: 1 };
         case 'MasterListingSourceEntity': return { id: 1, code: 'owner' };
         case 'MasterRoomStatusEntity': return { id: 1 };
@@ -32,7 +43,7 @@ function setup(found = true) {
     },
     find: async (entity) => entity.name === 'RoomMediaEntity' ? body.medias.map((m) => ({ media_url: m.mediaUrl })) : [{ id: 1, code: 'monthly_12' }],
     create: (entity, data) => Object.assign(new entity(), data),
-    save: async (row) => { saved.push(row); return row; },
+    save: async (row) => { if (row.constructor.name === 'PropertyEntity') row.id = 6; saved.push(row); return row; },
     delete: async (entity, where) => { removed.push([entity.name, where]); },
     update: async () => {},
   };
@@ -154,4 +165,47 @@ test('published room still requires at least five photos', async () => {
   const { service, saved } = setup();
   await assert.rejects(service.createScoutRoom({ id: 7 }, { ...body, visibility: 'published', medias: [] }, 'http://localhost:4000'), /at least 5/);
   assert.equal(saved.length, 0);
+});
+
+// QA item 12 / addendum 3: an agent reads and reuses only its own scout rooms' buildings, never another account's
+// (a self owner's address and coordinates).
+test('agent property list: only buildings of its own scout rooms, never a fallback to every property', async () => {
+  const queries = [];
+  const repo = new Proxy({}, { get: () => { throw new Error('no fallback to the properties table'); } });
+  const service = new AgentRoomsService({}, { query: async (sql, params) => { queries.push([sql, params]); return []; } }, repo);
+  assert.deepEqual(await service.listProperties(7), []);
+  assert.equal(queries.length, 1);
+  assert.deepEqual(queries[0][1], [7]);
+  assert.match(queries[0][0], /r\.is_scout_room = TRUE/);
+  assert.match(queries[0][0], /r\.created_by_user_id = \$1/);
+  assert.match(queries[0][0], /NOT EXISTS \(SELECT 1 FROM self_owner_rooms s WHERE s\.properties_id = p\.id\)/);
+});
+
+for (const [name, options] of [
+  ['another account\'s building', { scoutProperties: [] }],
+  ['a self owner\'s building, even if an own scout room points at it', { selfOwnerProperties: [5] }],
+]) test(`propertyId of ${name} reads as not found and nothing is written`, async () => {
+  const { service, saved, removed } = setup(true, options);
+  await assert.rejects(service.createScoutRoom({ id: 7 }, { ...body, propertyId: 5 }, 'http://localhost:4000'), (error) => error.status === 404);
+  assert.equal(saved.length, 0); assert.equal(removed.length, 0);
+});
+
+test('editing may keep the room\'s own building by id', async () => {
+  const { service, saved } = setup(true, { scoutProperties: [] });
+  const response = await service.createScoutRoom({ id: 7 }, { ...body, propertyId: 5 }, 'http://localhost:4000', 9);
+  assert.equal(response.propertyId, 5);
+  assert.ok(saved.some((row) => row.constructor.name === 'RentRoomEntity'));
+});
+
+test('a changed address removes the old building row unless another room still uses it', async () => {
+  const moved = setup();
+  await moved.service.createScoutRoom({ id: 7 }, { ...body, property: { ...body.property, address: 'B' } }, 'http://localhost:4000', 9);
+  assert.equal(moved.saved.find((row) => row.constructor.name === 'RentRoomEntity').properties_id, 6);
+  assert.deepEqual(moved.removed.filter(([entity]) => entity === 'PropertyEntity'), [['PropertyEntity', { id: 5 }]]);
+  const shared = setup(true, { usedElsewhere: [5] });
+  await shared.service.createScoutRoom({ id: 7 }, { ...body, property: { ...body.property, address: 'B' } }, 'http://localhost:4000', 9);
+  assert.ok(!shared.removed.some(([entity]) => entity === 'PropertyEntity'));
+  const same = setup();
+  await same.service.createScoutRoom({ id: 7 }, body, 'http://localhost:4000', 9);
+  assert.ok(!same.removed.some(([entity]) => entity === 'PropertyEntity'), 'unchanged address: nothing removed');
 });

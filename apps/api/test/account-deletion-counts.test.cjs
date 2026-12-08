@@ -80,16 +80,27 @@ test('an unpaid bill and a bill whose slip waits for the agent are told apart', 
 
 // QA A2/D3: the "account deleted" email goes out only after the login and the profile are really gone.
 const emailModule = require('../src/auth/account-deleted-email.ts');
-function deletion({ loginError = null, failTransaction = false, avatar = null, roomPhotoUrls = [], referencedRooms = [] } = {}) {
+function deletion({ loginError = null, failTransaction = false, avatar = null, roomPhotoUrls = [], referencedRooms = [], roomProperties = [] } = {}) {
   const events = [];
   const user = { id: 5, email: 'ann@example.test', supabase_user_id: 'sb-5', avatar_url: avatar };
   emailModule.notifyAccountDeleted = async (email) => { events.push(`email ${email}`); return true; };
-  const counts = async (sql) => {
+  const counts = async (sql, params) => {
     events.push('check blockers');
     // Final review (26 Nov 2026): the own rooms a lease or a tenancy points at (ON DELETE RESTRICT), locked.
     if (/FROM public\.self_owner_rooms r/.test(sql) && /lease_contracts/.test(sql)) {
       events.push(`read referenced own rooms${/l\.self_owner_room_id = r\.id/.test(sql) && /y\.self_owner_room_id = r\.id/.test(sql) && /room_tenancies y/.test(sql) && /FOR UPDATE OF r/.test(sql) ? ' (leases and tenancies, locked)' : ''}`);
       return referencedRooms.map((id) => ({ id }));
+    }
+    // QA addendum 3: the buildings of the rooms that go are read first, then removed when no room uses them.
+    if (/SELECT DISTINCT s\.properties_id FROM public\.self_owner_rooms s/.test(sql)) {
+      events.push(`read own room buildings except ${params[1].join(',') || 'none'}`);
+      return roomProperties.map((properties_id) => ({ properties_id }));
+    }
+    if (/DELETE FROM public\.properties p/.test(sql)) {
+      const guarded = /NOT EXISTS \(SELECT 1 FROM public\.rent_rooms x WHERE x\.properties_id = p\.id\)/.test(sql)
+        && /NOT EXISTS \(SELECT 1 FROM public\.self_owner_rooms o WHERE o\.properties_id = p\.id\)/.test(sql);
+      events.push(`remove unused buildings ${params[0].join(',')}${guarded ? ' (not used by any room)' : ''}`);
+      return [];
     }
     if (/self_owner_room_medias/.test(sql)) { events.push(`read own room photos ${/room_medias a/.test(sql) ? 'not in agent rooms' : 'all'}`); return roomPhotoUrls.map((media_url) => ({ media_url })); }
     return /tenant_bills/.test(sql) ? [{ unpaid: 0, review: 0 }] : /contract_deposit_settlements/.test(sql) ? [{ n: 0 }] : [];
@@ -133,7 +144,7 @@ function deletion({ loginError = null, failTransaction = false, avatar = null, r
 test('the deleted email is sent after the login and the profile are gone, and never when deleting fails', async () => {
   const ok = deletion();
   assert.deepEqual(await ok.auth.deleteAccount(5), { deleted: true });
-  assert.deepEqual(ok.events.filter((e) => !e.startsWith('check')), ['lock user pessimistic_write', 'delete login', 'remove roles', 'remove saved rooms 5', 'read own room photos not in agent rooms', 'read referenced own rooms (leases and tenancies, locked)', 'remove own rooms 5', 'anonymize user', 'email ann@example.test']);
+  assert.deepEqual(ok.events.filter((e) => !e.startsWith('check')), ['lock user pessimistic_write', 'delete login', 'remove roles', 'remove saved rooms 5', 'read own room photos not in agent rooms', 'read referenced own rooms (leases and tenancies, locked)', 'read own room buildings except none', 'remove own rooms 5', 'anonymize user', 'email ann@example.test']);
 
   const login = deletion({ loginError: { message: 'Supabase is down' } });
   await assert.rejects(() => login.auth.deleteAccount(5), (e) => e.getStatus() === 503);
@@ -201,6 +212,7 @@ test('own rooms a lease or a tenancy points at are anonymized and kept; the othe
     'read referenced own rooms (leases and tenancies, locked)',
     'remove own room media rows in:41,43',
     `anonymize own rooms in:41,43 ${JSON.stringify({ contact_name: '', contact_phone: '', contact_line_id: null, contact_facebook: null, visibility: 'private' })}`,
+    'read own room buildings except 41,43',
     'remove own rooms 5 except not:41,43',
     'anonymize user', 'email ann@example.test', `remove room photos 5 ${urls.join(',')}`,
   ]);
@@ -209,6 +221,17 @@ test('own rooms a lease or a tenancy points at are anonymized and kept; the othe
   await none.auth.deleteAccount(5);
   assert.ok(none.events.includes('remove own rooms 5'));
   assert.ok(!none.events.some((e) => e.startsWith('anonymize own rooms') || e.startsWith('remove own room media rows')));
+});
+
+// QA addendum 3: the buildings (address, coordinates) of the rooms that go do not stay behind, unless a kept room or
+// another room still uses them (the SQL checks both room tables).
+test('account deletion removes the buildings of the deleted own rooms that no room uses any more', async () => {
+  const h = deletion({ referencedRooms: [41], roomProperties: [7, 8] });
+  await h.auth.deleteAccount(5);
+  const steps = h.events.filter((e) => !e.startsWith('check'));
+  assert.deepEqual(steps.slice(steps.indexOf('read own room buildings except 41'), steps.indexOf('anonymize user')), [
+    'read own room buildings except 41', 'remove own rooms 5 except not:41', 'remove unused buildings 7,8 (not used by any room)',
+  ]);
 });
 
 test('a booking letter of a self owner room counts its lease as started (same room on either column)', async () => {

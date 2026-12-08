@@ -21,6 +21,7 @@ import { JwtIdentity } from './guards/auth.guard';
 import { devRegistrationEnabled } from './guards/dev-registration.guard';
 import { ProfileAvatarStorage } from './profile-avatar-storage.service';
 import { anonymizedAccountEmail, deletionBlockers, deletionEffectiveAt, immediateDeletionEnabled, type AccountDeleteBlocker } from './account-deletion';
+import { deleteUnusedProperties } from '../common/unused-properties';
 import { holdsAccount } from '../agent/contracts/agreement-hold';
 import { bangkokToday } from '../billing/rent-schedule';
 import { notifyAccountDeleted } from './account-deleted-email';
@@ -405,9 +406,16 @@ export class AuthService {
           { contact_name: '', contact_phone: '', contact_line_id: null, contact_facebook: null, visibility: 'private' },
         );
       }
+      // QA addendum 3: the buildings (address, coordinates) of the deleted rooms go too, unless another room uses them.
+      const roomPropertyIds = ((await manager.query(
+        `SELECT DISTINCT s.properties_id FROM public.self_owner_rooms s
+          WHERE s.owner_user_id = $1 AND NOT (s.id = ANY($2::int[]))`,
+        [userId, keptRoomIds],
+      )) as Array<{ properties_id: number | string }>).map((row) => Number(row.properties_id));
       await manager.getRepository(SelfOwnerRoomEntity).delete(
         keptRoomIds.length ? { owner_user_id: userId, id: Not(In(keptRoomIds)) } : { owner_user_id: userId },
       );
+      await deleteUnusedProperties(manager, roomPropertyIds);
       await manager.getRepository(UserEntity).update(userId, {
         email: anonymizedAccountEmail(userId),
         supabase_user_id: null,
