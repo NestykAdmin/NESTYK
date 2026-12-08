@@ -193,6 +193,9 @@ function planSelfOwnerContracts(input) {
   const qaTenant = person(input.people?.tenant, { firstName: 'QA', lastName: 'Tenant', phone: '0990000002', email: '', nationality: 'Thai', name: 'QA Tenant' });
   if (!qaTenant.identityNumber || identityNumberProblem(qaTenant.identityNumber, qaTenant.nationality))
     qaTenant.identityNumber = thaiId('110170020345');
+  // QA 14 item 10 (Dec 2026): the documents need the landlord's number; a demo owner without one gets a valid Thai ID.
+  if (!owner.identityNumber || identityNumberProblem(owner.identityNumber, owner.nationality))
+    owner.identityNumber = thaiId('110170020346');
   const formerTenant = person(null, {
     firstName: 'มานพ', lastName: 'ดีงาม', phone: '0870002206', email: '', nationality: 'Thai', identityNumber: thaiId('310060011223'), name: 'มานพ ดีงาม',
   });

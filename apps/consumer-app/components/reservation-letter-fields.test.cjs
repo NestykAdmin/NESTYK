@@ -67,8 +67,8 @@ test('payment allocation supports both independent choices and every existing pa
   assert.match(markup, /ตัวอักษร/);
 });
 
-test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3)', () => {
-  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3, and the landlord ID number, QA 14 item 10)', () => {
+  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordId: '1101700203450', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
   assert.deepEqual(reservationLetterFieldErrors(value, contractsTh.validation), {});
   const invalid = reservationLetterFieldErrors({ ...value, tenantEmail: 'invalid', project: '', termFrom: '15/10/2026' }, contractsTh.validation);
   assert.deepEqual(Object.keys(invalid).sort(), ['project', 'tenantEmail', 'termFrom']);
@@ -89,6 +89,18 @@ test('C3: the tenant ID number is required, a Thai ID must be valid, and the mes
   assert.equal(error({ tenantId: 'AA1234567', tenantNationality: 'Japanese' }), undefined, 'a passport for a foreigner');
   assert.equal(error({ tenantId: 'A1', tenantNationality: 'Japanese' }), contractsTh.validation.tenantIdFormat);
   for (const key of ['tenantIdMissing', 'tenantIdThai', 'tenantIdFormat']) assert.ok(contractsTh.validation[key], key);
+});
+
+// QA 14 item 10 (8 Dec 2026): the landlord's number is required too; a Thai landlord uses the Thai ID only, a foreigner a passport.
+test('QA 14 item 10: the landlord ID number is required, and a Thai landlord needs a valid Thai ID', () => {
+  const base = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+  const error = (patch) => reservationLetterFieldErrors({ ...base, ...patch }, contractsTh.validation).landlordId;
+  assert.equal(error({ landlordId: '' }), contractsTh.validation.landlordIdMissing);
+  assert.equal(error({ landlordId: '1101700203450', landlordNationality: 'ไทย' }), undefined);
+  assert.equal(error({ landlordId: 'AA1234567', landlordNationality: 'ไทย' }), contractsTh.validation.landlordIdThai, 'no passport for a Thai landlord');
+  assert.equal(error({ landlordId: '1234567890123' }), contractsTh.validation.landlordIdThai, '13 digits are checked as a Thai ID');
+  assert.equal(error({ landlordId: 'AA1234567', landlordNationality: 'Japanese' }), undefined, 'a passport for a foreigner');
+  assert.equal(error({ landlordId: 'A1', landlordNationality: 'Japanese' }), contractsTh.validation.landlordIdFormat);
 });
 
 test('D2: numbers from the offer the landlord confirmed are read-only, and the form says where they come from', () => {

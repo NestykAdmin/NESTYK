@@ -18,6 +18,12 @@ function loadFields() {
     if (name === '@nestyk/ui/native') return { MobileInput: 'input', useMobileTheme: () => ({ theme: {} }) };
     if (name === '@nestyk/i18n') return { useLocale: () => ({}) };
     if (name === './DesktopFieldGrid') return { DesktopFieldGrid: 'div', DesktopGridField: 'div' };
+    if (name === '../lib/identity-number') {
+      const idLoaded = { exports: {} };
+      const idSource = fs.readFileSync(path.join(__dirname, '../lib/identity-number.ts'), 'utf8');
+      new Function('require', 'module', 'exports', ts.transpileModule(idSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(require, idLoaded, idLoaded.exports);
+      return idLoaded.exports;
+    }
     throw new Error(`Unexpected dependency: ${name}`);
   };
   new Function('require', 'module', 'exports', code)(stub, loaded, loaded.exports);
@@ -25,9 +31,9 @@ function loadFields() {
 }
 
 const { brokerAppointmentFieldErrors, emptyBrokerAppointmentForm } = loadFields();
-const messages = { required: 'required', dateFormat: 'date', commissionEither: 'either', commissionPositive: 'positive' };
+const messages = { required: 'required', dateFormat: 'date', commissionEither: 'either', commissionPositive: 'positive', landlordIdMissing: 'landlordId', landlordIdThai: 'thaiId', landlordIdFormat: 'idFormat' };
 const form = (commission) => ({
-  ...emptyBrokerAppointmentForm(), issueDate: '2026-12-04', landlordFirstName: 'QA', brokerCompany: 'NESTYK',
+  ...emptyBrokerAppointmentForm(), issueDate: '2026-12-04', landlordFirstName: 'QA', landlordId: '1101700203450', brokerCompany: 'NESTYK',
   brokerContact: 'QA Admin', propertyLine: 'E2E-SO-DEV-1', ...commission,
 });
 const selfOwner = { requireCommission: true };
@@ -57,4 +63,11 @@ test('the new message is in all four languages', () => {
     const src = fs.readFileSync(path.join(__dirname, `../../../packages/i18n/src/locales/contracts/${lang}.ts`), 'utf8');
     assert.match(src, /commissionPositive: '/, lang);
   }
+});
+
+// QA 14 item 10 (8 Dec 2026): the landlord ID number is required, a Thai landlord uses the Thai ID only.
+test('the landlord ID number is required, Thai ID only for a Thai landlord', () => {
+  assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: '' }), messages, selfOwner), { landlordId: 'landlordId' });
+  assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: 'AA1234567', landlordNationality: 'Thai' }), messages, selfOwner), { landlordId: 'thaiId' });
+  assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: 'AA1234567', landlordNationality: 'Japanese' }), messages, selfOwner), {});
 });

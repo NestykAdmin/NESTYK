@@ -1,7 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import type { ReservationLetterInput } from "@nestyk/types";
 import type { TenantEntity } from "../../entities/tenant.entity";
-import { IDENTITY_NUMBER_MESSAGES, identityNumberProblem } from "../../common/identity-number";
+import { IDENTITY_NUMBER_MESSAGES, identityNumberProblem, landlordIdentityError } from "../../common/identity-number";
 
 const TEXT = [
   ["documentNo", 40],
@@ -211,6 +211,8 @@ export function validateReservationLetter(
   const idProblem = identityNumberProblem(out.tenantId, out.tenantNationality);
   if (idProblem)
     throw new BadRequestException({ code: "TENANT_ID_INVALID", message: `${IDENTITY_NUMBER_MESSAGES[idProblem]} (แก้ในข้อมูลผู้เช่า)` });
+  const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
+  if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   return out;
 }
 

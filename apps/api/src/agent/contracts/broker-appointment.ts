@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { BrokerAppointmentInput } from "@nestyk/types";
+import { landlordIdentityError } from "../../common/identity-number";
 
 const TEXT = [
   ["documentNo", 40],
@@ -103,6 +104,8 @@ export function validateBrokerAppointment(
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.issueDate))
     throw new BadRequestException("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
+  const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
+  if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   if (out.commissionFee && out.commissionMonths)
     throw new BadRequestException(COMMISSION_EITHER);
   if (options.requireCommission) {

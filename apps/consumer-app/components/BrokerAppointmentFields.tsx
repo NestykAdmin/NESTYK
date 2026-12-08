@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { MobileInput, useMobileTheme } from "@nestyk/ui/native";
 import type { BrokerAppointmentInput } from "@nestyk/types";
 import { useLocale, type ContractCopy } from "@nestyk/i18n";
+import { landlordIdError } from "../lib/identity-number";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
@@ -81,6 +82,9 @@ export function brokerAppointmentFieldErrors(
   }
   if (value.issueDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(value.issueDate.trim()))
     errors.issueDate = messages.dateFormat;
+  // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
+  const landlordProblem = landlordIdError(value, messages);
+  if (landlordProblem) errors.landlordId = landlordProblem;
   const fee = value.commissionFee.trim();
   const months = value.commissionMonths.trim();
   if (fee && months) errors.commissionFee = messages.commissionEither;
@@ -106,7 +110,7 @@ const FIELDS: Array<{
   { key: "landlordFirstName", required: true },
   { key: "landlordLastName" },
   { key: "landlordNationality" },
-  { key: "landlordId" },
+  { key: "landlordId", required: true },
   { key: "landlordAddress", multiline: true },
   { key: "landlordPhone" },
   { key: "brokerCompany", required: true },

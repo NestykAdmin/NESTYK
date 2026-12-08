@@ -5,6 +5,7 @@ import type { LeaseAgreementInput } from "@nestyk/types";
 import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { isIsoDate, leaseTermEnd, positiveMonths } from "../lib/lease-term";
 import { localeTag } from "../lib/lead-format";
+import { landlordIdError } from "../lib/identity-number";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
@@ -193,6 +194,11 @@ export function leaseAgreementFieldErrors(
     value.termTo.trim() <= value.termFrom.trim()
   )
     errors.termTo = messages.endAfterStart;
+  // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
+  if (!errors.landlordId) {
+    const landlordProblem = landlordIdError(value, messages);
+    if (landlordProblem) errors.landlordId = landlordProblem;
+  }
   return errors;
 }
 
@@ -210,7 +216,7 @@ const FIELDS: Array<{
   { key: "landlordFirstName", required: true },
   { key: "landlordLastName" },
   { key: "landlordNationality" },
-  { key: "landlordId" },
+  { key: "landlordId", required: true },
   { key: "landlordAddress", multiline: true },
   { key: "landlordPhone" },
   { key: "landlordEmail" },

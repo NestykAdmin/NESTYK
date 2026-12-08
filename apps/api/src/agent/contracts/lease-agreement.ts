@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { contractAmount } from './contract-money';
 import { isIsoDate, leaseTermEnd } from "./lease-term";
+import { landlordIdentityError } from "../../common/identity-number";
 import type { LeaseAgreementInput } from "@nestyk/types";
 
 const TEXT = [
@@ -184,6 +185,8 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
   }
   if (out.termTo <= out.termFrom)
     throw new BadRequestException("วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า");
+  const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
+  if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   contractAmount(out.monthlyRent, 'ค่าเช่า', true);
   contractAmount(out.depositAmount, 'เงินประกัน');
   for (const key of ['advanceAmount', 'latePenalty'] as const) {

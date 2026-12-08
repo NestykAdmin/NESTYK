@@ -5,7 +5,7 @@ import type { ReservationLetterInput } from "@nestyk/types";
 import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { searchOwnerUsers } from "../lib/agent-contracts-api";
 import { localeTag } from "../lib/lead-format";
-import { identityNumberProblem } from "../lib/identity-number";
+import { identityNumberProblem, landlordIdError } from "../lib/identity-number";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 export function emptyReservationLetterForm(): ReservationLetterInput {
@@ -117,6 +117,9 @@ export function reservationLetterFieldErrors(
   const idProblem = value.tenantId.trim() ? identityNumberProblem(value.tenantId, value.tenantNationality) : null;
   if (!value.tenantId.trim()) errors.tenantId = messages.tenantIdMissing;
   else if (idProblem) errors.tenantId = idProblem === "thai_id" ? messages.tenantIdThai : messages.tenantIdFormat;
+  // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
+  const landlordProblem = landlordIdError(value, messages);
+  if (landlordProblem) errors.landlordId = landlordProblem;
   return errors;
 }
 
@@ -143,7 +146,7 @@ const LANDLORD_FIELDS: PartyField[] = [
   { key: "landlordLastName" },
   { key: "landlordPhone", required: true },
   { key: "landlordEmail", email: true, required: true },
-  { key: "landlordId" },
+  { key: "landlordId", required: true },
   { key: "landlordNationality" },
 ];
 

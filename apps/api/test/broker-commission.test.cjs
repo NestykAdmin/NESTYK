@@ -4,12 +4,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const ts = require('typescript');
+require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }, fileName: filename }).outputText, filename);
 const { validateBrokerAppointment } = require('../src/agent/contracts/broker-appointment.ts');
 const { commissionBlanks } = require('../src/agent/contracts/broker-appointment-pdf.ts');
 
 const form = (commission) => ({
   documentNo: '', issueDate: '2026-12-04', landlordName: 'QA Self Owner', landlordFirstName: 'QA', landlordLastName: 'Self Owner',
-  landlordNationality: '', landlordId: '', landlordAddress: '', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'QA Admin',
+  landlordNationality: '', landlordId: '1101700203450', landlordAddress: '', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'QA Admin',
   brokerNationality: '', brokerId: '', brokerPhone: '', brokerAddress: '', propertyLine: 'E2E-SO-DEV-1', monthlyRent: '15000',
   leaseMonths: '12', commissionFee: '', commissionMonths: '', landlordSignName: '', brokerSignName: '', ...commission,
 });

@@ -18,6 +18,12 @@ const mockRequire = name => {
   if (name === '@nestyk/ui/native') return { MobileInput: Input, useMobileTheme: () => ({ theme: {} }), tokens: { typography: { native: {} }, colors: { brand: { 50: '#fff9e8' } } } };
   if (name === '@nestyk/i18n') return i18nMock();
   if (name === '../lib/lead-format') return leadFormat;
+  if (name === '../lib/identity-number') {
+    const idLoaded = { exports: {} };
+    const idSource = fs.readFileSync(path.join(__dirname, '../lib/identity-number.ts'), 'utf8');
+    new Function('require', 'module', 'exports', ts.transpileModule(idSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(require, idLoaded, idLoaded.exports);
+    return idLoaded.exports;
+  }
   if (name === '../lib/lease-term') {
     const termLoaded = { exports: {} };
     const termSource = fs.readFileSync(path.join(__dirname, '../lib/lease-term.ts'), 'utf8');
@@ -78,7 +84,12 @@ test('witness behavior preserves an existing signatory and initializes only an e
 test('required fields and date validation remain unchanged and errors point to the right step', () => {
   const value = emptyLeaseAgreementForm();
   const errors = leaseAgreementFieldErrors(value, contractsTh.validation);
-  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'tenantFirstName', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  // QA 14 item 10 (8 Dec 2026): the landlord ID number joined the required list.
+  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'landlordId', 'tenantFirstName', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  assert.equal(errors.landlordId, contractsTh.validation.landlordIdMissing);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'ไทย' }, contractsTh.validation).landlordId, contractsTh.validation.landlordIdThai);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'Japanese' }, contractsTh.validation).landlordId, undefined);
+  assert.equal(leaseAgreementFieldStep('landlordId'), 0);
   assert.equal(leaseAgreementFieldStep('issueDate'), 0);
   assert.equal(leaseAgreementFieldStep('tenantFirstName'), 0);
   assert.equal(leaseAgreementFieldStep('project'), 1);
