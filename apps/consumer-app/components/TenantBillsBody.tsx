@@ -16,6 +16,7 @@ import type { AgentTenantBill, AgentTenantBillStatus, AgentTenantBilling } from 
 import { billFormatters, isCalendarDay } from "../lib/bill-format";
 import { billingTotals } from "../lib/tenant-detail";
 import { DemoNotice, DetailCard, ps } from "./TenantDetailParts";
+import { DesktopActions } from "./DesktopActions";
 
 function bangkokToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -237,7 +238,9 @@ export function TenantBillsBody({
             </View>
           </View>
           {bill.status === "awaiting_review" ? (
-            <MobileButton onPress={() => onReview(bill)}>{d.reviewSlip}</MobileButton>
+            <DesktopActions>
+              <MobileButton onPress={() => onReview(bill)}>{d.reviewSlip}</MobileButton>
+            </DesktopActions>
           ) : null}
           {bill.lateDays > 0 || bill.lateFee ? (
             <View style={s.lateFee}>
@@ -254,6 +257,7 @@ export function TenantBillsBody({
                   {bill.lateFee.slipReturnReason ? (
                     <Text style={[ps.small, { color: tokens.colors.danger }]}>{bill.lateFee.slipReturnReason}</Text>
                   ) : null}
+                  <DesktopActions>
                   <MobileButton variant="outline" onPress={() => onOpenLateFee?.(bill, "invoice")}>{d.lateFeeView}</MobileButton>
                   {bill.lateFee.receiptIssued ? (
                     <MobileButton variant="outline" onPress={() => onOpenLateFee?.(bill, "receipt")}>{d.lateFeeReceiptView}</MobileButton>
@@ -265,9 +269,12 @@ export function TenantBillsBody({
                       <MobileButton onPress={() => onIssueReceipt?.(bill)}>{d.lateFeeReceipt}</MobileButton>
                     </>
                   ) : null}
+                  </DesktopActions>
                 </>
               ) : (
-                <MobileButton onPress={() => openCreate(bill)}>{d.lateFeeCreate}</MobileButton>
+                <DesktopActions>
+                  <MobileButton onPress={() => openCreate(bill)}>{d.lateFeeCreate}</MobileButton>
+                </DesktopActions>
               )}
             </View>
           ) : null}
@@ -300,7 +307,9 @@ export function TenantBillsBody({
           <MobileInput label={d.lateFeeAmount} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" maxLength={12} required />
           <MobileInput label={d.lateFeeDue} value={dueDate} onChangeText={setDueDate} maxLength={10} required />
           {formError ? <Text style={[ps.small, { color: tokens.colors.danger }]}>{formError}</Text> : null}
-          <MobileButton isLoading={busy} disabled={busy} onPress={() => void submitCreate()}>{d.lateFeeCreate}</MobileButton>
+          <DesktopActions align="end">
+            <MobileButton isLoading={busy} disabled={busy} onPress={() => void submitCreate()}>{d.lateFeeCreate}</MobileButton>
+          </DesktopActions>
         </View>
       </MobileBottomSheet>
       <MobileBottomSheet visible={returning != null} onClose={() => { if (!busy) setReturning(null); }} avoidKeyboard>
@@ -308,7 +317,9 @@ export function TenantBillsBody({
           <Text style={[ps.rowTitle, { color: theme.textHeading }]}>{d.lateFeeReturn}</Text>
           <MobileInput label={d.rejectReason} placeholder={d.rejectReasonPlaceholder} value={reason} onChangeText={setReason} multiline maxLength={500} required />
           {formError ? <Text style={[ps.small, { color: tokens.colors.danger }]}>{formError}</Text> : null}
-          <MobileButton isLoading={busy} disabled={busy || !reason.trim()} onPress={() => void submitReturn()}>{d.lateFeeReturn}</MobileButton>
+          <DesktopActions align="end">
+            <MobileButton isLoading={busy} disabled={busy || !reason.trim()} onPress={() => void submitReturn()}>{d.lateFeeReturn}</MobileButton>
+          </DesktopActions>
         </View>
       </MobileBottomSheet>
     </View>

@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useLocale } from "@nestyk/i18n";
+import { fillTemplate, useLocale } from "@nestyk/i18n";
 import {
   MobileButton,
   MobileFilterChip,
@@ -35,6 +35,7 @@ import {
   type OwnerRoomAction,
 } from "../lib/owner-contract-rooms";
 import { tenantWorkspaceCopy } from "../lib/tenant-workspace-copy";
+import { dateKey } from "../lib/tenant-detail";
 
 export function TenantContractList({
   rows: allRows,
@@ -130,7 +131,24 @@ export function TenantContractList({
       latestStart(b.contracts).localeCompare(latestStart(a.contracts)) ||
       a.tenant.localeCompare(b.tenant, locale),
   );
-  const listed = mode === "owner" || history ? groups : groups.filter((item) => staying(item.contracts));
+  // S33 (QA SIT 8 Dec 2026): a tenant also sees a room whose documents are still in progress (a reservation letter
+  // or a lease waiting to be signed), not only a room with an active lease, so they can open and sign them.
+  const inProgress = (contracts: PartyContract[]) =>
+    contracts.some((row) => !["cancelled", "expired", "terminated"].includes(row.status) && !(isStay(row) && row.status === "active"));
+  // S30 (QA SIT 8 Dec 2026): a stay that has not started (a lease still being signed, or active with a later start)
+  // is "moving in", not "moved out".
+  const today = dateKey(new Date());
+  const stayLabel = (contracts: PartyContract[]) => {
+    const active = contracts.filter((row) => isStay(row) && row.status === "active");
+    if (active.some((row) => row.startDate.slice(0, 10) <= today)) return copy.currentStay;
+    const pending = contracts.some(
+      (row) => (isStay(row) || row.formKind === "reservation") && !["active", "cancelled", "expired", "terminated"].includes(row.status),
+    );
+    return active.length || pending ? copy.upcomingStay : copy.pastStay;
+  };
+  const listed = mode === "owner" || history
+    ? groups
+    : groups.filter((item) => staying(item.contracts) || inProgress(item.contracts));
   // Tenants open their only current room. Owners always pick a room first.
   const group = selectedRoom
     ? groups.find(
@@ -182,7 +200,7 @@ export function TenantContractList({
           ) : null}
           {history ? (
             <Text style={[s.caption, muted]}>
-              {current ? copy.currentStay : copy.pastStay}
+              {stayLabel(contracts)}
             </Text>
           ) : null}
         </View>
@@ -283,7 +301,7 @@ export function TenantContractList({
         <View style={s.sectionRow}>
           <Text style={[s.sectionTitle, ink, s.flex]}>{copy.roomsWithContracts}</Text>
           <Text style={[s.caption, muted]}>
-            {copy.roomCount.replace("{count}", String(cards.length))}
+            {fillTemplate(copy.roomCount, { count: cards.length })}
           </Text>
         </View>
         {cards.length ? (
@@ -312,7 +330,7 @@ export function TenantContractList({
                 <View style={s.hubMid}>
                   <MobileIcon name="key" size={14} color={theme.textSecondary} />
                   <Text style={[s.caption, muted, s.flex]} numberOfLines={1}>
-                    {copy.unitNo} {room.room || "-"}
+                    {copy.room} {room.room || "-"}
                   </Text>
                   <MobileStatusPill label={statusLabel[summary.status]} tone={summary.tone} />
                 </View>
@@ -323,7 +341,9 @@ export function TenantContractList({
                   <Text style={[s.caption, { color: actionInk }]} numberOfLines={1}>
                     {summary.action
                       ? `${actionLabel[summary.action]} · ${copy.waitingYourSignature}`
-                      : copy.pendingDocs.replace("{count}", String(summary.pendingCount))}
+                      : summary.pendingCount
+                        ? fillTemplate(copy.pendingDocs, { count: summary.pendingCount })
+                        : copy.contractCount.replace("{count}", String(contracts.length))}
                   </Text>
                 </View>
               </Pressable>
@@ -358,7 +378,7 @@ export function TenantContractList({
         <View style={s.sectionRow}>
           <Text style={[s.sectionTitle, ink, s.flex]}>{copy.roomTenants}</Text>
           <Text style={[s.caption, muted]}>
-            {copy.peopleCount.replace("{count}", String(people.length))}
+            {fillTemplate(copy.peopleCount, { count: people.length })}
           </Text>
         </View>
         {people.length ? (
@@ -388,7 +408,7 @@ export function TenantContractList({
                 <View style={s.flex}>
                   <Text style={[s.roomTitle, ink]}>{person.tenant}</Text>
                   <Text style={[s.caption, muted]}>
-                    {current ? copy.currentStay : copy.pastStay}
+                    {stayLabel(person.contracts)}
                   </Text>
                   <Text style={[s.caption, muted]}>
                     {copy.stayDates
@@ -460,7 +480,7 @@ export function TenantContractList({
                       .join(" · ")}
                   </Text>
                   <Text style={[s.caption, muted]}>
-                    {current ? copy.currentStay : copy.pastStay}
+                    {stayLabel(stay.contracts)}
                   </Text>
                 </View>
                 <Text style={[s.caption, muted]}>

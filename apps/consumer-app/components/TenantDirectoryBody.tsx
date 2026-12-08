@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { useLocale } from "@nestyk/i18n";
+import { fillTemplate, useLocale } from "@nestyk/i18n";
 import {
   MobileFilterChip,
   MobileIcon,
@@ -134,9 +134,7 @@ export function TenantDirectoryBody({
               onPress={() => toggle(group.property)}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
-              accessibilityLabel={l.groupToggle
-                .replace("{property}", name)
-                .replace("{count}", String(group.tenants.length))}
+              accessibilityLabel={fillTemplate(l.groupToggle, { property: name, count: group.tenants.length })}
               hitSlop={4}
               style={({ pressed }) => [s.groupHead, pressed && Platform.OS === "ios" ? ps.pressed : null]}
             >
@@ -144,7 +142,7 @@ export function TenantDirectoryBody({
                 {name}
               </Text>
               <Text style={[ps.small, { color: theme.textSecondary }]}>
-                {l.groupCount.replace("{count}", String(group.tenants.length))}
+                {fillTemplate(l.groupCount, { count: group.tenants.length })}
               </Text>
               <MobileIcon name={open ? "chevron-down" : "chevron-right"} size={16} color={theme.textSecondary} />
             </Pressable>

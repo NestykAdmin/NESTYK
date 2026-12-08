@@ -28,6 +28,7 @@ import { RoomSectionTabs } from '../../../../components/guest/room/RoomSectionTa
 import { RoomShareButton } from '../../../../components/guest/room/RoomShareButton';
 import { RoomPriceCards, RoomTermProvider, RoomViewingButton, RoomViewingCard } from '../../../../components/guest/room/RoomTerm';
 import { bangkokToday, roomDisplayTitle } from '../../../../../lib/guest-home';
+import { guestDistrictName } from '../../../../../lib/guest-district';
 import { loadNearbyRooms, loadRoomDetail } from '../../../../../lib/guest-rooms';
 import { searchHref } from '../../../../../lib/guest-search';
 import { roomNearbySearch } from '../../../../../lib/guest-location';
@@ -78,7 +79,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!('room' in result)) return guestPageMetadata({ locale, path, index: false });
   const room = result.room;
   const title = titleOf(room, t);
-  const place = [room.district, stationText(room)].filter(Boolean).join(' · ');
+  const place = [guestDistrictName(room.district, locale), stationText(room)].filter(Boolean).join(' · ');
   const price = formatPublicPrice(room.priceFrom);
   // No price: the title and place only, never "from  a month" (review R6).
   const description = price ? fillTemplate(t.room.metaDescription, { title, price, place }).trim() : [title, place].filter(Boolean).join(' · ');
@@ -120,7 +121,8 @@ export default async function RoomPage({ params }: Props) {
   const moveIn = availability.status === 'now' ? t.availability.now : formatPublicAvailability(availability, t.availability, locale);
   const nearTransit = room.nearestStation != null && room.nearestStation.distanceMeters <= NEAR_TRANSIT_METERS;
   const nearby = await loadNearbyRooms(room);
-  const nearbyPlace = room.nearestStation ? `${room.nearestStation.type} ${room.nearestStation.name}` : room.district ?? '';
+  const district = guestDistrictName(room.district, locale);
+  const nearbyPlace = room.nearestStation ? `${room.nearestStation.type} ${room.nearestStation.name}` : district ?? '';
   // "ดูทั้งหมด" opens a search with a place (Mos 27 Nov 2026); without one the link is left out.
   const nearbySearch = roomNearbySearch(room);
   const nearbyHref = nearbySearch ? localePath(locale, searchHref(nearbySearch)) : null;
@@ -183,10 +185,10 @@ export default async function RoomPage({ params }: Props) {
             </p>
             <h1 className="nk-rp-title">{title}</h1>
             <p className="nk-rp-sub">
-              {room.projectName || room.district ? (
+              {room.projectName || district ? (
                 <span>
                   <PinIcon size={18} />
-                  {[room.projectName, room.district].filter(Boolean).join(' · ')}
+                  {[room.projectName, district].filter(Boolean).join(' · ')}
                 </span>
               ) : null}
               {station ? (
@@ -293,10 +295,10 @@ export default async function RoomPage({ params }: Props) {
                       <strong>{station}</strong>
                     </li>
                   ) : null}
-                  {room.district ? (
+                  {district ? (
                     <li>
                       <span>{copy.district}</span>
-                      <strong>{room.district}</strong>
+                      <strong>{district}</strong>
                     </li>
                   ) : null}
                   <li className="nk-rp-note">{copy.approxNote}</li>

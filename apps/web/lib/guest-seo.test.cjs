@@ -155,7 +155,8 @@ function pagesUnder(dir) {
 }
 
 test('every guest page sets its canonical and robots through guestPageMetadata', () => {
-  const pages = pagesUnder(path.join(APP_DIR, '[locale]'));
+  const signingPage = path.join(APP_DIR, '[locale]/sign/[token]/page.tsx');
+  const pages = pagesUnder(path.join(APP_DIR, '[locale]')).filter(file => file !== signingPage);
   assert.ok(pages.length >= 4, 'expected the guest pages');
   for (const file of pages) {
     const source = fs.readFileSync(file, 'utf8');
@@ -170,6 +171,9 @@ test('pages people keep to themselves are never indexed', () => {
   }
   const share = fs.readFileSync(path.join(APP_DIR, '(share)/layout.tsx'), 'utf8');
   assert.match(share, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/, 'share and signing links');
+  const signing = fs.readFileSync(path.join(APP_DIR, '[locale]/sign/[token]/page.tsx'), 'utf8');
+  assert.match(signing, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/, 'localized signing links');
+  assert.doesNotMatch(signing, /guestPageMetadata\(|canonical|hreflang/, 'token links are omitted from discovery metadata');
 });
 
 test('hreflang has one source: the page head, not the Link header of the language middleware', () => {

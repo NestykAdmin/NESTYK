@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { MobileInput, useMobileTheme } from "@nestyk/ui/native";
 import type { BrokerAppointmentInput } from "@nestyk/types";
 import { useLocale, type ContractCopy } from "@nestyk/i18n";
+import { landlordIdError } from "../lib/identity-number";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
@@ -59,9 +60,21 @@ export const BROKER_APPOINTMENT_REQUIRED: TextField[] = [
   "propertyLine",
 ];
 
+/** A positive amount or month count ("20,000", "1", "1.5"), as the API checks it. */
+function positiveNumber(value: string): boolean {
+  if (!/^\d[\d,]*(\.\d+)?$/.test(value)) return false;
+  const n = Number(value.replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0;
+}
+
+/**
+ * QA item 8: `requireCommission` (a self owner room) needs the commission as an amount or months of rent, exactly
+ * one of them and above 0. Agent appointments may still leave both blank.
+ */
 export function brokerAppointmentFieldErrors(
   value: BrokerAppointmentInput,
   messages: ContractCopy["validation"],
+  options: { requireCommission?: boolean } = {},
 ): Partial<Record<TextField, string>> {
   const errors: Partial<Record<TextField, string>> = {};
   for (const key of BROKER_APPOINTMENT_REQUIRED) {
@@ -69,8 +82,17 @@ export function brokerAppointmentFieldErrors(
   }
   if (value.issueDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(value.issueDate.trim()))
     errors.issueDate = messages.dateFormat;
-  if (value.commissionFee.trim() && value.commissionMonths.trim())
-    errors.commissionFee = messages.commissionEither;
+  // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
+  const landlordProblem = landlordIdError(value, messages);
+  if (landlordProblem) errors.landlordId = landlordProblem;
+  const fee = value.commissionFee.trim();
+  const months = value.commissionMonths.trim();
+  if (fee && months) errors.commissionFee = messages.commissionEither;
+  else if (options.requireCommission) {
+    if (!fee && !months) errors.commissionFee = messages.commissionEither;
+    else if (fee && !positiveNumber(fee)) errors.commissionFee = messages.commissionPositive;
+    else if (months && !positiveNumber(months)) errors.commissionMonths = messages.commissionPositive;
+  }
   return errors;
 }
 
@@ -88,7 +110,7 @@ const FIELDS: Array<{
   { key: "landlordFirstName", required: true },
   { key: "landlordLastName" },
   { key: "landlordNationality" },
-  { key: "landlordId" },
+  { key: "landlordId", required: true },
   { key: "landlordAddress", multiline: true },
   { key: "landlordPhone" },
   { key: "brokerCompany", required: true },
@@ -125,7 +147,7 @@ export function BrokerAppointmentFields({
 }) {
   const { theme } = useMobileTheme();
   const { t } = useLocale();
-  const bc = t.contracts.broker;
+  const { broker: bc, reservation } = t.contracts;
   return (
     <View
       style={{
@@ -147,6 +169,7 @@ export function BrokerAppointmentFields({
       >
         {bc.details}
       </Text>
+      <MobileInput label={bc.fields.documentNo} value={value.documentNo || reservation.documentNoAuto} editable={false} />
       <DesktopFieldGrid>
         {FIELDS.map((field) => (
           <DesktopGridField

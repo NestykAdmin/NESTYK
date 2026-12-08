@@ -168,6 +168,7 @@ test('list shows only my rooms, newest first, with the fields the rooms page nee
   assert.deepEqual([one.bedrooms, one.sizeSqm], [1, 33.5]);
   assert.equal(one.coverUrl, OWN_PHOTO(A, 1));
   assert.ok(!Number.isNaN(Date.parse(one.updatedAt)));
+  assert.ok(!Number.isNaN(Date.parse(one.createdAt)), 'the app builds the room UID year from this');
   assert.equal(list[0].coverUrl, null);
 });
 
@@ -202,9 +203,18 @@ test('update replaces prices, facilities and photos; another owner gets 404', as
   assert.deepEqual(db.rows(E.SelfOwnerRoomMediaEntity).map((m) => [m.media_url, m.is_cover]), [[OWN_PHOTO(A, 2), true]], 'the first photo becomes the cover');
   assert.equal(db.rows(E.PropertyEntity).length, 1, 'an unchanged address keeps its property');
   await service.update(A, id, body(A, { property: { ...body(A).property, address: 'ถนนบรรทัดทอง' } }));
-  assert.equal(db.rows(E.PropertyEntity).length, 2, 'a changed address gets its own property');
+  // QA addendum 3: the old building row (address, coordinates) does not stay behind once no room uses it.
+  assert.deepEqual(db.rows(E.PropertyEntity).map((p) => p.id), [2], 'a changed address gets its own property; the unused old one goes');
   assert.equal(db.rows(E.SelfOwnerRoomEntity)[0].properties_id, 2);
   await assert.rejects(service.update(B, id, body(B)), NotFoundException);
+});
+
+test('QA addendum 3: a changed address keeps the old building row while another room still uses it', async () => {
+  const { db, service } = setup();
+  const { id } = await service.create(A, body(A));
+  db.rows(E.RentRoomEntity).push({ id: 900, properties_id: 1 });
+  await service.update(A, id, body(A, { property: { ...body(A).property, address: 'ถนนบรรทัดทอง' } }));
+  assert.deepEqual(db.rows(E.PropertyEntity).map((p) => p.id), [1, 2], 'still used by another room: kept');
 });
 
 test('update keeps the listing state; a listed room cannot drop below 5 photos', async () => {

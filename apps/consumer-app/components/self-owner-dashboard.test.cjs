@@ -101,3 +101,68 @@ test('the hook builds the date label and makes no network call', () => {
   assert.doesNotMatch(code, /from ['"][^'"]*\/api/);
   assert.doesNotMatch(code, /fetch\(/);
 });
+
+// QA 4 Dec 2026: a signed-in owner's Dashboard is live. The Dashboard said 1 overdue (a demo room) while the income
+// page, on the real bills, showed others; now both read the same bills.
+const liveNow = new Date('2026-12-04T03:00:00Z');
+const bill = (id, period, extra = {}) => ({
+  id, period, dueDate: `${period}-05`, status: 'pending', awaitingReview: false, slipSubmittedAt: null, paidAt: null,
+  amount: 15000, room: '9903', property: 'QA Tower', tenantName: 'QA Tenant', selfOwnerRoomId: 7, leaseContractId: 16, ...extra,
+});
+const liveBills = [
+  bill(28, '2026-09', { status: 'paid', paidAt: '2026-09-03T03:00:00Z' }),
+  bill(29, '2026-10'),
+  bill(30, '2026-11', { awaitingReview: true, slipSubmittedAt: '2026-11-04T03:00:00Z' }),
+  bill(52, '2026-12'),
+  bill(50, '2026-12', { room: '9902', selfOwnerRoomId: 6, leaseContractId: 15 }),
+];
+const contract = (id, extra) => ({
+  id, apiId: Number(id.slice(1)), kind: 'lease', roomId: '7', roomTitle: '9903', project: 'QA Tower', tenantName: 'QA Tenant', tenantPhone: '',
+  startDate: '2026-01-01', endDate: '2026-12-31', monthlyRent: 15000, advanceRentMonths: 1, depositMonths: 2, status: 'active', ...extra,
+});
+function live(extra = {}) {
+  return load().createSelfOwnerDashboardLive({
+    greetingName: 'QA', localDateLabel: 'Today', now: liveNow, rooms: [], roomsStatus: 'available',
+    bills: { status: 'available', bills: liveBills },
+    contracts: { status: 'available', contracts: [contract('c1', { status: 'awaiting_signature', signatures: { tenant: '2026-12-01' } }), contract('c2', { status: 'awaiting_signature', signatures: { owner: '2026-12-01' } })] },
+    viewings: { status: 'available', rows: [
+      { key: 'deal-1', roomId: 7, roomTitle: 'QA Tower', roomNumber: '9903', scheduledAt: '2026-12-04T07:00:00Z', status: 'scheduled', visitorName: 'คุณเอ' },
+      { key: 'deal-2', roomId: 7, roomTitle: 'QA Tower', roomNumber: null, scheduledAt: '2026-12-05T07:00:00Z', status: 'scheduled', visitorName: 'คุณบี' },
+      { key: 'deal-3', roomId: 7, roomTitle: 'QA Tower', roomNumber: null, scheduledAt: '2026-12-04T02:00:00Z', status: 'done', visitorName: 'คุณซี' },
+    ] },
+    ...extra,
+  });
+}
+
+test('live: rent this month and the overdue to-do come from the bills the income page reads', () => {
+  const s = live();
+  assert.equal(s.isDemoPreview, false);
+  for (const key of ['rent', 'todo', 'viewings']) assert.equal(s[key].status, 'available', key);
+  assert.deepEqual(s.rent.items.map((r) => [r.roomTitle, r.state]), [['9903', 'due'], ['9902', 'due']]);
+  // Overdue counts every month (October here), not this month only; a sent slip waits for review, it is not overdue.
+  assert.equal(s.todo.items.find((i) => i.kind === 'overdue_rent').count, 1);
+  assert.deepEqual(s.todo.overdueMonth, { year: 2026, month: 10 });
+  const { overdueRentRows } = load();
+  const { rentRowsFromBills } = loadFile(path.join(__dirname, '../lib/self-owner-contracts.ts'));
+  const incomeOverdue = ['2026-09', '2026-10', '2026-11', '2026-12'].flatMap((p) => rentRowsFromBills(liveBills, 2026, Number(p.slice(5)), '2026-12-04')).filter((r) => r.state === 'overdue');
+  assert.equal(overdueRentRows(liveBills, '2026-12-04').length, incomeOverdue.length);
+});
+
+test('live: contracts the owner still has to sign; no made-up interest count', () => {
+  const s = live();
+  assert.equal(s.todo.items.find((i) => i.kind === 'awaiting_signature').count, 1);
+  assert.equal(s.todo.items.some((i) => i.kind === 'new_interest'), false);
+});
+
+test("live: today's scheduled viewings from the owner's viewings list", () => {
+  const s = live();
+  assert.deepEqual(s.viewings.items.map((v) => [v.roomTitle, v.contactName]), [['QA Tower · 9903', 'คุณเอ']]);
+});
+
+test('live: a section waits or fails on its own data', () => {
+  const s = live({ bills: { status: 'loading', bills: [] }, viewings: { status: 'error', rows: [] } });
+  assert.equal(s.rent.status, 'loading');
+  assert.equal(s.todo.status, 'loading');
+  assert.equal(s.viewings.status, 'error');
+  assert.equal(s.rooms.status, 'available');
+});

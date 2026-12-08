@@ -1,3 +1,4 @@
+import { useLocale } from "@nestyk/i18n";
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { MobileIcon } from '../icons/MobileIcon';
@@ -27,6 +28,7 @@ export const MobileWorkspaceHeader: React.FC<MobileWorkspaceHeaderProps> = ({
   onMenuPress,
   onNotificationsPress,
 }) => {
+  const { t } = useLocale();
   const { theme, isDark } = useMobileTheme();
 
   return (
@@ -36,7 +38,7 @@ export const MobileWorkspaceHeader: React.FC<MobileWorkspaceHeaderProps> = ({
         onPress={onMenuPress}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel="Menu"
+        accessibilityLabel={t.mobile.profile.navigation}
       >
         <MobileIcon name="menu" size={22} color={theme.screenTitle || tokens.colors.primary} />
       </TouchableOpacity>
@@ -63,7 +65,7 @@ export const MobileWorkspaceHeader: React.FC<MobileWorkspaceHeaderProps> = ({
           onPress={onNotificationsPress}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Notifications"
+          accessibilityLabel={t.mobile.notifications.title}
         >
           <MobileIcon name="bell" size={22} color={theme.screenTitle || tokens.colors.primary} />
           {notificationCount > 0 ? (

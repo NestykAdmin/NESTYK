@@ -11,4 +11,8 @@ export interface SelfOwnerOverviewProps {
   onOpenIncome?: () => void;
   /** Opens the contracts page (awaiting-signature and renewal to-dos). */
   onOpenContracts?: () => void;
+  /** The overdue-rent to-do: the income page on overdue rows (else `onOpenIncome`). */
+  onOpenOverdue?: () => void;
+  /** Opens the viewings page ("view calendar"). */
+  onOpenViewings?: () => void;
 }

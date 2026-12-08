@@ -75,3 +75,11 @@ test('D2 round 2: the day of a change is Bangkok\'s (UTC+7)', () => {
   assert.deepEqual(['2026-10-25T16:59:59.000Z', '2026-10-25T17:00:00.000Z', '2026-10-26T03:00:00Z'].map(o.bangkokDay),
     ['2026-10-25', '2026-10-26', '2026-10-26']);
 });
+
+// QA 14 items 5-6 (Dec 2026): the API's defaults fill a new form; blanks and missing defaults keep it empty.
+test('a new form starts from the defaults the API gives; blanks stay empty', () => {
+  assert.deepEqual(o.defaultDealOfferForm(null), o.EMPTY_DEAL_OFFER_FORM);
+  assert.deepEqual(o.defaultDealOfferForm({ monthlyRent: ' 10000 ', termMonths: '12', startDate: '', depositAmount: '20000', contractDate: '2026-12-08', rentDueDay: '' }),
+    { ...o.EMPTY_DEAL_OFFER_FORM, monthlyRent: '10000', termMonths: '12', depositAmount: '20000', contractDate: '2026-12-08' });
+  assert.notEqual(o.defaultDealOfferForm(null), o.EMPTY_DEAL_OFFER_FORM, 'a copy, so typing never changes the empty form');
+});

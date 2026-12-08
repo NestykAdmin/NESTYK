@@ -1,5 +1,13 @@
 import { createHash, randomBytes } from 'crypto';
 
+export function publicWebBase() {
+  return (
+    process.env.PUBLIC_WEB_URL ||
+    process.env.NEXT_PUBLIC_WEB_URL ||
+    'http://localhost:3000'
+  ).replace(/\/$/, '');
+}
+
 /** Opaque bearer token for links that can be opened without a user session. */
 export function createShareLinkToken() {
   return randomBytes(32).toString('base64url');

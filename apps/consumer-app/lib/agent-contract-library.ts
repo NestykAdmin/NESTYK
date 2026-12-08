@@ -10,6 +10,8 @@ export type ContractLibraryEntry = EntryMeta & (
   | { kind: 'contract'; value: AgentContract }
   | { kind: 'booking_invoice'; value: AgentContract }
   | { kind: 'booking_receipt'; value: AgentContract }
+  /** S40 (QA SIT 8 Dec 2026): the commission confirmation issued with a reservation letter (CCM-RS…). */
+  | { kind: 'reservation_commission'; value: AgentContract }
   | { kind: 'invoice'; value: StandaloneInvoice }
   | { kind: 'receipt'; value: StandaloneInvoice }
   | { kind: 'commission'; value: CommissionConfirmation }
@@ -33,6 +35,8 @@ export function contractLibraryEntries(contracts: AgentContract[], invoices: Sta
       search: `${search} ${payment.invoiceDocumentNo}`, kind: 'booking_invoice', value });
     if (value.receiptUrl && payment?.receiptDocumentNo) entries.push({ key: `booking-receipt:${value.id}`, folder: 'finance', type: 'receipt',
       state: 'active', date, search: `${search} ${payment.receiptDocumentNo} ${payment.invoiceDocumentNo}`, kind: 'booking_receipt', value });
+    if (value.commission?.url) entries.push({ key: `reservation-commission:${value.id}`, folder: 'brokerage', type: 'agent_commission',
+      state: 'active', date, search: `${search} ${value.commission.documentNo}`, kind: 'reservation_commission', value });
   }
   for (const value of invoices) {
     const search = `${value.documentNo} ${value.customerName}`;
@@ -45,6 +49,18 @@ export function contractLibraryEntries(contracts: AgentContract[], invoices: Sta
     state: value.pdfUrl ? 'active' : 'attention', date: value.issueDate, search: `${value.documentNo} ${value.landlordName} ${value.tenantName}`,
     kind: 'commission', value });
   return entries.sort((a, b) => b.date.localeCompare(a.date) || b.value.id - a.value.id || a.key.localeCompare(b.key));
+}
+
+/**
+ * S11 (QA SIT 8 Dec 2026, Jom: count everything as documents): the tenant page counts the same documents as the
+ * tenant's document library (contracts, booking invoice/receipt, commission confirmations, invoices and receipts).
+ */
+export function tenantDocumentCount(tenantId: number, contracts: AgentContract[], invoices: StandaloneInvoice[], commissions: CommissionConfirmation[]) {
+  return contractLibraryEntries(
+    contracts.filter(row => row.tenantId === tenantId),
+    invoices.filter(row => row.tenantId === tenantId),
+    commissions.filter(row => row.tenantId === tenantId),
+  ).length;
 }
 
 export function filterContractLibrary(entries: ContractLibraryEntry[], view: LibraryView) {

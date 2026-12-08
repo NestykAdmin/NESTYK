@@ -1,10 +1,12 @@
 import React, { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
+import { useLocale } from "@nestyk/i18n";
 import { isPdfDocumentUrl, pdfViewerHtml } from "../lib/pdf-viewer/html";
 export { isPdfDocumentUrl } from "../lib/pdf-viewer/html";
 
 export function ContractDocumentPreview({ url }: { url: string }) {
+  const { t } = useLocale();
   const html = useMemo(
     () => (isPdfDocumentUrl(url) ? pdfViewerHtml(url) : null),
     [url],
@@ -15,7 +17,7 @@ export function ContractDocumentPreview({ url }: { url: string }) {
         React.createElement("iframe", {
           key: url,
           srcDoc: html,
-          title: "เอกสารจอง",
+          title: t.contracts.party.viewContractDocument,
           sandbox: "allow-scripts",
           referrerPolicy: "no-referrer",
           style: {
@@ -38,7 +40,7 @@ export function ContractDocumentPreview({ url }: { url: string }) {
 const styles = StyleSheet.create({
   box: {
     flex: 1,
-    minHeight: 240,
+    minHeight: 0,
     backgroundColor: "#F1F5F9",
     overflow: "hidden",
   },

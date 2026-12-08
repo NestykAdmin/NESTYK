@@ -19,7 +19,7 @@ function load(filename) {
   const localRequire = (name) => {
     if (name.endsWith('.css')) return {};
     if (name === 'react') return { ...React, useMemo: fn => fn(), useEffect() {}, useId: () => `test-${sequence++}`, useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}] };
-    if (name === '@nestyk/i18n') return { useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
+    if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
     if (name === '@nestyk/ui/native') return { useMobileTheme: () => ({ theme }), MobileIcon: () => null, tokens: load(`${root}/packages/ui/src/theme/tokens.ts`).tokens };
     if (name === '@nestyk/ui/web-content') return load(`${root}/packages/ui/src/shells/WebContentContainer.tsx`);
     if (name === '@nestyk/feature-listing') return load(`${root}/packages/feature-listing/src/dashboard/types.ts`);
@@ -195,4 +195,23 @@ test('rent "view all" and the to-dos link to income and contracts when the shell
   assert.equal(press('new_interest'), undefined, 'interest has no page yet');
   const plain = render();
   assert.equal(nodes(plain.find(n => n?.props?.['data-kind'] === 'overdue_rent').props.children).find(n => n?.type === 'button'), undefined);
+});
+
+test('QA item 11: real rooms with demo rent, to-dos and viewings tag those sections and show no made-up interest count', () => {
+  locale = 'th';
+  const demo = fixture();
+  const rooms = demo.rooms.items.map(({ interestCount, ...room }) => room);
+  const real = lib().createSelfOwnerDashboardDemoFixture({ greetingName: 'Jom', localDateLabel: 'x', now: new Date('2026-11-19T04:00:00Z'), rooms, roomsStatus: 'available' });
+  const copy = copyOf();
+  const tree = render(real);
+  const all = texts(tree);
+  assert.equal(byClass(tree, 'sov-sample').length, 3);
+  assert.ok(all.includes(copy.demoNoteMixed));
+  assert.ok(!all.includes(copy.demoNote));
+  assert.ok(!all.some((text) => text.startsWith(copy.interests.split('{n}')[0])), 'no interest line for real rooms');
+  // The all-demo preview keeps the one banner and no tags.
+  const demoTree = render(demo);
+  assert.equal(byClass(demoTree, 'sov-sample').length, 0);
+  assert.ok(texts(demoTree).includes(copy.demoNote));
+  for (const l of ['th', 'en', 'ja', 'zh']) for (const key of ['sampleTag', 'demoNoteMixed']) assert.ok(copyOf(l)[key]?.trim(), `${l}.${key}`);
 });

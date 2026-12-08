@@ -2,7 +2,7 @@ import { LeadLocationPicker } from './LeadLocationPicker';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, ScrollView } from 'react-native';
 import type { AgentLead, AgentLeadsPage, AgentLeadsSort, LeadDisplayStatus } from '@nestyk/types';
-import { localizedError, useLocale } from '@nestyk/i18n';
+import { fillTemplate, localizedError, useLocale } from '@nestyk/i18n';
 import {
   MobileBottomSheet,
   MobileBrandLoader,
@@ -402,7 +402,7 @@ export function AgentLeadsScreen({
                           </Text>
                         ) : match && !noRooms ? (
                           <Text style={[styles.matchRooms, { color: theme.textSecondary }]} numberOfLines={1}>
-                            {c.matchRooms.replace('{count}', String(match.resultCount))}
+                            {fillTemplate(c.matchRooms, { count: match.resultCount })}
                           </Text>
                         ) : null}
                       </>

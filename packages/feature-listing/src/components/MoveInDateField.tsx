@@ -46,6 +46,8 @@ export function MoveInDateField({
   error,
   placeholder,
   closeLabel = 'Close',
+  allowPast = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -55,12 +57,15 @@ export function MoveInDateField({
   error?: string;
   placeholder?: string;
   closeLabel?: string;
+  allowPast?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Centred dialog on the self owner desktop form; the phone bottom sheet otherwise (Jom 20 Nov 2026).
   const sheetProps = useWizardSheetProps();
-  const minDate = todayIsoDate();
-  const selected = clampMoveInDate(value || minDate);
+  const today = todayIsoDate();
+  const minDate = allowPast ? undefined : today;
+  const selected = allowPast ? value || today : clampMoveInDate(value || today);
   const markedDates = useMemo(
     () => ({
       [selected]: {
@@ -77,19 +82,21 @@ export function MoveInDateField({
       <Text style={styles.label}>{label}</Text>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={value ? `${label}: ${formatDisplayDate(selected, locale)}` : label}
+        disabled={disabled}
         onPress={() => setOpen(true)}
         android_ripple={{ color: '#00000014' }}
         style={({ pressed }) => [
           styles.row,
           error ? { borderColor: tokens.colors.error } : null,
-          pressed ? { opacity: 0.9 } : null,
+          disabled ? { opacity: 0.5 } : pressed ? { opacity: 0.9 } : null,
         ]}
       >
         <MobileIcon name="calendar" size={18} color={tokens.colors.textSecondary} />
         <Text style={[styles.value, !value ? styles.placeholder : null]} numberOfLines={1}>
           {value
-            ? formatDisplayDate(clampMoveInDate(value), locale)
-            : placeholder || formatDisplayDate(minDate, locale)}
+            ? formatDisplayDate(selected, locale)
+            : placeholder || formatDisplayDate(today, locale)}
         </Text>
         <MobileIcon name="chevron-down" size={18} color={tokens.colors.textSecondary} />
       </Pressable>
@@ -99,11 +106,11 @@ export function MoveInDateField({
         <View style={{ paddingHorizontal: 4, paddingBottom: 8, gap: 8 }}>
           <WizardSheetChrome title={label} closeLabel={closeLabel} onClose={() => setOpen(false)} />
           <Calendar
-            current={selected < minDate ? minDate : selected}
+            current={selected}
             minDate={minDate}
             markedDates={markedDates}
             onDayPress={(day) => {
-              if (day.dateString < minDate) return;
+              if (disabled || (minDate && day.dateString < minDate)) return;
               onChange(day.dateString);
               setOpen(false);
             }}

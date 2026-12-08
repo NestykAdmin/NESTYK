@@ -1,7 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
 import { contractAmount } from './contract-money';
 import { isIsoDate, leaseTermEnd } from "./lease-term";
-import type { LeaseAgreementInput } from "@nestyk/types";
+import { landlordIdentityError } from "../../common/identity-number";
+import type { LeaseAgreementInput, LeaseUsePolicy } from "@nestyk/types";
 
 const TEXT = [
   ["documentNo", 40],
@@ -47,15 +48,33 @@ const TEXT = [
   ["depositMonths", 8],
   ["depositAmount", 40],
   ["otherInitialPayment", 120],
+  ["otherInitialPaymentAmount", 40],
   ["additionalTerms", 800],
   ["agentContact", 200],
-  ["landlordSignName", 60],
-  ["tenantSignName", 60],
   ["witnessSignName", 60],
 ] as const;
 
 const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
 const PNG_MAGIC = "89504e470d0a1a0a";
+
+function leaseUsePolicy(value: unknown): LeaseUsePolicy {
+  if (value == null || value === "") return "";
+  if (value === "prohibited" || value === "as_specified") return value;
+  throw new BadRequestException("เงื่อนไขสัตว์เลี้ยงหรือการสูบบุหรี่ไม่ถูกต้อง");
+}
+
+export function leaseInitialPaymentTotal(data: LeaseAgreementInput): string {
+  if (Number(data.advanceMonths) > 0 && !data.advanceAmount?.trim())
+    return "";
+  if (data.otherInitialPayment?.trim() && !data.otherInitialPaymentAmount?.trim())
+    return "";
+  const amounts = [data.advanceAmount, data.depositAmount, data.otherInitialPaymentAmount]
+    .map((amount) => amount?.trim()).filter((amount): amount is string => Boolean(amount));
+  if (!amounts.length || amounts.some((amount) => !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amount)))
+    return "";
+  const satang = amounts.reduce((sum, amount) => sum + Math.round(Number(amount.replace(/,/g, "")) * 100), 0);
+  return (satang / 100).toFixed(2);
+}
 
 function optionalPng(value: unknown, label: string): string {
   if (value == null || value === "") return "";
@@ -122,6 +141,9 @@ export function emptyLeaseAgreement(): LeaseAgreementInput {
     depositMonths: "",
     depositAmount: "",
     otherInitialPayment: "",
+    otherInitialPaymentAmount: "",
+    petPolicy: "",
+    smokingPolicy: "",
     additionalTerms: "",
     agentContact: "",
     landlordSignName: "",
@@ -143,7 +165,8 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
       (key === "landlordFirstName" ||
         key === "landlordLastName" ||
         key === "tenantFirstName" ||
-        key === "tenantLastName") &&
+        key === "tenantLastName" ||
+        key === "otherInitialPaymentAmount") &&
       (v == null || v === "")
     ) {
       out[key] = "";
@@ -153,6 +176,10 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
       throw new BadRequestException(`ข้อมูลในฟอร์มไม่ครบหรือยาวเกินไป (${key} ไม่เกิน ${max} ตัวอักษร)`);
     out[key] = v.trim();
   }
+  out.petPolicy = leaseUsePolicy(b.petPolicy);
+  out.smokingPolicy = leaseUsePolicy(b.smokingPolicy);
+  if ((out.petPolicy === "as_specified" || out.smokingPolicy === "as_specified") && !out.additionalTerms)
+    throw new BadRequestException("กรุณาระบุรายละเอียดสัตว์เลี้ยงหรือพื้นที่สูบบุหรี่ในข้อ 18");
   if (out.landlordFirstName)
     out.landlordName = [out.landlordFirstName, out.landlordLastName].filter(Boolean).join(" ");
   if (out.tenantFirstName)
@@ -184,10 +211,17 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
   }
   if (out.termTo <= out.termFrom)
     throw new BadRequestException("วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า");
+  const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
+  if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   contractAmount(out.monthlyRent, 'ค่าเช่า', true);
   contractAmount(out.depositAmount, 'เงินประกัน');
   for (const key of ['advanceAmount', 'latePenalty'] as const) {
     if (out[key]) contractAmount(out[key], key);
+  }
+  if (out.otherInitialPaymentAmount) {
+    contractAmount(out.otherInitialPaymentAmount, "ยอดรายการแรกเข้าอื่น");
+    if (!out.otherInitialPayment)
+      throw new BadRequestException("กรุณาระบุรายละเอียดรายการแรกเข้าอื่น");
   }
   for (const key of ['rentDueDay', 'graceDay'] as const) {
     if (out[key] && (!/^\d{1,2}$/.test(out[key]) || Number(out[key]) < 1 || Number(out[key]) > 31)) throw new BadRequestException(`${key}ต้องเป็นวันที่ 1–31`);
@@ -219,6 +253,56 @@ export function leaseAgreementSnapshot(
     ...rest
   } = data;
   return rest;
+}
+
+// S16/S36.1 (QA SIT 8 Dec 2026): the lease shows the property and room type in words, not the master code.
+// (The API does not read @nestyk/i18n, so the words of the master codes live here.)
+const PROPERTY_TYPE_WORDS: Record<string, string> = {
+  condo: "คอนโด (Condo)",
+  apartment: "อะพาร์ตเมนต์ (Apartment)",
+  house: "บ้าน (House)",
+};
+const ROOM_TYPE_WORDS: Record<string, string> = {
+  studio: "สตูดิโอ (Studio)",
+  one_bedroom: "1 ห้องนอน (1 Bedroom)",
+  one_bedroom_plus: "1 ห้องนอนพลัส (1 Bedroom Plus)",
+  two_bedroom: "2 ห้องนอน (2 Bedrooms)",
+  three_bedroom: "3 ห้องนอน (3 Bedrooms)",
+  four_bedroom: "4 ห้องนอน (4 Bedrooms)",
+  duplex: "ดูเพล็กซ์ (Duplex)",
+  penthouse: "เพนต์เฮาส์ (Penthouse)",
+};
+export function propertyTypeWords(code: string | null | undefined): string {
+  const key = code?.trim() ?? "";
+  return PROPERTY_TYPE_WORDS[key] ?? key;
+}
+export function roomTypeWords(code: string | null | undefined): string {
+  const key = code?.trim() ?? "";
+  return ROOM_TYPE_WORDS[key] ?? key;
+}
+
+type LayoutRoom = {
+  layout_values?: Array<{ layout?: { code?: string | null } | null; value?: string | null }> | null;
+  room_type?: { bedroom_count?: number | null } | null;
+} | null | undefined;
+
+/** S14/S16 (QA SIT 8 Dec 2026): the room's floor, size, bedrooms and bathrooms from its layout values
+ *  (a rent room keeps the size as `room_size`; a self owner room is read as `area_sqm`). */
+export function roomLayoutFields(room: LayoutRoom): { floor: string; area: string; beds: string; baths: string } {
+  const value = (...codes: string[]) => {
+    for (const code of codes) {
+      const text = room?.layout_values?.find((row) => row.layout?.code === code)?.value?.trim();
+      if (text) return text;
+    }
+    return "";
+  };
+  const bedroomCount = room?.room_type?.bedroom_count;
+  return {
+    floor: value("floor"),
+    area: value("room_size", "area_sqm", "area"),
+    beds: value("bedroom") || (bedroomCount != null ? String(bedroomCount) : ""),
+    baths: value("bathroom"),
+  };
 }
 
 export function pickLeaseRentFromRoom(

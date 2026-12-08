@@ -15,6 +15,7 @@ const { AgreementSignInviteEntity } = require('../src/entities/agreement-sign-in
 const { LeadEntity } = require('../src/entities/lead.entity.ts');
 const { RentRoomEntity } = require('../src/entities/rent-room.entity.ts');
 const { SelfOwnerRoomEntity } = require('../src/entities/self-owner-room.entity.ts');
+const { RentRoomPriceEntity } = require('../src/entities/rent-room-price.entity.ts');
 const { UserEntity } = require('../src/entities/user.entity.ts');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common');
@@ -90,6 +91,8 @@ function harness() {
     : entity === DealOfferRevisionEntity ? state.revisions : entity === AgreementSignInviteEntity ? state.invites
     // C2.2: self owner rooms (NESTYK deals); none unless a test adds them.
     : entity === SelfOwnerRoomEntity ? (state.selfOwnerRooms ??= [])
+    // QA 14 items 5-6: the room's price rows give the offer form's first values.
+    : entity === RentRoomPriceEntity ? (state.prices ??= [])
     : assert.fail(`unexpected entity ${entity?.name}`));
   const matches = (row, where = {}) => Array.isArray(where) ? where.some((one) => matches(row, one)) : Object.entries(where).every(([key, value]) => {
     if (value && typeof value === 'object' && value._type === 'in') return value._value.includes(row[key]);
@@ -161,6 +164,7 @@ function harness() {
   };
   const db = {
     getRepository: repo,
+    manager,
     transaction: async (fn) => {
       const before = structuredClone(state);
       tx = ++txCount;
@@ -170,6 +174,36 @@ function harness() {
   return { service: new DealOffersService(db, documents), state, locks, writes, uploaded, removed, hooks };
 }
 const create = (h, patch = {}) => h.service.create(7, { ...terms, leadId: 1, rentRoomId: 3, ...patch });
+
+// QA 14 items 5-6 (Dec 2026): the booking sheet's offer form starts from the room's price for the lead's lease length,
+// the deposit months times that rent, the lead's move-in day when it is not past, and today as the contract date.
+test('offer defaults: rent and term from the price row matching the lead, deposit from the room, start from the move-in plan', async () => {
+  const { bangkokDate } = require('../src/agent/contracts/reservation-letter.ts');
+  const h = harness();
+  const today = bangkokDate();
+  const nextYear = `${Number(today.slice(0, 4)) + 1}-03-15`;
+  Object.assign(h.state.leads[0], { lease_duration_months: 12, move_in_plan: nextYear });
+  Object.assign(h.state.rooms[0], { deposit_months: 2, advance_rent_months: 1 });
+  h.state.prices = [
+    { id: 1, rent_room_id: 3, price: '100000.00', contract_type: { term_months: 3 } },
+    { id: 2, rent_room_id: 3, price: '10000.00', contract_type: { term_months: 12 } },
+    { id: 3, rent_room_id: 5, price: '1.00', contract_type: { term_months: 12 } },
+  ];
+  assert.deepEqual(await h.service.defaultsFor(7, 1, 3), {
+    monthlyRent: '10000', termMonths: '12', startDate: nextYear, depositAmount: '20000', contractDate: today, rentDueDay: '15',
+  });
+  // A past move-in plan leaves the start and due day blank; a room with no price leaves the money blank and the
+  // term is the lead's lease length.
+  Object.assign(h.state.leads[0], { move_in_plan: '2020-01-01' });
+  h.state.prices = [];
+  assert.deepEqual(await h.service.defaultsFor(7, 1, 3), {
+    monthlyRent: '', termMonths: '12', startDate: '', depositAmount: '', contractDate: today, rentDueDay: '',
+  });
+  // Another agent's lead or room is not found.
+  await assert.rejects(h.service.defaultsFor(7, 9, 3), (e) => e.getStatus() === 404);
+  await assert.rejects(h.service.defaultsFor(7, 1, 5), (e) => e.getStatus() === 404);
+  assert.deepEqual(h.writes, [], 'reading defaults writes nothing');
+});
 
 test('the agent makes an offer for a lead and a room; lead then room are locked; it starts as a draft', async () => {
   const h = harness();
@@ -272,6 +306,11 @@ test('the landlord confirms only an offer sent to them, for their own room; some
   assert.deepEqual([recorded.confirmationNote, recorded.confirmedByName, recorded.coBrokeAgentName, recorded.coBroke, recorded.confirmationMethod],
     [null, null, null, true, 'phone']);
   assert.equal(recorded.leadName, 'Lead A', 'the tenant\'s name is shown (Aof: the landlord sees who the offer is for)');
+  // Review R4 (Mos 4 Dec 2026): offers on an agent's room are not the self owner role's to see or confirm.
+  const selfOwnerOnly = { agentRooms: false, selfOwnerRooms: true };
+  assert.deepEqual(await other.service.listForLandlord(50, selfOwnerOnly), []);
+  await assert.rejects(() => other.service.confirmAsLandlord(50, 5, { revision: 1 }, selfOwnerOnly), (e) => e.getStatus() === 404);
+  assert.equal(other.state.offers.find((o) => o.id === 5).status, 'awaiting_landlord');
 });
 
 test('an offer for a room whose landlord has no app account cannot be sent; the agent records the confirmation', async () => {
@@ -358,7 +397,7 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
   const previous = process.env.ALLOW_DEV_AUTH; process.env.ALLOW_DEV_AUTH = 'true';
   t.after(() => { if (previous === undefined) delete process.env.ALLOW_DEV_AUTH; else process.env.ALLOW_DEV_AUTH = previous; });
   const calls = [];
-  const offers = Object.fromEntries(['listForLead', 'create', 'update', 'revise', 'send', 'recordConfirmation', 'cancel', 'listForLandlord', 'confirmAsLandlord']
+  const offers = Object.fromEntries(['listForLead', 'defaultsFor', 'create', 'update', 'revise', 'send', 'recordConfirmation', 'cancel', 'listForLandlord', 'confirmAsLandlord']
     .map((name) => [name, async (...args) => { calls.push([name, ...args]); return { ok: name }; }]));
   class TestModule {}
   Module({ controllers: [DealOffersController, PartyContractsController], providers: [
@@ -366,12 +405,13 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
     { provide: AgentContractsService, useValue: {} },
     { provide: AgreementAttachmentsService, useValue: {} },
     { provide: AuthService, useValue: { findBySupabaseUserId: async (id) => ({ id: Number(id) }),
-      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : ['tenant'] }) } },
+      loadUserWithRoles: async (id) => ({ id, roleNames: id === 7 ? ['agent'] : id === 50 ? ['landlord'] : id === 52 ? ['self_owner']
+        : id === 53 ? ['landlord', 'self_owner'] : ['tenant'] }) } },
   ] })(TestModule);
   const app = await NestFactory.create(TestModule, { logger: false }); await app.listen(0, '127.0.0.1'); t.after(() => app.close());
   const base = await app.getUrl();
   const as = (id, method = 'GET', body) => ({ method, headers: { Authorization: `Bearer dev|${id}|u@example.invalid`, 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : body && JSON.stringify(body) });
-  const agentRoutes = [['GET', '/agent/leads/1/deal-offers'], ['POST', '/agent/deal-offers'], ['PUT', '/agent/deal-offers/5'],
+  const agentRoutes = [['GET', '/agent/leads/1/deal-offers'], ['GET', '/agent/leads/1/deal-offers/defaults/3'], ['POST', '/agent/deal-offers'], ['PUT', '/agent/deal-offers/5'],
     ['POST', '/agent/deal-offers/5/send'], ['POST', '/agent/deal-offers/5/confirm'], ['POST', '/agent/deal-offers/5/cancel'],
     ['POST', '/agent/deal-offers/5/revise']];
   for (const [method, path] of agentRoutes) {
@@ -379,15 +419,22 @@ test('offer routes: the agent\'s need the agent role, the landlord\'s the landlo
     assert.equal((await fetch(base + path, as(50, method, {}))).status, 403, `${path} landlord`);
     assert.ok([200, 201].includes((await fetch(base + path, as(7, method, { revision: 1 }))).status), path);
   }
-  assert.deepEqual(calls.map((c) => [c[0], c[1], c[2]]), [['listForLead', 7, 1], ['create', 7, { revision: 1 }], ['update', 7, 5],
+  assert.deepEqual(calls.map((c) => [c[0], c[1], c[2]]), [['listForLead', 7, 1], ['defaultsFor', 7, 1], ['create', 7, { revision: 1 }], ['update', 7, 5],
     ['send', 7, 5], ['recordConfirmation', 7, 5], ['cancel', 7, 5], ['revise', 7, 5]]);
   calls.length = 0;
   for (const [method, path] of [['GET', '/contracts/mine/deal-offers'], ['POST', '/contracts/mine/deal-offers/5/confirm']]) {
     assert.equal((await fetch(base + path, as(9, method, {}))).status, 403, `${path} tenant`);
     assert.equal((await fetch(base + path, as(7, method, {}))).status, 403, `${path} agent`);
-    assert.equal((await fetch(base + path, as(50, method, { revision: 2 }))).status, 200, path);
+    for (const user of [50, 53]) assert.equal((await fetch(base + path, as(user, method, { revision: 2 }))).status, 200, `${path} ${user}`);
+    // Jom with QA, 4 Dec 2026: a self owner only views and signs. Its contracts page may list offers (the service
+    // gives it none, below), but confirming is the landlord role's only.
+    assert.equal((await fetch(base + path, as(52, method, { revision: 2 }))).status, method === 'GET' ? 200 : 403, `${path} self owner`);
   }
-  assert.deepEqual(calls, [['listForLandlord', 50], ['confirmAsLandlord', 50, 5, { revision: 2 }]]);
+  const landlord = { agentRooms: true, selfOwnerRooms: false }, selfOwner = { agentRooms: false, selfOwnerRooms: true };
+  const both = { agentRooms: true, selfOwnerRooms: true };
+  assert.deepEqual(calls, [
+    ['listForLandlord', 50, landlord], ['listForLandlord', 53, both], ['listForLandlord', 52, selfOwner],
+    ['confirmAsLandlord', 50, 5, { revision: 2 }, landlord], ['confirmAsLandlord', 53, 5, { revision: 2 }, both]]);
 });
 
 // D2 round 2 (AC-2.4, Aof 26 Oct 2026): a confirmed offer changes with a reason and how the landlord agreed (the

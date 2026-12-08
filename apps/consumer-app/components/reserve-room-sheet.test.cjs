@@ -243,3 +243,10 @@ test('D2: the offer section exists only while the sheet is open, so reopening re
   const open = liveSheet({ createAgentTenant: async () => assert.fail('not booked') });
   assert.equal(open.all(open.tree()).some((n) => n.type === open.Section), true);
 });
+
+test('after booking, the active broker appointment determines which document comes next', () => {
+  const tenant = { email: 'tenant@example.invalid', identityNumber: 'AB123456' };
+  assert.equal(profile.bookedTenantNext({ ...tenant, brokerAppointmentReady: false }), 'broker_appointment');
+  assert.equal(profile.bookedTenantNext({ ...tenant, brokerAppointmentReady: true }), 'reservation');
+  assert.equal(profile.bookedTenantNext({ ...tenant, brokerAppointmentReady: true, email: null }), 'tenant');
+});

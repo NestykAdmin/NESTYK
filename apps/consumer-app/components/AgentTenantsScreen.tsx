@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimension
 import * as DocumentPicker from "expo-document-picker";
 import Animated, { FadeIn } from "react-native-reanimated";
 import {
+  DesktopLayoutProvider,
   MobileBottomSheet,
   MobileBrandLoader,
   MobileButton,
@@ -13,14 +14,15 @@ import {
   roleOnDark,
   useMobileTheme,
 } from "@nestyk/ui/native";
-import type { AgentContract, AgentTenant, AgentTenantBill, AgentTenantBilling, TenantBill } from "@nestyk/types";
+import type { AgentContract, AgentTenant, AgentTenantBill, AgentTenantBilling, CommissionConfirmation, StandaloneInvoice, TenantBill } from "@nestyk/types";
+import { tenantDocumentCount } from "../lib/agent-contract-library";
 import { localizedError, useLocale } from "@nestyk/i18n";
 import { getAgentTenant, listAgentTenants, updateAgentTenant } from "../lib/agent-tenants-api";
 import { nextIdentityNumberDraft } from "../lib/identity-number";
 import { fullNameTooLong } from "../lib/tenant-profile";
 import { billFormatters } from "../lib/bill-format";
 import { formatPhoneDisplay } from "../lib/phone";
-import { confirmEarlyEndSlip, openAgentEarlyEndFile, recordEarlyEndMoney, returnEarlyEndSlip, setEarlyEnd, setNotRenewing, uploadEarlyEndProof } from "../lib/agent-contracts-api";
+import { confirmEarlyEndSlip, listCommissionConfirmations, listStandaloneInvoices, openAgentEarlyEndFile, recordEarlyEndMoney, returnEarlyEndSlip, setEarlyEnd, setNotRenewing, uploadEarlyEndProof } from "../lib/agent-contracts-api";
 import { confirmAgentRentSlip, createAgentLateFee, getAgentTenantBilling, listAgentRentSlips, openAgentLateFee, openAgentRentSlip, returnAgentLateFeeSlip, returnAgentRentSlip } from "../lib/tenant-bills-api";
 import {
   tenantLease,
@@ -118,6 +120,7 @@ export function AgentTenantsScreen({
   onDetailStateChange,
   onWorkFilterHandled,
   onListViewChange,
+  legacyDocuments = false,
 }: {
   /** Controlled by the shell so its header/back/tab bar switch to the create-tenant layout. */
   creating?: boolean;
@@ -143,7 +146,12 @@ export function AgentTenantsScreen({
   onListViewChange?: (view: TenantListView) => void;
   reloadToken?: number;
   onReloadSettled?: (token: number) => void;
+  /** Agent web (8 Dec 2026): the contracts section and its document forms keep the app layout for now. */
+  legacyDocuments?: boolean;
 } = {}) {
+  // Turns the desktop layout off around the contract documents only; the rest of the tenant page stays desktop.
+  const documents = (node: React.ReactNode) =>
+    legacyDocuments ? <DesktopLayoutProvider desktop={false}>{node}</DesktopLayoutProvider> : node;
   const { t, locale } = useLocale();
   const c = t.agent.tenants;
   const d = c.detail;
@@ -172,6 +180,8 @@ export function AgentTenantsScreen({
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingReload, setBillingReload] = useState(0);
   const [paymentNotice, setPaymentNotice] = useState("");
+  /** S11: invoices and commission confirmations, so the tenant page counts the same documents as its library. */
+  const [libraryExtras, setLibraryExtras] = useState<{ invoices: StandaloneInvoice[]; commissions: CommissionConfirmation[] } | null>(null);
   const [lateFeeReceipt, setLateFeeReceipt] = useState<{ invoiceId: number; slipOnFile: boolean } | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [slipPreview, setSlipPreview] = useState<{ url: string; title: string } | null>(null);
@@ -191,6 +201,21 @@ export function AgentTenantsScreen({
     });
     return () => { cancelled = true; };
   }, [selected, billingReload, reloadToken]);
+  const hubOpen = section === null;
+  useEffect(() => {
+    let cancelled = false;
+    setLibraryExtras(null);
+    if (!selected || !hubOpen) return;
+    // A list that fails to load counts as empty: the contracts the tenant record carries are still counted.
+    void Promise.allSettled([listStandaloneInvoices(), listCommissionConfirmations()]).then(([invoices, commissions]) => {
+      if (cancelled) return;
+      setLibraryExtras({
+        invoices: invoices.status === "fulfilled" ? invoices.value : [],
+        commissions: commissions.status === "fulfilled" ? commissions.value : [],
+      });
+    });
+    return () => { cancelled = true; };
+  }, [selected, hubOpen, reloadToken]);
   useEffect(() => setPaymentNotice(""), [section, selected?.id]);
   /** Null until the agent picks a tab: then it follows whether there is open work. */
   const [view, setView] = useState<TenantListView | null>(null);
@@ -490,9 +515,9 @@ export function AgentTenantsScreen({
             return;
           }
           finishCreate(tenant, next !== "list");
-          if (next === "reservation") {
+          if (next === "broker_appointment" || next === "reservation") {
             setSection("contracts");
-            setContractStart("reservation");
+            setContractStart(next);
           }
         }}
       />
@@ -617,11 +642,12 @@ export function AgentTenantsScreen({
           entering={FadeIn.duration(150)}
           style={s.section}
         >
-        {(section === null || section === 'bills' || section === 'payments') && billingLoading ? (
+        {((section === null || section === 'bills' || section === 'payments') && billingLoading) || (section === null && !libraryExtras) ? (
           <ActivityIndicator size="small" color={theme.spinner} />
         ) : section === null ? (
           <TenantDetailHub
             tenant={selected}
+            documentCount={tenantDocumentCount(selected.id, selected.contracts, libraryExtras?.invoices ?? [], libraryExtras?.commissions ?? [])}
             billing={billing}
             demo={false}
             nextAction={tenantNextAction(selected, billing)}
@@ -691,7 +717,7 @@ export function AgentTenantsScreen({
         ) : section === "room" ? (
           <TenantRoomBody tenant={selected} />
         )         : section === "bills" && lateFeeReceipt ? (
-          <FinancialDocumentForm
+          documents(<FinancialDocumentForm
             kind="receipt"
             fixedInvoiceId={lateFeeReceipt.invoiceId}
             slipOnFile={lateFeeReceipt.slipOnFile}
@@ -702,7 +728,7 @@ export function AgentTenantsScreen({
               setLateFeeReceipt(null);
               setBillingReload((current) => current + 1);
             }}
-          />
+          />)
         ) : section === "bills" ? (
           <TenantBillsBody
             billing={billing}
@@ -752,7 +778,7 @@ export function AgentTenantsScreen({
         ) : section === "attachments" ? (
           <TenantAttachmentsBody tenant={selected} />
         ) : section === "contracts" ? (
-          <ContractsScreen
+          documents(<ContractsScreen
             key={selected.id}
             tenant={selected}
             initialContract={contractFocus}
@@ -762,7 +788,7 @@ export function AgentTenantsScreen({
             onChanged={() => {
               void refreshTenant(selected.id);
             }}
-          />
+          />)
         ) : editing ? (
           <View style={[s.card, panel]}>
             {(
@@ -851,7 +877,7 @@ export function AgentTenantsScreen({
         )}
         </Animated.View>
         </TenantDetailFrame>
-        <MobileBottomSheet visible={slipPreview != null} onClose={() => setSlipPreview(null)} maxHeight="90%">
+        <MobileBottomSheet visible={slipPreview != null} onClose={() => setSlipPreview(null)} maxHeight="90%" dialogWidth={760}>
           <View style={s.previewSheet}>
             <Text style={[s.subtitle, title]} numberOfLines={1}>
               {slipPreview?.title}

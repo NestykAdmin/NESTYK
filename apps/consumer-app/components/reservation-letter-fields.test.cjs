@@ -36,7 +36,7 @@ test('all original editable and locked text fields remain available across the f
   for (const key of Object.keys(value)) if (typeof value[key] === 'string') value[key] = `field_${key}_value`;
   const markup = [0, 1, 2, 3].map(step => render(value, step)).join('');
   // Full names are derived from first/last name; issue date and number are system metadata; amount wording is generated.
-  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords']);
+  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords', 'tenantSignName', 'landlordSignName', 'agentSignName']);
   for (const [key, entry] of Object.entries(value)) {
     if (typeof entry === 'string' && !derived.has(key) && key !== 'paymentMethod') assert.ok(markup.includes(`value="${entry}"`), `Missing input: ${key}`);
   }
@@ -49,11 +49,16 @@ test('tenant fields stay read-only while landlord fields stay editable', () => {
   assert.doesNotMatch(markup, /<input[^>]*readOnly=""[^>]*value="OWNER"/);
 });
 
-test('signatory fields appear only on the review step', () => {
-  const value = emptyReservationLetterForm();
-  assert.ok(!render(value, 2).includes('aria-label="ชื่อใต้ลายเซ็น'));
+test('signatories are derived from party names and have no editable alias on the review step', () => {
+  const value = {
+    ...emptyReservationLetterForm(),
+    tenantName: 'Prospective tenant name', landlordName: 'Landlord name', agentName: 'Agent name',
+    tenantSignName: 'Legacy tenant alias', landlordSignName: 'Legacy landlord alias', agentSignName: 'Legacy agent alias',
+  };
   const markup = render(value, 3);
-  for (const party of ['ผู้จอง', 'ผู้ให้เช่า', 'เอเจนท์']) assert.ok(markup.includes(`aria-label="ชื่อใต้ลายเซ็น${party}"`));
+  assert.doesNotMatch(markup, /aria-label="ชื่อใต้ลายเซ็น|Legacy .* alias/);
+  for (const name of [value.tenantName, value.landlordName, value.agentName])
+    assert.ok(markup.includes(name));
 });
 
 test('payment allocation supports both independent choices and every existing payment method', () => {
@@ -62,13 +67,14 @@ test('payment allocation supports both independent choices and every existing pa
   assert.equal((markup.match(/role="checkbox" aria-checked="true"/g) || []).length, 2);
   assert.equal((markup.match(/role="radio"/g) || []).length, 3);
   assert.match(markup, /role="radio" aria-checked="true"[^>]*><span[^>]*>บัตรเครดิต/);
-  assert.match(markup, /ใส่วันจอง/);
-  assert.match(markup, /ใส่วันทำสัญญา/);
+  assert.match(markup, /วันที่จอง/);
+  assert.match(markup, /กำหนดทำสัญญา/);
+  assert.match(render({ ...value, issueDate: '2026-12-08', plannedContractDate: '2026-12-15' }, 2), /กำหนดทำสัญญา[^<]*2026-12-15/);
   assert.match(markup, /ตัวอักษร/);
 });
 
-test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3)', () => {
-  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3, and the landlord ID number, QA 14 item 10)', () => {
+  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordId: '1101700203450', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
   assert.deepEqual(reservationLetterFieldErrors(value, contractsTh.validation), {});
   const invalid = reservationLetterFieldErrors({ ...value, tenantEmail: 'invalid', project: '', termFrom: '15/10/2026' }, contractsTh.validation);
   assert.deepEqual(Object.keys(invalid).sort(), ['project', 'tenantEmail', 'termFrom']);
@@ -89,6 +95,18 @@ test('C3: the tenant ID number is required, a Thai ID must be valid, and the mes
   assert.equal(error({ tenantId: 'AA1234567', tenantNationality: 'Japanese' }), undefined, 'a passport for a foreigner');
   assert.equal(error({ tenantId: 'A1', tenantNationality: 'Japanese' }), contractsTh.validation.tenantIdFormat);
   for (const key of ['tenantIdMissing', 'tenantIdThai', 'tenantIdFormat']) assert.ok(contractsTh.validation[key], key);
+});
+
+// QA 14 item 10 (8 Dec 2026): the landlord's number is required too; a Thai landlord uses the Thai ID only, a foreigner a passport.
+test('QA 14 item 10: the landlord ID number is required, and a Thai landlord needs a valid Thai ID', () => {
+  const base = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+  const error = (patch) => reservationLetterFieldErrors({ ...base, ...patch }, contractsTh.validation).landlordId;
+  assert.equal(error({ landlordId: '' }), contractsTh.validation.landlordIdMissing);
+  assert.equal(error({ landlordId: '1101700203450', landlordNationality: 'ไทย' }), undefined);
+  assert.equal(error({ landlordId: 'AA1234567', landlordNationality: 'ไทย' }), contractsTh.validation.landlordIdThai, 'no passport for a Thai landlord');
+  assert.equal(error({ landlordId: '1234567890123' }), contractsTh.validation.landlordIdThai, '13 digits are checked as a Thai ID');
+  assert.equal(error({ landlordId: 'AA1234567', landlordNationality: 'Japanese' }), undefined, 'a passport for a foreigner');
+  assert.equal(error({ landlordId: 'A1', landlordNationality: 'Japanese' }), contractsTh.validation.landlordIdFormat);
 });
 
 test('D2: numbers from the offer the landlord confirmed are read-only, and the form says where they come from', () => {

@@ -12,7 +12,7 @@ export interface RoleWebMenuCopy {
   dashboard: string;
   services: string;
   drawer: { users: string; tickets: string; system: string; audit: string; opsSettings: string };
-  admin: { main: string; viewing: { menu: string; newCount: string }; deals: { leads: string; tenants: string } };
+  admin: { main: string; viewing: { menu: string; newCount: string }; deals: { group: string; menu: string; tenants: string } };
   selfOwner: {
     main: string;
     money: string;
@@ -63,11 +63,17 @@ export function adminWebNavSections(
       items: [
         overview(copy, active === "dashboard", () => onOpen("dashboard")),
         viewing,
-        { id: "listingLead", icon: "handshake", label: copy.admin.deals.leads, active: active === "listingLead", onPress: () => onOpen("listingLead") },
-        { id: "clients", icon: "users", label: copy.admin.deals.tenants, active: active === "clients", onPress: () => onOpen("clients") },
         soon("users", "user", copy.drawer.users, s),
         soon("tickets", "ticket", copy.drawer.tickets, s),
         soon("services", "wrench", copy.services, s),
+      ],
+    },
+    {
+      id: "ownerRooms",
+      caption: copy.admin.deals.group,
+      items: [
+        { id: "listingLead", icon: "handshake", label: copy.admin.deals.menu, active: active === "listingLead", onPress: () => onOpen("listingLead") },
+        { id: "clients", icon: "users", label: copy.admin.deals.tenants, active: active === "clients", onPress: () => onOpen("clients") },
       ],
     },
     {
@@ -96,6 +102,7 @@ export function selfOwnerWebNavSections(
         overview(copy, activeTab === "dashboard", () => onSelect("dashboard")),
         {
           id: "listings",
+          navigateOnExpand: true,
           icon: "buildings",
           label: o.listings,
           active: activeTab === "listingRoom" || activeTab === "createListing",

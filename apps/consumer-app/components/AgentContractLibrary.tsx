@@ -64,6 +64,12 @@ export function AgentContractLibrary({ contracts, invoices, commissions, view, o
       amount = entry.value.total;
       if (entry.kind === 'receipt') reference = entry.value.documentNo;
       status = entry.value.receiptDocumentNo ? tc.payment.status.paid : tc.payment.unpaidShort;
+    } else if (entry.kind === 'reservation_commission') {
+      const c = entry.value;
+      number = c.commission!.documentNo; person = c.tenant; reference = c.contractNo;
+      detail = [c.property, c.room && fillTemplate(tc.common.room, { room: c.room })].filter(Boolean).join(' · ');
+      amount = Number(c.commission!.amount);
+      status = copy.active;
     } else {
       number = entry.value.documentNo; person = entry.value.landlordName; detail = entry.value.tenantName || '';
       status = entry.value.pdfUrl ? copy.active : copy.attention;

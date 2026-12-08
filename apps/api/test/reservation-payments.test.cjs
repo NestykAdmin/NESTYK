@@ -240,6 +240,12 @@ test('D11: the agent is the receiver only with a current, not rejected power of 
     assert.equal(receipt.receiverName, 'Agent B (ผู้รับมอบอำนาจ)');
     assert.equal(receipt.receivedBy, 'agent');
   }
+  // QA 2 Dec 2026 (deal #21): the receipt form learns from its defaults whether the agent may receive, before submit.
+  for (const [docs, expected] of [[[], false], [[poa({ removed_at: new Date() })], false], [[poa({ subject: 'tenant' })], false], [[poa()], true]]) {
+    const f = fixture({ docs });
+    assert.equal((await f.service.financialDocumentDefaults(7, 11, 'receipt')).powerOfAttorney, expected, JSON.stringify(docs));
+    assert.deepEqual(f.docQueries, [[11]], 'only the reservation\'s own attachments count');
+  }
   const f = fixture();
   await f.service.uploadReservationPaymentSlip(8, 11, file);
   await assert.rejects(() => f.service.generateFinancialDocument(7, 11, 'receipt', { paymentMethod: 'transfer', paymentDetails: 'bank', receivedBy: 'owner' }),

@@ -13,12 +13,26 @@ import { AGENT_ROOM_ONLY } from "../contracts/contract-room";
 import { asIsoDate } from "../contracts/lease-term";
 import { dueReminders, reminderEmail, type DueReminder, type ReminderContract, type ReminderRefund } from "./contract-reminders";
 import { resendMailer, type ReminderMailer } from "./reminder-email";
+import { ALL_OWNER_ROOMS, type OwnerRoomScope } from "../contracts/owner-room-scope";
 
 // H2 (Aof 29 Oct 2026): an ended lease still owes its refunds and unpaid rent, so only a cancelled one is left out.
 const CLOSED = ["cancelled"];
 /** Reminders not e-mailed within this many days (no key set yet, or failing) are not sent any more. */
 const EMAIL_WINDOW_DAYS = 3;
 const strip = ({ recipients: _recipients, ...reminder }: DueReminder): ContractReminder => reminder;
+
+/**
+ * Review R4 (Mos 4 Dec 2026): a landlord's reminder row. Agent rooms for the landlord role; a self owner room for the
+ * self owner role and only while the room is still the caller's (as party contracts check, not owner_user_id alone).
+ */
+export function landlordRowInScope(
+  row: { self_owner_room_id?: number | null; self_owner_room?: { owner_user_id?: number | null } | null },
+  userId: number,
+  scope: OwnerRoomScope,
+): boolean {
+  if (row.self_owner_room_id == null) return scope.agentRooms;
+  return scope.selfOwnerRooms && row.self_owner_room?.owner_user_id === userId;
+}
 
 /** D4 (AC-3.6, 4.6, 5.5, 7.4 to 7.6): reminders for agents and landlords, in the app and by e-mail. */
 @Injectable()
@@ -30,7 +44,8 @@ export class ContractRemindersService {
   constructor(private readonly db: DataSource) {}
 
   /** What is due today for these agreements (all open ones when no filter is given). */
-  async due(today: string, where: { agentId?: number; landlordUserId?: number } = {}): Promise<DueReminder[]> {
+  async due(today: string, where: { agentId?: number; landlordUserId?: number; scope?: OwnerRoomScope } = {}): Promise<DueReminder[]> {
+    const scope = where.scope ?? ALL_OWNER_ROOMS;
     // D5: refunds go to the agent only, so a landlord's view has none.
     const refunds = where.landlordUserId != null ? [] : await this.openRefunds(where.agentId);
     const rows = await this.db.getRepository(LeaseContractEntity).find({
@@ -40,10 +55,13 @@ export class ContractRemindersService {
         ...(where.landlordUserId == null ? { self_owner_room_id: IsNull() } : {}),
         ...(where.agentId != null ? { created_by_user_id: where.agentId } : {}),
         ...(where.landlordUserId != null ? { owner_user_id: where.landlordUserId } : {}),
+        // Review R4: one role only reads its kind of room (both roles: both, checked per row below).
+        ...(where.landlordUserId != null && !scope.selfOwnerRooms ? { self_owner_room_id: IsNull() } : {}),
+        ...(where.landlordUserId != null && !scope.agentRooms ? { self_owner_room_id: Not(IsNull()) } : {}),
       },
-      relations: { template: true, agreement_type: true, tenant: true, rent_room: { property: true } },
+      relations: { template: true, agreement_type: true, tenant: true, rent_room: { property: true }, self_owner_room: true },
       order: { id: "ASC" },
-    });
+    }).then((found) => where.landlordUserId == null ? found : found.filter((c) => landlordRowInScope(c, where.landlordUserId!, scope)));
     if (!rows.length) return dueReminders(today, [], [], refunds);
     const ids = rows.map((c) => c.id);
     const [bills, offers, settlements] = await Promise.all([
@@ -119,8 +137,8 @@ export class ContractRemindersService {
   }
 
   /** The landlord's reminders now (`GET /contracts/mine/reminders`): rent 15 days late on their rooms. */
-  async forLandlord(userId: number, today = bangkokToday()): Promise<ContractReminder[]> {
-    return (await this.due(today, { landlordUserId: userId })).filter((r) => r.recipients.includes(userId)).map(strip);
+  async forLandlord(userId: number, today = bangkokToday(), scope: OwnerRoomScope = ALL_OWNER_ROOMS): Promise<ContractReminder[]> {
+    return (await this.due(today, { landlordUserId: userId, scope })).filter((r) => r.recipients.includes(userId)).map(strip);
   }
 
   /**

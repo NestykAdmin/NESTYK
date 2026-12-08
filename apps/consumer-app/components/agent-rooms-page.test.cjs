@@ -29,7 +29,7 @@ function load(filename) {
       if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
       return [state[index], (value) => { state[index] = value; }];
     } };
-    if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'en', t: load(`${root}/packages/i18n/src/locales/en.ts`).en }), localizedError: (_e, fallback) => fallback };
+    if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale: 'en', t: load(`${root}/packages/i18n/src/locales/en.ts`).en }), localizedError: (_e, fallback) => fallback };
     if (name === '@nestyk/ui/native') return { useMobileTheme: () => ({ theme }), MobileIcon: 'MobileIcon', MobileStatusPill: 'MobileStatusPill', MobileFilterChip: 'MobileFilterChip' };
     if (name === '@nestyk/feature-listing') return load(`${root}/packages/feature-listing/src/bedroom-label.ts`);
     // room-price-range.ts reads the shared monthly-rent scale from here.

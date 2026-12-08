@@ -19,6 +19,8 @@ export interface AgentTenant {
   property: string;
   room: string | null;
   fullAddress: string | null;
+  /** QA item 8: the self owner room of a NESTYK tenant's lead (its broker appointment must name a commission). */
+  selfOwnerRoomId?: number | null;
   contracts: AgentContract[];
 }
 /** `awaiting_review`: the tenant attached a slip the agent has not confirmed or rejected yet. */
@@ -42,8 +44,9 @@ export interface AgentTenantBill {
 }
 export interface AgentTenantPayment {
   id: string;
-  kind: "rent" | "reservation";
-  /** Rent period (`YYYY-MM`); null for the reservation fee. */
+  /** S25 (QA SIT 8 Dec 2026): the security deposit received with a receipt is a payment too. */
+  kind: "rent" | "reservation" | "deposit";
+  /** Rent period (`YYYY-MM`); null for the reservation fee and the deposit. */
   period: string | null;
   amount: number;
   paidAt: string;

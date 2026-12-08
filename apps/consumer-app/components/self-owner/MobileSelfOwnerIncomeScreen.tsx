@@ -30,7 +30,7 @@ const { subtle } = tokens.colors;
  * Self owner income on the phone (UI round, 24 Nov 2026, ClickUp z8rcteng6f): pick a month, see the total, received
  * and overdue rent, and which rooms paid. Read only; demo data, same rows as the Dashboard's rent section.
  */
-export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, months, isDemoPreview, initialMonth, now, initialFilter = 'all', initialPage = 1, status = 'demo', onRetry }: SelfOwnerIncomePageProps) {
+export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, unissuedRoomsFor, months, isDemoPreview, initialMonth, now, initialFilter = 'all', initialPage = 1, status = 'demo', onRetry }: SelfOwnerIncomePageProps) {
   // Amounts, rows and month changes only once the rent is in (Jom 25 Nov 2026).
   const ready = status !== 'loading' && status !== 'error';
   const { t, locale } = useLocale();
@@ -58,6 +58,8 @@ export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, months, isDemo
     () => (shownMonth ? (rowsFor ? rowsFor(shownMonth.year, shownMonth.month) : selfOwnerRentForMonth(contracts, shownMonth.year, shownMonth.month, now)) : []),
     [contracts, rowsFor, shownMonth, now],
   );
+  const unissued = status === 'ready' && !isDemoPreview && filter === 'all' && shownMonth
+    ? unissuedRoomsFor?.(shownMonth.year, shownMonth.month) ?? [] : [];
   // The summary adds up the whole month, whatever the filter; the list shows ten rows a page, like "my rooms" (Jom 25 Nov 2026).
   const sum = summarizeRent(rows);
   const counts = countSelfOwnerRent(rows);
@@ -161,7 +163,7 @@ export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, months, isDemo
         ) : status === 'error' ? (
           <MobileLoadError onRetry={onRetry} retryTestID="soi-retry" />
         ) : rows.length === 0 ? (
-          <Text style={small}>{inc.empty}</Text>
+          unissued.length === 0 ? <Text style={small}>{inc.empty}</Text> : null
         ) : shown.length === 0 ? (
           <View style={styles.empty}>
             <Text style={small}>{roomsCopy.noMatch}</Text>
@@ -188,6 +190,13 @@ export function MobileSelfOwnerIncomeScreen({ contracts, rowsFor, months, isDemo
         )}
       </View>
       {ready ? <MobileSelfOwnerPager current={current} pages={pages} onPage={(next) => setPage(clampPage(next, shown.length))} testIDPrefix="soi-page" /> : null}
+      {unissued.map((room) => (
+        <View key={room.roomId} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+          <Text style={[styles.body, { color: ink }]}>{room.roomTitle}</Text>
+          <Text style={small}>{room.project}</Text>
+          <Text style={small}>{inc.billNotIssued}</Text>
+        </View>
+      ))}
     </View>
   );
 }

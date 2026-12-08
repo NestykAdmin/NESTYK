@@ -313,19 +313,6 @@
   flex-shrink: 0;
   color: var(--aw-muted);
 }
-.ard-rules {
-  margin-top: 24px;
-  border-top: 1px solid var(--aw-border);
-  padding-top: 18px;
-}
-.ard-rules > span {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12px;
-  color: var(--aw-muted);
-  margin-top: 8px;
-}
 .ard-card-heading {
   display: flex;
   justify-content: space-between;

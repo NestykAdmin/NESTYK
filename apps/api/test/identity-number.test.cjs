@@ -32,7 +32,7 @@ test('identity number problems: format, Thai ID when 13 digits or a Thai nationa
   assert.ok(IDENTITY_NUMBER_MESSAGES.format && IDENTITY_NUMBER_MESSAGES.thai_id);
 });
 
-const letter = { tenantName: 'Pim Sukjai', landlordName: 'Owner', project: 'Condo', issueDate: '2026-10-22', reservationPayment: '5,000' };
+const letter = { tenantName: 'Pim Sukjai', landlordName: 'Owner', landlordId: '1101700203450', project: 'Condo', issueDate: '2026-10-22', reservationPayment: '5,000' };
 const fill = (patch) => {
   const out = {};
   for (const key of ['documentNo', 'tenantName', 'tenantPhone', 'tenantId', 'tenantNationality', 'landlordName', 'landlordPhone', 'landlordId', 'landlordNationality', 'agentName', 'companyName', 'agentPhone', 'project', 'address', 'unitNo', 'floor', 'area', 'beds', 'baths', 'termMonths', 'termFrom', 'termTo', 'monthlyRent', 'advanceMonths', 'advanceAmount', 'depositMonths', 'depositAmount', 'reservationPayment', 'reservationWords', 'balanceDue', 'payee', 'paymentMethod', 'bankAccount', 'tenantSignName', 'landlordSignName', 'agentSignName', 'issueDate']) out[key] = '';
@@ -50,4 +50,24 @@ test('a reservation letter needs the tenant ID number, and a valid one', () => {
       (e) => e.getStatus() === 400 && e.getResponse().code === 'TENANT_ID_INVALID' && e.message.startsWith(message) && e.message.includes('แก้ในข้อมูลผู้เช่า'), `${tenantId} / ${tenantNationality}`);
   // The other required fields are still checked first.
   assert.throws(() => validateReservationLetter(fill({ tenantId: '', project: '' })), (e) => e.message === 'กรุณากรอกข้อมูลที่จำเป็นให้ครบ');
+});
+
+// QA 14 item 10 (8 Dec 2026): every agent document needs the landlord's number; a Thai landlord uses the Thai ID only.
+test('the reservation letter, broker appointment and lease all need the landlord ID, Thai ID only for Thai landlords', () => {
+  const { validateBrokerAppointment } = require('../src/agent/contracts/broker-appointment.ts');
+  const { validateLeaseAgreement, emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
+  const reservation = (patch) => validateReservationLetter(fill({ tenantId: 'E12345678', tenantNationality: 'British', ...patch }));
+  const broker = (patch) => validateBrokerAppointment({ documentNo: '', issueDate: '2026-12-08', landlordName: 'Owner', landlordFirstName: 'Owner', landlordLastName: 'One',
+    landlordNationality: '', landlordId: '', landlordAddress: '', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'Agent', brokerNationality: '', brokerId: '',
+    brokerPhone: '', brokerAddress: '', propertyLine: 'Condo', monthlyRent: '15000', leaseMonths: '12', commissionFee: '', commissionMonths: '', landlordSignName: '', brokerSignName: '', ...patch });
+  const lease = (patch) => validateLeaseAgreement({ ...emptyLeaseAgreement(), issueDate: '2026-12-08', landlordName: 'Owner', tenantName: 'Tenant', project: 'Condo',
+    termFrom: '2027-01-01', termTo: '2027-12-31', monthlyRent: '25000', depositAmount: '50000', ...patch });
+  for (const [name, validate] of [['reservation', reservation], ['broker', broker], ['lease', lease]]) {
+    assert.equal(validate({ landlordId: '1101700203450', landlordNationality: 'ไทย' }).landlordId, '1101700203450', name);
+    assert.equal(validate({ landlordId: 'E12345678', landlordNationality: 'British' }).landlordId, 'E12345678', name);
+    for (const landlordId of ['', '   '])
+      assert.throws(() => validate({ landlordId }), (e) => e.getStatus() === 400 && e.getResponse().code === 'LANDLORD_ID_REQUIRED', `${name} empty`);
+    for (const [landlordId, landlordNationality] of [['E12345678', 'ไทย'], ['E12345678', 'Thai'], ['1234567890123', '']])
+      assert.throws(() => validate({ landlordId, landlordNationality }), (e) => e.getStatus() === 400 && e.getResponse().code === 'LANDLORD_ID_INVALID', `${name} ${landlordId} / ${landlordNationality}`);
+  }
 });

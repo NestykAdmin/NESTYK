@@ -80,10 +80,10 @@ test('D11 (AC-3.4): the agent can return a submitted booking slip; the tenant se
   ]) assert.doesNotMatch(render(patch, props), /slip-return/, label);
   const returned = { reservationPayment: { ...base.reservationPayment, status: 'unpaid', slipReturnReason: 'ยอดไม่ตรง' } };
   const tenant = render(returned, { onUpload() {} });
-  assert.match(tenant, /นายหน้าตีกลับสลิป: ยอดไม่ตรง กรุณาส่งสลิปใหม่/);
+  assert.match(tenant, /สลิปถูกส่งคืนเพื่อแก้ไข: ยอดไม่ตรง กรุณาส่งสลิปใหม่/);
   assert.match(tenant, /อัปโหลดสลิปชำระค่าจอง/);
-  assert.doesNotMatch(render({ ...returned, receiptUrl: 'receipt.pdf' }), /ตีกลับสลิป/, 'not once a receipt is issued');
-  assert.doesNotMatch(render({ ...returned, status: 'cancelled' }, { onUpload() {} }), /ตีกลับสลิป/, 'not for a closed reservation (no new slip can be sent)');
+  assert.doesNotMatch(render({ ...returned, receiptUrl: 'receipt.pdf' }), /สลิปถูกส่งคืนเพื่อแก้ไข/, 'not once a receipt is issued');
+  assert.doesNotMatch(render({ ...returned, status: 'cancelled' }, { onUpload() {} }), /สลิปถูกส่งคืนเพื่อแก้ไข/, 'not for a closed reservation (no new slip can be sent)');
 });
 
 test('D11: the return control belongs to one slip: a newer slip gets a new control (the earlier reason is not kept)', () => {

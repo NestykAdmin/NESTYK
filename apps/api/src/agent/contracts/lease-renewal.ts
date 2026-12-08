@@ -24,16 +24,15 @@ const TEXT: Array<[keyof LeaseRenewalInput, number]> = [
   ["bankAccount", 160],
   ["depositCarried", 40],
   ["additionalChanges", 500],
-  ["landlordSignName", 80],
-  ["tenantSignName", 80],
 ];
 
 /** A renewal can be opened at most this many days before the current lease ends. */
 export const RENEWAL_ADVANCE_DAYS = 30;
 
-function text(value: unknown, max: number, label: string) {
+function text(value: unknown, max: number, label: string, multiline = false) {
   if (value != null && typeof value !== "string") throw new BadRequestException(`${label}ต้องเป็นข้อความ`);
-  const clean = typeof value === "string" ? value.replace(/[\r\n\t]+/g, " ").trim() : "";
+  const raw = typeof value === "string" ? value : "";
+  const clean = (multiline ? raw.replace(/\r\n?/g, "\n").replace(/\t/g, " ") : raw.replace(/[\r\n\t]+/g, " ")).trim();
   if (clean.length > max) throw new BadRequestException(`${label}ต้องไม่เกิน ${max} ตัวอักษร`);
   return clean;
 }
@@ -85,7 +84,7 @@ export function validateLeaseRenewal(input: unknown): LeaseRenewalInput {
     throw new BadRequestException("ข้อมูลหนังสือต่อสัญญาไม่ถูกต้อง");
   const raw = input as Record<string, unknown>;
   const out = emptyLeaseRenewal();
-  for (const [key, max] of TEXT) out[key] = text(raw[key], max, key);
+  for (const [key, max] of TEXT) out[key] = text(raw[key], max, key, key === "additionalChanges");
   out.issueDate = dateField(out.issueDate, "วันที่จัดทำ");
   out.landlordName = requireText(out.landlordName, 120, "ชื่อผู้ให้เช่า");
   out.tenantName = requireText(out.tenantName, 120, "ชื่อผู้เช่า");
@@ -113,8 +112,8 @@ export function validateLeaseRenewal(input: unknown): LeaseRenewalInput {
   contractAmount(out.depositCarried, 'เงินประกันที่ยกยอด');
   if (out.dueDay && (!/^\d{1,2}$/.test(out.dueDay) || Number(out.dueDay) < 1 || Number(out.dueDay) > 31))
     throw new BadRequestException("วันครบกำหนดชำระต้องเป็นวันที่ 1–31");
-  out.landlordSignName = out.landlordSignName || out.landlordName;
-  out.tenantSignName = out.tenantSignName || out.tenantName;
+  out.landlordSignName = out.landlordName;
+  out.tenantSignName = out.tenantName;
   return out;
 }
 

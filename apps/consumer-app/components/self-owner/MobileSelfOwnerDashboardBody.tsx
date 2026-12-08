@@ -1,3 +1,4 @@
+import { fillTemplate } from "@nestyk/i18n";
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocale } from '@nestyk/i18n';
@@ -37,13 +38,17 @@ export type MobileSelfOwnerDashboardBodyProps = {
   onOpenContracts?: () => void;
   /** Opens the add-room form; without it "list a room" stays "coming soon". */
   onAddListing?: () => void;
+  /** The overdue-rent to-do: the income page on overdue rows (else `onOpenIncome`). */
+  onOpenOverdue?: () => void;
+  /** Opens the viewings page ("view calendar"). */
+  onOpenViewings?: () => void;
 };
 
 /**
  * Self owner phone Dashboard (UI round, 19 Nov 2026, ClickUp z8rcteng6b). Same sections and order as the web page:
  * my rooms → rent this month → to do → today's viewings. No navigation yet; the one action is disabled.
  */
-export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts }: MobileSelfOwnerDashboardBodyProps) {
+export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts, onOpenOverdue, onOpenViewings }: MobileSelfOwnerDashboardBodyProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const copy = t.selfOwnerDashboard;
@@ -87,7 +92,16 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
     if (status === 'not_configured') return <Text style={mutedText}>{copy.comingSoon}</Text>;
     return content;
   };
-  const Title = ({ children }: { children: string }) => <Text style={[styles.sectionTitle, { color: ink }]}>{children}</Text>;
+  // QA 4 Dec 2026 (item 11): real rooms with demo rent, to-dos and viewings: tag each demo section (same as the web).
+  const realRooms = snapshot.rooms.status !== 'demo';
+  const Title = ({ children, status }: { children: string; status?: DashboardSectionStatus }) => (
+    <View style={styles.titleRow}>
+      <Text style={[styles.sectionTitle, { color: ink }]}>{children}</Text>
+      {realRooms && status === 'demo' ? (
+        <Text testID="so-sample-tag" style={[styles.sampleTag, { backgroundColor: subtle.brandBg, color: subtle.warningFg }]}>{copy.sampleTag}</Text>
+      ) : null}
+    </View>
+  );
   // Same place as the agent's "view all" rows; disabled as coming soon until the pages exist.
   const ViewAll = ({ id, label, onOpen }: { id: string; label: string; onOpen?: () => void }) => (
     <Pressable
@@ -104,7 +118,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
   );
   // To-dos that have a page (24 Nov 2026): rent → income, contract signing and renewals → contracts.
   const todoLink = (kind: SelfOwnerWorkKind) =>
-    kind === 'overdue_rent' ? onOpenIncome : kind === 'awaiting_signature' || kind === 'renewal' ? onOpenContracts : undefined;
+    kind === 'overdue_rent' ? onOpenOverdue ?? onOpenIncome : kind === 'awaiting_signature' || kind === 'renewal' ? onOpenContracts : undefined;
   const More = ({ total, shown }: { total: number; shown: number }) =>
     total > shown ? <Text style={[styles.caption, { color: muted }]}>{interpolate(copy.moreItems, { n: total - shown })}</Text> : null;
 
@@ -133,7 +147,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       {snapshot.isDemoPreview ? (
         <View style={[styles.demo, { backgroundColor: subtle.brandBg, borderColor: tokens.colors.icon.brand }]}>
           <MobileIcon name="info" size={14} color={subtle.warningFg} />
-          <Text style={[styles.small, styles.flex, { color: subtle.warningFg }]}>{copy.demoNote}</Text>
+          <Text style={[styles.small, styles.flex, { color: subtle.warningFg }]}>{realRooms ? copy.demoNoteMixed : copy.demoNote}</Text>
         </View>
       ) : null}
 
@@ -141,7 +155,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
         <Title>{copy.myRooms}</Title>
         {!isReady(snapshot.rooms.status) ? null : (
           <View style={styles.counts}>
-            <Text style={mutedText}>{interpolate(copy.roomCount, { n: rooms.total })}</Text>
+            <Text style={mutedText}>{fillTemplate(copy.roomCount, { n: rooms.total })}</Text>
             <Text style={[styles.small, { color: accent }]}>{interpolate(copy.occupiedCount, { n: rooms.occupied })}</Text>
             <Text style={mutedText}>{interpolate(copy.vacantCount, { n: rooms.vacant })}</Text>
           </View>
@@ -161,7 +175,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{interpolate(copy.rentTitle, { period })}</Title>
+        <Title status={snapshot.rent.status}>{interpolate(copy.rentTitle, { period })}</Title>
         {ready(
           snapshot.rent.status,
           snapshot.rent.items.length === 0 ? (
@@ -195,6 +209,8 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
                       <Text style={[styles.chip, { backgroundColor: tone.bg, color: tone.fg }]}>
                         {row.state === 'paid'
                           ? copy.rentState.paid
+                          : row.state === 'awaiting_review'
+                            ? copy.rentState.awaiting_review
                           : row.state === 'overdue'
                             ? interpolate(copy.rentState.overdue, { days: row.overdueDays ?? 0 })
                             : interpolate(copy.rentState.due, { date: day(row.dueDate, false) })}
@@ -211,7 +227,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{copy.todoTitle}</Title>
+        <Title status={snapshot.todo.status}>{copy.todoTitle}</Title>
         {ready(
           snapshot.todo.status,
           todo.length === 0 ? (
@@ -245,7 +261,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
       </View>
 
       <View style={card}>
-        <Title>{copy.viewingsTitle}</Title>
+        <Title status={snapshot.viewings.status}>{copy.viewingsTitle}</Title>
         {ready(
           snapshot.viewings.status,
           viewings.length === 0 ? (
@@ -263,7 +279,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
           ),
         )}
         {isReady(snapshot.viewings.status) ? <More total={viewings.length} shown={SELF_OWNER_PREVIEW.viewings} /> : null}
-        <ViewAll id="calendar" label={copy.viewCalendar} />
+        <ViewAll id="calendar" label={copy.viewCalendar} onOpen={onOpenViewings} />
       </View>
     </View>
   );
@@ -275,6 +291,8 @@ const styles = StyleSheet.create({
   greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   greetingText: { flex: 1, minWidth: 0, gap: 2 },
   greeting: { fontFamily: tokens.typography.native.headingTh, fontSize: 22, lineHeight: 32, fontWeight: '500' },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  sampleTag: { fontFamily: tokens.typography.native.body, fontSize: 12, lineHeight: 18, paddingHorizontal: 8, borderRadius: 999, overflow: 'hidden' },
   demo: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   card: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 8, overflow: 'hidden' },
   sectionTitle: { fontFamily: tokens.typography.native.headingTh, fontSize: 16, lineHeight: 24, fontWeight: '500' },

@@ -157,17 +157,23 @@ test('NESTYK works the deal on a self owner room: lead, viewing, offer, the self
   locks.length = 0;
   const offer = await offers.create(other, { ...terms, leadId: lead.id, rentRoomId: 40 });
   assert.deepEqual(locks, ['LeadEntity', 'SelfOwnerRoomEntity']);
-  assert.deepEqual([offer.rentRoomId, offer.roomKind, offer.roomLabel, offer.landlordInApp], [40, 'self_owner', 'Sky Place · ห้อง 7A', true]);
+  assert.deepEqual([offer.rentRoomId, offer.roomKind, offer.roomLabel, offer.landlordInApp], [40, 'self_owner', 'Sky Place · ห้อง 7A', false],
+    'Jom with QA, 4 Dec 2026: the self owner does not confirm in the app');
   const offerRow = rows(DealOfferEntity)[0];
   assert.deepEqual([offerRow.rent_room_id, offerRow.self_owner_room_id, offerRow.created_by_user_id], [null, 40, OTHER_ADMIN]);
   assert.deepEqual((await offers.listForLead(admin, lead.id)).map((o) => o.id), [offer.id], 'any admin lists it');
   await assert.rejects(() => offers.listForLead(AGENT, lead.id), (e) => e.getStatus() === 404);
 
-  // The self owner confirms it in the app; someone else cannot.
-  await offers.send(admin, offer.id, { revision: 1 });
-  await assert.rejects(() => offers.confirmAsLandlord(61, offer.id, { revision: 1 }), (e) => e.getStatus() === 404);
-  assert.deepEqual((await offers.listForLandlord(SELF_OWNER)).map((o) => [o.id, o.status]), [[offer.id, 'awaiting_landlord']]);
-  assert.equal((await offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 })).status, 'confirmed');
+  // Jom with QA, 4 Dec 2026: the self owner only views and signs. The offer is not sent to it or listed to it, and it
+  // cannot confirm it under any role; NESTYK confirms with the owner and records that.
+  await assert.rejects(() => offers.send(admin, offer.id, { revision: 1 }), (e) => e.getStatus() === 400 && e.getResponse().code === 'OFFER_NO_LANDLORD_APP');
+  const landlordOnly = { agentRooms: true, selfOwnerRooms: false }, selfOwnerOnly = { agentRooms: false, selfOwnerRooms: true };
+  for (const scope of [landlordOnly, selfOwnerOnly, { agentRooms: true, selfOwnerRooms: true }]) {
+    assert.deepEqual(await offers.listForLandlord(SELF_OWNER, scope), [], JSON.stringify(scope));
+    await assert.rejects(() => offers.confirmAsLandlord(SELF_OWNER, offer.id, { revision: 1 }, scope), (e) => e.getStatus() === 404, JSON.stringify(scope));
+  }
+  const recorded = await offers.recordConfirmation(admin, offer.id, { revision: 1, method: 'phone', note: 'เจ้าของยืนยันทางโทรศัพท์' });
+  assert.deepEqual([recorded.status, recorded.confirmationChannel], ['confirmed', 'agent_recorded']);
 
   // Booking: the tenant is made by whichever admin; the lead keeps its room and is booked.
   const tenants = new AgentTenantsService(db, {});
@@ -308,6 +314,7 @@ test('creating a deal carries over its scheduled viewing once, inside the reques
   assert.deepEqual(copied.map((row) => row.id), [id]);
 });
 
+// Review R3 #3 (Mos 4 Dec 2026): a time that has passed is not a viewing done; it stays scheduled until the request is viewed.
 test('creating a deal carries over completed and elapsed viewings, and skips requests without a viewing time', async () => {
   const { db, rows } = memoryDb();
   const past = new Date(Date.now() - 60 * 60 * 1000);
@@ -325,6 +332,6 @@ test('creating a deal carries over completed and elapsed viewings, and skips req
   await leads.createFromViewingRequest(actor, 14);
   assert.deepEqual(
     rows(LeadViewingEntity).map((row) => [row.lead_id, row.status, row.scheduled_at]),
-    [[viewed.id, 'done', past], [elapsed.id, 'done', past]],
+    [[viewed.id, 'done', past], [elapsed.id, 'scheduled', past]],
   );
 });

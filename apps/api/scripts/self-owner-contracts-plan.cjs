@@ -29,6 +29,12 @@ const { identityNumberProblem, isValidThaiId } = require('../src/common/identity
 const SEED_MARK = 'self-owner-contracts';
 /** Rooms A, B and C of the demo. */
 const ROOMS_NEEDED = 3;
+/**
+ * QA item 9 (Jom 4 Dec 2026): with 6 rooms the seed adds rooms D, E and F for the QA cases of that review: a booking
+ * letter waiting for its 3 signers (item 1), a lease signed by both waiting for NESTYK's review (item 4) and an active
+ * lease with no bill yet this month (item 7). With fewer rooms only A, B and C are planned, as before.
+ */
+const ROOMS_FOR_QA_CASES = 6;
 const TERM_MONTHS = 12;
 const PERMISSIVE_SCHEMA = { type: 'object' };
 
@@ -69,6 +75,54 @@ function assertLocalDatabase(url) {
   if (port !== LOCAL_DB_PORT || outer.searchParams.getAll('port').some((p) => p !== LOCAL_DB_PORT))
     throw new Error(`DATABASE_URL port ${shown(port || '(default 5432)')} is not the local Supabase DB port ${LOCAL_DB_PORT}`);
   return { host, port };
+}
+
+/**
+ * QA item 9 (Jom 4 Dec 2026): the one shared target besides the local DB, the Supabase project "NESTYK - Dev".
+ * PROD and SIT are refused by name even if the dev ref also appears somewhere in the URL.
+ */
+const DEV_PROJECT_REF = 'smlklxkvkfxkkldlqubm';
+const REFUSED_PROJECT_REFS = { htdydxwwroartmnzyjbv: 'PROD', yjzqlqvpbdzopzcvntkv: 'SIT' };
+/** The QA rooms of qa-self-owner on dev; the dev seed touches no other room. */
+const QA_ROOM_NAME = /^E2E-SO-DEV-(\d+)$/;
+
+/**
+ * Accepts only DATABASE_URL and SUPABASE_URL of the dev project: the DB host or user names the dev ref (direct
+ * db.<ref>.supabase.co or the pooler's postgres.<ref> user), SUPABASE_URL is https://<ref>.supabase.co, and neither
+ * names PROD or SIT. Returns { host, port }.
+ */
+function assertDevTarget(dbUrl, supabaseUrl) {
+  for (const [name, value] of [['DATABASE_URL', dbUrl], ['SUPABASE_URL', supabaseUrl]]) {
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} is required for --target=dev`);
+    for (const [ref, label] of Object.entries(REFUSED_PROJECT_REFS))
+      if (value.includes(ref)) throw new Error(`${name} points at ${label}; the seed never runs there`);
+  }
+  let db;
+  let supa;
+  try {
+    db = new URL(dbUrl.trim());
+    supa = new URL(supabaseUrl.trim());
+  } catch {
+    throw new Error('DATABASE_URL or SUPABASE_URL cannot be parsed');
+  }
+  if (!/^postgres(ql)?:$/i.test(db.protocol)) throw new Error('DATABASE_URL must be a postgres:// or postgresql:// URL');
+  if (db.searchParams.has('host') || db.searchParams.has('hostaddr')) throw new Error('DATABASE_URL must not override its host');
+  const user = decodeURIComponent(db.username);
+  const devHost = db.hostname === `db.${DEV_PROJECT_REF}.supabase.co`;
+  const devPooler = /\.pooler\.supabase\.com$/.test(db.hostname) && user === `postgres.${DEV_PROJECT_REF}`;
+  if (!devHost && !devPooler) throw new Error(`DATABASE_URL is not the NESTYK - Dev database (${DEV_PROJECT_REF})`);
+  if (supa.protocol !== 'https:' || supa.hostname !== `${DEV_PROJECT_REF}.supabase.co`)
+    throw new Error(`SUPABASE_URL is not the NESTYK - Dev project (https://${DEV_PROJECT_REF}.supabase.co)`);
+  return { host: db.hostname, port: db.port || '5432' };
+}
+
+/** The QA rooms on dev in their number order (E2E-SO-DEV-1, -2, ...); any other room of the owner is left out. */
+function qaRoomsOf(rows) {
+  return rows
+    .map((r) => ({ r, n: Number(QA_ROOM_NAME.exec(String(r.room_name ?? '').trim())?.[1]) }))
+    .filter((x) => Number.isInteger(x.n))
+    .sort((a, b) => a.n - b.n || a.r.id - b.r.id)
+    .map((x) => x.r);
 }
 
 /** The seed's creator stands in for the agent, but must not be one: agent endpoints would then reach the contracts. */
@@ -115,12 +169,13 @@ function planSelfOwnerContracts(input) {
   const rooms = Array.isArray(input.rooms) ? input.rooms : [];
   if (rooms.length < ROOMS_NEEDED)
     throw new Error(`the self owner has ${rooms.length} room(s); ${ROOMS_NEEDED} are needed (rooms A, B, C)`);
-  const used = rooms.slice(0, ROOMS_NEEDED).map((room, i) => {
+  const qaCases = rooms.length >= ROOMS_FOR_QA_CASES;
+  const used = rooms.slice(0, qaCases ? ROOMS_FOR_QA_CASES : ROOMS_NEEDED).map((room, i) => {
     if (room.ownerUserId !== ownerUserId)
       throw new Error(`room ${room.id} is not the self owner's (owner_user_id ${room.ownerUserId}, expected ${ownerUserId})`);
     const rent = Number(room.monthlyRent);
     if (!Number.isFinite(rent) || rent <= 0) throw new Error(`room ${room.id} has no monthly rent`);
-    const project = fit(room.property || room.roomName || `QA room ${'ABC'[i]}`, 80);
+    const project = fit(room.property || room.roomName || `QA room ${'ABCDEF'[i]}`, 80);
     return {
       ...room,
       rent,
@@ -138,6 +193,9 @@ function planSelfOwnerContracts(input) {
   const qaTenant = person(input.people?.tenant, { firstName: 'QA', lastName: 'Tenant', phone: '0990000002', email: '', nationality: 'Thai', name: 'QA Tenant' });
   if (!qaTenant.identityNumber || identityNumberProblem(qaTenant.identityNumber, qaTenant.nationality))
     qaTenant.identityNumber = thaiId('110170020345');
+  // QA 14 item 10 (Dec 2026): the documents need the landlord's number; a demo owner without one gets a valid Thai ID.
+  if (!owner.identityNumber || identityNumberProblem(owner.identityNumber, owner.nationality))
+    owner.identityNumber = thaiId('110170020346');
   const formerTenant = person(null, {
     firstName: 'มานพ', lastName: 'ดีงาม', phone: '0870002206', email: '', nationality: 'Thai', identityNumber: thaiId('310060011223'), name: 'มานพ ดีงาม',
   });
@@ -250,6 +308,7 @@ function planSelfOwnerContracts(input) {
     contracts.push(row(i, spec, 'lease', {
       start_date: spec.start, end_date: end, monthly_rent: money(room.rent), deposit: money(deposit), data, snap: snapshot(room, t),
     }));
+    if (spec.noBills) contracts[i].noBills = true;
     return i;
   }
 
@@ -460,6 +519,43 @@ function planSelfOwnerContracts(input) {
   broker({ key: 'broker-c', demo: 3, roomIndex: C, tenantIndex: tC, tenancyIndex: yC, status: 'awaiting_signatures', start: day(-1),
     issueDate: day(-1) });
 
+  if (qaCases) {
+    // Room D (QA item 1): broker appointed; the booking letter has the tenant's signature and waits for the owner and
+    // NESTYK (3 signers).
+    const D = 3;
+    const tD = deal(qaTenant, tenantUserId);
+    const yD = tenancy(D, tD, 'prospect');
+    broker({ key: 'broker-d', roomIndex: D, tenantIndex: tD, tenancyIndex: yD, status: 'active', start: day(-12), issueDate: day(-12),
+      signed: [['owner', day(-12)], ['agent', day(-12)]] });
+    reservation({ key: 'reservation-d', roomIndex: D, tenantIndex: tD, tenancyIndex: yD, status: 'awaiting_signatures', start: day(-2),
+      issueDate: day(-2), moveIn: addCalendarMonths(firstOfMonth(T), 1), signed: [['tenant', day(-1)]] });
+
+    // Room E (QA item 4): broker, booking signed by all 3, and the lease signed by owner and tenant, waiting for NESTYK.
+    const E = 4;
+    const tE = deal(qaTenant, tenantUserId);
+    const yE = tenancy(E, tE, 'prospect');
+    const eMoveIn = addCalendarMonths(firstOfMonth(T), 1);
+    broker({ key: 'broker-e', roomIndex: E, tenantIndex: tE, tenancyIndex: yE, status: 'active', start: day(-30), issueDate: day(-30),
+      signed: [['owner', day(-30)], ['agent', day(-30)]] });
+    reservation({ key: 'reservation-e', roomIndex: E, tenantIndex: tE, tenancyIndex: yE, status: 'active', start: day(-20),
+      issueDate: day(-20), moveIn: eMoveIn, signed: [['tenant', day(-19)], ['owner', day(-19)], ['agent', day(-19)]] });
+    lease({ key: 'lease-e', roomIndex: E, tenantIndex: tE, tenancyIndex: yE, status: 'awaiting_agent_review', start: eMoveIn,
+      issueDate: day(-5), signed: [['tenant', day(-3)], ['owner', day(-2)]] });
+
+    // Room F (QA item 7): a lease that became active this month and has no bill yet. The API makes the bill when the
+    // bills are read or at the 00:05 run, so this case lasts until then (run the seed again to get it back).
+    const F = 5;
+    const tF = deal(qaTenant, tenantUserId);
+    const fStart = firstOfMonth(T);
+    const yF = tenancy(F, tF, 'active', fStart);
+    broker({ key: 'broker-f', roomIndex: F, tenantIndex: tF, tenancyIndex: yF, status: 'active', start: day(-45), issueDate: day(-45),
+      signed: [['owner', day(-45)], ['agent', day(-45)]] });
+    reservation({ key: 'reservation-f', roomIndex: F, tenantIndex: tF, tenancyIndex: yF, status: 'active', start: day(-40),
+      issueDate: day(-40), moveIn: fStart, signed: [['tenant', day(-39)], ['owner', day(-39)], ['agent', day(-39)]] });
+    lease({ key: 'lease-f', roomIndex: F, tenantIndex: tF, tenancyIndex: yF, status: 'active', start: fStart, issueDate: day(-35),
+      signed: [['owner', day(-33)], ['tenant', day(-33)]], noBills: true });
+  }
+
   // C2 (Jom 1 Dec 2026): a deal is on the self owner room of its contracts, as the admin's deal pages read it, and a
   // deal whose leases all ended has its booking released (contract-closure.ts releaseStay), so each room keeps one
   // open booking (uq_leads_one_booked_per_self_owner_room).
@@ -475,9 +571,29 @@ function planSelfOwnerContracts(input) {
       : null;
   }
 
+  // Jom with QA, 4 Dec 2026: a self owner only views and signs, so every deal's offer is confirmed by NESTYK on the
+  // owner's behalf (recordConfirmation: agent_recorded). One confirmed offer per deal, on its room, before its contracts.
+  const offers = leads.map((lead, i) => {
+    const own = contracts.filter((c) => c.leadIndex === i);
+    const room = used[own[0].roomIndex];
+    const stay = own.find((c) => c.formKind === 'lease') ?? own.find((c) => c.formKind === 'renewal');
+    const booking = own.find((c) => c.formKind === 'reservation');
+    const start = stay?.start_date ?? booking?.move_in_date ?? own[0].start_date;
+    const first = own.map((c) => c.start_date).filter(Boolean).sort()[0];
+    const confirmedOn = shiftIsoDate(first < start ? first : start, -1);
+    return {
+      leadIndex: i, self_owner_room_id: room.id, rent_room_id: null, status: 'confirmed', revision: 1,
+      monthly_rent: money(room.rent), term_months: TERM_MONTHS, start_date: start, deposit_amount: money(room.rent * room.depositMonths),
+      contract_date: confirmedOn, rent_due_day: 5, renewal_notice_days: 30, co_broke: false,
+      confirmed_at: at(confirmedOn, 4), confirmed_by_user_id: adminId, confirmation_channel: 'agent_recorded',
+      confirmation_method: 'phone', confirmation_note: 'QA seed: NESTYK ยืนยันเงื่อนไขกับเจ้าของทางโทรศัพท์', created_by_user_id: adminId,
+    };
+  });
+
   return {
     propertyOwner,
     leads,
+    offers,
     tenants: tenants.map(({ who, ...t }) => t),
     tenancies,
     contracts,
@@ -506,13 +622,19 @@ function planBills(contracts, today) {
     const beforeLast = rows[rows.length - 2];
     rows.forEach((r) => {
       const bill = { contractIndex: i, period: r.period, issue_date: r.issue_date, due_date: r.due_date, grace_until: r.grace_until,
-        amount: r.amount, status: 'pending', slip: false, slip_submitted_at: null, paid_at: null };
+        amount: r.amount, status: 'pending', slip: false, slip_submitted_at: null, paid_at: null, slip_return_note: null };
       const isPast = r.grace_until < today;
       const showcase = c.key === 'lease-c';
+      const twoBefore = rows[rows.length - 3];
+      if (c.noBills) return;
       if (showcase && r === last) {
         // Awaiting review: the slip went in yesterday (or today when the bill was issued today).
         Object.assign(bill, { slip: true, slip_submitted_at: at(r.issue_date < today ? shiftIsoDate(today, -1) : today) });
       } else if (showcase && r === beforeLast && isPast) {
+        // QA item 6 (4 Dec 2026): a slip sent after the due day and returned by NESTYK, so the bill is overdue again
+        // (counted from its own due day) with the reason shown to the tenant.
+        bill.slip_return_note = 'QA seed: สลิปไม่ชัด กรุณาแนบใหม่';
+      } else if (showcase && r === twoBefore && isPast) {
         // Overdue: no slip, past its grace day.
       } else if (isPast) {
         Object.assign(bill, { status: 'paid', slip: true, slip_submitted_at: at(shiftIsoDate(r.due_date, -1)), paid_at: at(r.due_date) });
@@ -523,4 +645,7 @@ function planBills(contracts, today) {
   return out;
 }
 
-module.exports = { planSelfOwnerContracts, assertCreator, assertLocalDatabase, SEED_MARK, ROOMS_NEEDED, TERM_MONTHS };
+module.exports = {
+  planSelfOwnerContracts, assertCreator, assertLocalDatabase, assertDevTarget, qaRoomsOf, SEED_MARK, ROOMS_NEEDED, ROOMS_FOR_QA_CASES,
+  TERM_MONTHS, DEV_PROJECT_REF,
+};

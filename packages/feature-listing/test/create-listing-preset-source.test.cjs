@@ -29,7 +29,7 @@ test('agent keeps the picker: no preset means the old start', () => {
 // Web leave prompt (Jom 20 Nov 2026): Alert is a no-op on react-native-web, so a host can ask its own way.
 test('confirmLeave is optional and replaces the alert when given', () => {
   assert.match(props, /confirmLeave\?: \(discard: \(\) => void\) => void;/);
-  const dirty = code.slice(code.indexOf("if (listingSourceCode && editView === 'overview' && initialData && hubDirtyRef.current) {"));
+  const dirty = code.slice(code.indexOf("if (editView === 'overview' && hubDirtyRef.current && (initialData || onAbandonUnsaved)) {"));
   assert.match(dirty, /^[^]*?if \(confirmLeave\) \{\s*confirmLeave\(\(\) => onAbandonUnsaved\?\.\(\)\);\s*return true;\s*\}\s*Alert\.alert\(cr\.setupUnsavedLeaveTitle/);
 });
 
@@ -38,7 +38,7 @@ test('confirmLeave is optional and replaces the alert when given', () => {
 const step8 = code.slice(code.indexOf('{step === 8 && ('), code.indexOf('{errors.ownerPick ?', code.indexOf('{step === 8 && (')));
 
 test('the three new props are optional', () => {
-  assert.match(props, /copyOverrides\?: Partial<Record<'listingTitle' \| 'listingTitleHint' \| 'listingTitlePlaceholder' \| 'sourceSection' \| 'contactStepTitle' \| 'visibilityPrivateHint', string>>;/);
+  assert.match(props, /copyOverrides\?: Partial<Record<'listingTitle' \| 'listingTitleHint' \| 'listingTitlePlaceholder' \| 'sourceSection' \| 'contactStepTitle' \| 'visibilityPrivateHint' \| 'setupHubHint' \| 'editSections', string>>;/);
   assert.match(props, /listingTitleOptional\?: boolean;/);
   assert.match(props, /ownerContact\?: \{ name: string; phone: string \};/);
 });
@@ -105,4 +105,9 @@ test('owner contact: a name or a phone is enough for the contact section to coun
   const start = code.indexOf('const sectionHasData');
   const body = code.slice(start, code.indexOf('\n  };', start));
   assert.match(body, /if \(current === 8\) \{\s*if \(roomContacts\.length > 0\) return true;\s*(?:\/\/[^\n]*\n\s*)?if \(ownerContact\) return ownerName\.trim\(\)\.length > 0 \|\| ownerPhone\.trim\(\)\.length > 0;\s*return ownerName\.trim\(\)\.length > 0 && ownerPhone\.trim\(\)\.length > 0;/);
+});
+
+test('agent can pick a contact in the first source step and the hub reads the same contacts', () => {
+  assert.match(code, /sourceDraft === 'owner' && listContacts[\s\S]+?roomContacts.map[\s\S]+?onPress=\{openPickContactSheet\}/);
+  assert.match(code, /const names = roomContacts.map\(\(c\) => c.name\).join/);
 });

@@ -5,6 +5,7 @@ import type { AgentTenant, TenantLeadOption, TenantRoomOption } from "@nestyk/ty
 import { createAgentTenant, tenantLeadOptions, tenantRoomOptions } from "../../lib/agent-tenants-api";
 import {
   TENANT_PROFILE_MAX,
+  bookedTenantNext,
   tenantProfileBody,
   tenantProfileFromLead,
   tenantProfileIssues,
@@ -66,6 +67,7 @@ export function AgentTenantCreatePage({
   const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<AgentTenant | null>(null);
+  const nextDocument = booked ? bookedTenantNext(booked) : null;
   const [focusBad, setFocusBad] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
@@ -610,8 +612,8 @@ export function AgentTenantCreatePage({
             <h2 id="awtc-booked-title">{c.reservedTitle}</h2>
             <p className="awtc-muted">{[booked.name, roomLine].filter(Boolean).join(" · ")}</p>
             <div id="awtc-booked-body">
-              {booked.email && booked.identityNumber ? (
-                <p className="awtc-muted">{c.reservedNext}</p>
+              {nextDocument !== "tenant" ? (
+                <p className="awtc-muted">{nextDocument === "broker_appointment" ? c.reservedNextBroker : c.reservedNext}</p>
               ) : (
                 <p className="awtc-notice" role="status">
                   {booked.email ? c.reservedNeedsIdentity : c.reservedNeedsEmail}
@@ -626,10 +628,10 @@ export function AgentTenantCreatePage({
                 type="button"
                 className="awu-btn awu-btn-primary"
                 autoFocus
-                onClick={() => onDone(booked, booked.email && booked.identityNumber ? "reservation" : "tenant")}
+                onClick={() => onDone(booked, bookedTenantNext(booked))}
                 data-testid="reserve.next"
               >
-                {booked.email && booked.identityNumber ? c.continueToLetter : c.openTenant}
+                {nextDocument === "broker_appointment" ? c.continueToBroker : nextDocument === "reservation" ? c.continueToLetter : c.openTenant}
               </button>
             </span>
           </section>

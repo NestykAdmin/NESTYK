@@ -144,6 +144,15 @@ export interface DealOfferTerms {
   coBroke: boolean;
   coBrokeAgentName: string | null;
 }
+/** QA items 5 and 6: what a new offer form starts with, as form text ('' when unknown). */
+export interface DealOfferDefaults {
+  monthlyRent: string;
+  termMonths: string;
+  startDate: string;
+  depositAmount: string;
+  contractDate: string;
+  rentDueDay: string;
+}
 export interface SaveDealOffer extends DealOfferTerms {
   /** Create only. */
   leadId?: number;
@@ -278,6 +287,32 @@ export interface ContractDelivery {
   userId: number;
   deliveredAt: string;
 }
+export interface ContractSignInvite {
+  url: string;
+  expiresAt: string;
+}
+export interface ContractSignDocument {
+  id: string;
+  name: string | null;
+  type: string;
+  url: string;
+}
+export type ContractSignBlockedReason = "closed" | "appointment" | "booking_payment" | "attachments";
+export interface ContractSignPending {
+  status: "pending";
+  contractNo: string | null;
+  formKind: AgentContract["formKind"];
+  party: ContractParty;
+  documents: ContractSignDocument[];
+  signingBlockedReason: ContractSignBlockedReason | null;
+  expiresAt: string;
+}
+export interface ContractSignCompleted {
+  status: "signed";
+  contractNo: string | null;
+  signedAt: string;
+}
+export type ContractSignPreview = ContractSignPending | ContractSignCompleted;
 export interface PartyContract extends AgentContract {
   myParties: Array<ContractParty>;
   /** Next scheduled rent round, independently of any outstanding bills. */
@@ -295,6 +330,8 @@ export interface AgreementSignatureLogEntry {
   party: AgreementSignatureParty;
   channel: AgreementSignatureChannel;
   signedAt: string;
+  /** Short-lived URL for the witness signature, visible to the deal operator. */
+  signatureUrl?: string;
   /** The name to show: the name typed for a witness without an account, otherwise the account that pressed sign. */
   signedBy: string | null;
 }
@@ -465,8 +502,12 @@ export interface RejectedAttachmentNotice {
   /** The reason the agent gave, if any. */
   note: string | null;
 }
+/** Why the attachments can no longer change (S49): the document was generated or signed, or the deal was cancelled or ended. */
+export type AgreementAttachmentLockReason = "generated" | "cancelled" | "ended";
 export interface AgreementAttachmentChecklist {
   editable: boolean;
+  /** Set when `editable` is false. Older API builds leave it out; read that as "generated". */
+  lockReason?: AgreementAttachmentLockReason | null;
   readyToSign: boolean;
   documentTypes: Array<{ code: string; nameTh: string }>;
   requirements: Array<{
@@ -571,6 +612,8 @@ export interface CommissionConfirmation {
 }
 
 /** Fillable fields for residential lease PDF (สัญญาเช่า). */
+export type LeaseUsePolicy = "" | "prohibited" | "as_specified";
+
 export interface LeaseAgreementInput {
   documentNo: string;
   issueDate: string;
@@ -615,6 +658,9 @@ export interface LeaseAgreementInput {
   depositMonths: string;
   depositAmount: string;
   otherInitialPayment: string;
+  otherInitialPaymentAmount?: string;
+  petPolicy?: LeaseUsePolicy;
+  smokingPolicy?: LeaseUsePolicy;
   additionalTerms: string;
   agentContact: string;
   landlordSignName: string;
@@ -629,6 +675,7 @@ export interface LeaseAgreementInput {
 export interface ReservationLetterInput {
   documentNo: string;
   issueDate: string;
+  plannedContractDate?: string;
   tenantName: string;
   tenantFirstName: string;
   tenantLastName: string;

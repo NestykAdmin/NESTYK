@@ -4,6 +4,7 @@ import type {
   AgentContract,
   AgentContractDocumentKind,
   ContractCandidate,
+  ContractSignInvite,
   CreateAgentContract,
   SignAgentContract,
 } from "@nestyk/types";
@@ -204,6 +205,11 @@ export async function deliverAgentContract(
   return apiPost(`/agent/contracts/${id}/deliveries`, { party });
 }
 
+export async function createAgentContractSignInvite(id: number, party: ContractParty, locale: string): Promise<ContractSignInvite> {
+  await ensureAgentSession();
+  return apiPost(`/agent/contracts/${id}/sign-invites`, { party, locale });
+}
+
 export async function uploadAgentContractDocument(
   id: number,
   kind: AgentContractDocumentKind,
@@ -354,7 +360,8 @@ export async function uploadAgreementAttachment(
   }
 }
 
-export async function getFinancialDocumentDefaults(id: number, kind: import('@nestyk/types').FinancialDocumentKind): Promise<import('@nestyk/types').FinancialDocumentInput> {
+/** A booking receipt's defaults also say whether the reservation has a power of attorney (D11: the agent may receive). */
+export async function getFinancialDocumentDefaults(id: number, kind: import('@nestyk/types').FinancialDocumentKind): Promise<import('@nestyk/types').FinancialDocumentInput & { powerOfAttorney?: boolean }> {
   await ensureAgentSession();
   return apiGet(`/agent/contracts/${id}/financial-documents/${kind}`);
 }
@@ -433,9 +440,15 @@ export async function generateFinancialDocument(
   id: number,
   kind: import("@nestyk/types").FinancialDocumentKind,
   input: Partial<import("@nestyk/types").FinancialDocumentInput>,
+  slip?: { uri: string; name: string; mimeType: string; file?: File },
 ): Promise<AgentContract> {
   await ensureAgentSession();
-  return apiPost(`/agent/contracts/${id}/financial-documents/${kind}`, input);
+  if (!slip) return apiPost(`/agent/contracts/${id}/financial-documents/${kind}`, input);
+  // S24 (QA SIT 8 Dec 2026): a booking receipt paid by transfer carries the slip the agent attaches.
+  const form = new FormData();
+  form.append("payload", JSON.stringify(input));
+  await appendFile(form, "file", slip);
+  return postForm(`/agent/contracts/${id}/financial-documents/${kind}`, form);
 }
 
 export async function updateAgentContractDraft(id: number, input: CreateAgentContract, expectedDraftRevision: unknown = null): Promise<AgentContract> {

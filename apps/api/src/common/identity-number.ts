@@ -41,3 +41,21 @@ export const IDENTITY_NUMBER_MESSAGES: Record<IdentityNumberProblem, string> = {
   format: "กรุณาระบุเลขบัตรประชาชนหรือพาสปอร์ตให้ถูกต้อง",
   thai_id: "เลขบัตรประชาชนไม่ถูกต้อง ตรวจ 13 หลักหรือสัญชาติอีกครั้ง (สัญชาติไทยต้องใช้เลขบัตรประชาชน)",
 };
+
+export const LANDLORD_ID_REQUIRED = "LANDLORD_ID_REQUIRED";
+export const LANDLORD_ID_INVALID = "LANDLORD_ID_INVALID";
+const LANDLORD_ID_MESSAGES = {
+  missing: "กรุณากรอกเลขบัตรประชาชน (สัญชาติไทย) หรือเลขพาสปอร์ต (ต่างชาติ) ของผู้ให้เช่า",
+  thai_id: "ผู้ให้เช่าสัญชาติไทยต้องใช้เลขบัตรประชาชน 13 หลักที่ถูกต้อง",
+  format: "เลขพาสปอร์ตของผู้ให้เช่าไม่ถูกต้อง",
+} as const;
+
+/**
+ * QA 14 item 10 (Dec 2026): the broker appointment, the booking letter and the lease need the landlord's number.
+ * A Thai landlord gives the Thai ID card number only (a passport is refused); anyone else a passport number.
+ */
+export function landlordIdentityError(value: string, nationality?: string | null): { code: string; message: string } | null {
+  if (!value.trim()) return { code: LANDLORD_ID_REQUIRED, message: LANDLORD_ID_MESSAGES.missing };
+  const problem = identityNumberProblem(value, nationality);
+  return problem ? { code: LANDLORD_ID_INVALID, message: LANDLORD_ID_MESSAGES[problem] } : null;
+}

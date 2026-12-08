@@ -1,3 +1,4 @@
+import type { CountTemplate } from "./template";
 import type { ContractCopy } from './locales/contracts/th';
 import type { LegalCopy } from './locales/legal/th';
 import type { WebSessionCopy } from './locales/web-session/th';
@@ -508,6 +509,13 @@ export interface TranslationSchema {
     };
     dealOverview: {
       title: string;
+      dealCreator: string;
+      requestHandler: string;
+      offerCreator: string;
+      offerConfirmationRecorder: string;
+      bookingCreator: string;
+      documentCreator: string;
+      actorMissing: string;
       loadError: string;
       progress: string;
       next: string;
@@ -618,7 +626,7 @@ export interface TranslationSchema {
     workspaceLabel: string;
     main: string;
     /** C2.4: NESTYK's deals on self owner rooms, worked on the agent's pages. */
-    deals: { leads: string; tenants: string; createDeal: string; createDealFailed: string };
+    deals: { group: string; menu: string; leads: string; tenants: string; createDeal: string; createDealFailed: string };
     /** Admin web: viewing request queue (plan step 3, Mos 24 Nov 2026). */
     viewing: {
       menu: string;
@@ -771,8 +779,12 @@ export interface TranslationSchema {
     addListing: string;
     comingSoon: string;
     demoNote: string;
+    /** Banner when the rooms are the owner's real rooms but other sections are still demo. */
+    demoNoteMixed: string;
+    /** Tag on a Dashboard section that still shows demo data. */
+    sampleTag: string;
     myRooms: string;
-    roomCount: string;
+    roomCount: CountTemplate;
     occupiedCount: string;
     vacantCount: string;
     roomState: { occupied: string, listed: string, unlisted: string };
@@ -784,7 +796,7 @@ export interface TranslationSchema {
     rentTitle: string;
     received: string;
     outstanding: string;
-    rentState: { paid: string, due: string, overdue: string };
+    rentState: { paid: string, due: string, overdue: string, awaiting_review: string };
     noRent: string;
     todoTitle: string;
     todo: { overdue_rent: string, new_interest: string, awaiting_signature: string, renewal: string };
@@ -809,6 +821,7 @@ export interface TranslationSchema {
     colRent: string;
     colStatus: string;
     status: { active: string; ending_soon: string; awaiting_signature: string; processing: string; ended: string };
+    awaitingLeaseReview: string;
     signFailed: string;
     /** The confirm button while the signature goes to the API. */
     signSending: string;
@@ -856,6 +869,7 @@ export interface TranslationSchema {
     signing: string;
     signerOwner: string;
     signerBroker: string;
+    signerNestyk: string;
     signedOn: string;
     notSigned: string;
     signAction: string;
@@ -915,6 +929,7 @@ export interface TranslationSchema {
     prevMonth: string;
     nextMonth: string;
     empty: string;
+    billNotIssued: string;
   };
   selfOwnerRooms: {
     title: string;
@@ -932,6 +947,8 @@ export interface TranslationSchema {
     resultCount: string;
     createTitle: string;
     editTitle: string;
+    createHubHint: string;
+    editHubHint: string;
     edit: string;
     viewDetail: string;
     savedDemo: string;
@@ -952,6 +969,9 @@ export interface TranslationSchema {
     privateHint: string;
     /** Saved through the self owner API. */
     saved: string;
+    invalidArea: string;
+    invalidFloor: string;
+    invalidRent: string;
     publishNeedsPhotos: string;
     listedNeedsPhotos: string;
     /** Room detail internal card for the owner (no team, no share page). */
@@ -1000,7 +1020,7 @@ export interface TranslationSchema {
         stateDone: string;
         stateOverdue: string;
         dayTitle: string;
-        monthCount: string;
+        monthCount: CountTemplate;
         searchPlaceholder: string;
         searchLabel: string;
         searchScope: string;
@@ -1077,6 +1097,8 @@ export interface TranslationSchema {
       reserveTaken: string;
       reservedTitle: string;
       reservedNext: string;
+      reservedNextBroker: string;
+      continueToBroker: string;
       reservedNeedsEmail: string;
       reservedNeedsIdentity: string;
       continueToLetter: string;
@@ -1164,9 +1186,9 @@ export interface TranslationSchema {
         placeholderNote: string;
         roomSummary: string;
         roomNoLease: string;
-        contractsCount: string;
-        contractsUntil: string;
-        contractsNone: string;
+        documentsCount: CountTemplate;
+        documentsUntil: CountTemplate;
+        documentsNone: string;
         pillContractActive: string;
         pillContractPending: string;
         billsClear: string;
@@ -1256,6 +1278,7 @@ export interface TranslationSchema {
         confirmedNotice: string;
         history: string;
         reservationFee: string;
+        depositPaid: string;
         hasSlip: string;
         receiptIssued: string;
         historyEmpty: string;
@@ -1326,8 +1349,8 @@ export interface TranslationSchema {
         ctaRenewal: string;
         workEmpty: string;
         workEmptyFilter: string;
-        groupCount: string;
-        groupToggle: string;
+        groupCount: CountTemplate;
+        groupToggle: CountTemplate;
         noProject: string;
         filterAll: string;
         filterSigning: string;
@@ -1491,7 +1514,7 @@ export interface TranslationSchema {
       matchLabel: string;
       /** Ring caption when the last match run found no rooms */
       matchNone: string;
-      matchRooms: string;
+      matchRooms: CountTemplate;
       matchNeedsInfo: string;
       matchScoreA11y: string;
       tabProfile: string;
@@ -1629,7 +1652,7 @@ export interface TranslationSchema {
       matchStale: string;
       matchRunError: string;
       matchNotRun: string;
-      matchEmptyScore: string;
+      matchEmptyScore: CountTemplate;
       matchClear: string;
       matchClearConfirm: string;
       matchClearError: string;
@@ -1681,7 +1704,7 @@ export interface TranslationSchema {
         minScore: string;
         maxResults: string;
         percent: string;
-        rooms: string;
+        rooms: CountTemplate;
         saveError: string;
         summary: string;
         scoreLoose: string;
@@ -1960,25 +1983,45 @@ export interface TranslationSchema {
       witnessRequired: string;
       witnessSignTitle: string;
       signFor: string;
-      shareSign: string;
-      shareSignMessage: string;
-      shareSignSend: string;
-      shareSignSent: string;
-      shareSignSuccess: string;
-      shareSignError: string;
       reservationNeedsBroker: string;
       reservationNoReadyTenant: string;
       candidateNeedsBroker: string;
-      shareSignChoose: string;
-      shareSignLinkOnly: string;
-      shareSignApp: string;
       shareSignLink: string;
-      shareSignLinkMessage: string;
       shareSignLinkReady: string;
-      shareSignLinkNotSent: string;
       shareSignLinkCopy: string;
       shareSignLinkError: string;
       shareSignDelivered: string;
+      publicSign: {
+        title: string;
+        loading: string;
+        notFound: string;
+        expired: string;
+        loadFailed: string;
+        retry: string;
+        contract: string;
+        party: string;
+        expires: string;
+        documents: string;
+        open: string;
+        read: string;
+        readRequired: string;
+        signature: string;
+        clear: string;
+        sign: string;
+        saving: string;
+        confirm: string;
+        done: string;
+        signedAt: string;
+        submitFailed: string;
+        documentsChanged: string;
+        conflict: string;
+        closed: string;
+        appointment: string;
+        booking_payment: string;
+        attachments: string;
+        language: string;
+        formKinds: Record<'reservation' | 'lease' | 'broker_appointment' | 'renewal', string>;
+      };
       closeContract: {
         action: string;
         hint: string;
@@ -2012,6 +2055,10 @@ export interface TranslationSchema {
         doneAfterEnd: string;
       };
       attachmentReview: {
+        coBrokeTitle: string;
+        coBrokeRequired: string;
+        coBrokeCorrectionHint: string;
+        attachCoBroke: string;
         pending: string;
         accepted: string;
         rejected: string;
@@ -2532,8 +2579,8 @@ export interface TranslationSchema {
       search: string;
       searchRooms: string;
       all: string;
-      allLoaded: string;
-      results: string;
+      allLoaded: CountTemplate;
+      results: CountTemplate;
       viewRoom: string;
       backToRooms: string;
       details: string;

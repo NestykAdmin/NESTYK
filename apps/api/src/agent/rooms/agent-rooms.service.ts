@@ -21,6 +21,8 @@ import { MasterRoomStatusEntity } from '../../entities/master-room-status.entity
 import { MasterLayoutEntity } from '../../entities/master-layout.entity';
 import { MasterFacilityEntity } from '../../entities/master-facility.entity';
 import { RentRoomEntity } from '../../entities/rent-room.entity';
+import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
+import { dropPropertyIfUnused } from '../../common/unused-properties';
 import { RentRoomContactEntity } from '../../entities/rent-room-contact.entity';
 import { RentRoomPriceEntity } from '../../entities/rent-room-price.entity';
 import { RoomMediaEntity } from '../../entities/room-media.entity';
@@ -52,21 +54,19 @@ export class AgentRoomsService {
   ) {}
 
   async listProperties(agentId: number) {
-    // Reuse any property previously linked to this agent's scout rooms,
-    // plus all properties for greenfield simplicity (wizard picker).
-    const used = await this.dataSource.query(
+    // Only the buildings of this agent's own scout rooms (QA item 12): never another account's address or coordinates.
+    return this.dataSource.query(
       `
       SELECT DISTINCT p.*
       FROM properties p
       INNER JOIN rent_rooms r ON r.properties_id = p.id
       WHERE r.is_scout_room = TRUE
         AND r.created_by_user_id = $1
+        AND NOT EXISTS (SELECT 1 FROM self_owner_rooms s WHERE s.properties_id = p.id)
       ORDER BY p.name ASC
       `,
       [agentId],
     );
-    if (used.length) return used;
-    return this.propertiesRepo.find({ order: { name: 'ASC' }, take: 100 });
   }
 
   async listPropertyTypes() {
@@ -213,7 +213,7 @@ export class AgentRoomsService {
       }
       await this.photos.validateRoomPhotos(agent.id, body.medias!.filter((m) => !oldUrls.has(m.mediaUrl)), baseUrl);
       const contactIds = await this.resolveContactIds(manager, agent.id, body);
-      const propertyId = await this.resolvePropertyForSave(manager, body, existing);
+      const propertyId = await this.resolvePropertyForSave(manager, agent.id, body, existing);
       const priceRows = await this.resolvePrices(manager, body.prices ?? []);
       const roomType = await this.resolveRoomType(manager, body.roomTypeId);
       const listingSource = await this.resolveListingSource(manager, body.listingSourceCode);
@@ -280,6 +280,8 @@ export class AgentRoomsService {
         view_count: existing?.view_count ?? 0,
       });
       const saved = await manager.save(room);
+      // A changed address leaves the old building row unused: it goes unless another room still uses it.
+      if (existing && existing.properties_id !== propertyId) await dropPropertyIfUnused(manager, existing.properties_id);
       if (existing) {
         await manager.delete(RentRoomPriceEntity, { rent_room_id: saved.id });
         await manager.delete(RoomLayoutValueEntity, { rent_room_id: saved.id });
@@ -714,7 +716,7 @@ export class AgentRoomsService {
     });
   }
 
-  private async resolvePropertyForSave(manager: DataSource['manager'], body: CreateRoomBody, existing: RentRoomEntity | null) {
+  private async resolvePropertyForSave(manager: DataSource['manager'], agentId: number, body: CreateRoomBody, existing: RentRoomEntity | null) {
     if (existing && body.property && !body.propertyId) {
       const current = await manager.findOne(PropertyEntity, { where: { id: existing.properties_id } });
       const p = body.property;
@@ -726,17 +728,23 @@ export class AgentRoomsService {
         (current.longitude == null ? null : Number(current.longitude)) === (p.longitude ?? null)) return current.id;
       // Changed address gets its own property; never mutate a property shared by another room.
     }
-    return this.resolvePropertyId(manager, body);
+    return this.resolvePropertyId(manager, agentId, body, existing);
   }
 
   private async resolvePropertyId(
     manager: DataSource['manager'],
+    agentId: number,
     body: CreateRoomBody,
+    room: RentRoomEntity | null,
   ): Promise<number> {
     if (body.propertyId) {
-      const existing = await manager.findOne(PropertyEntity, {
-        where: { id: body.propertyId },
-      });
+      // QA addendum 3: only the room's own building or one of this agent's scout rooms, never a self owner's
+      // building (else saving would hand back its address and coordinates). Any other id reads as not found.
+      const id = body.propertyId;
+      const allowed = (room != null && Number(room.properties_id) === Number(id)) || (
+        !!await manager.findOne(RentRoomEntity, { where: { properties_id: id, created_by_user_id: agentId, is_scout_room: true } }) &&
+        !await manager.findOne(SelfOwnerRoomEntity, { where: { properties_id: id } }));
+      const existing = allowed ? await manager.findOne(PropertyEntity, { where: { id } }) : null;
       if (!existing) {
         throw new NotFoundException('propertyId not found');
       }

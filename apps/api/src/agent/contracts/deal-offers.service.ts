@@ -11,6 +11,7 @@ import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
 import type {
   DealOffer,
   DealOfferConfirmationMethod,
+  DealOfferDefaults,
   DealOfferRevision,
   DealOfferStatus,
   DealOfferTerms,
@@ -23,12 +24,17 @@ import { ContractDocumentStorageService } from "./contract-document-storage.serv
 import { CLOSED_CONTRACT, formKindOf, paidReservationAmount, refreshDealDrafts, type DraftFiles } from "./offer-drafts";
 import { LeadEntity } from "../../entities/lead.entity";
 import { RentRoomEntity } from "../../entities/rent-room.entity";
+import { RentRoomPriceEntity } from "../../entities/rent-room-price.entity";
+import { SelfOwnerRoomPriceEntity } from "../../entities/self-owner-room-price.entity";
+import { pickLeaseRentFromRoom } from "./lease-agreement";
+import { bangkokDate } from "./reservation-letter";
 import { UserEntity } from "../../entities/user.entity";
 import { AgreementTemplateEntity } from "../../entities/agreement-template.entity";
 import { AgreementDocumentEntity } from "../../entities/agreement-document.entity";
 import { contractAmount } from "./contract-money";
 import { asIsoDate, isIsoDate, leaseTermEnd } from "./lease-term";
 import { roomRowScope, userIdOf, type DealActor } from "../deal-scope";
+import { ALL_OWNER_ROOMS, ownerRoomKindAllowed, type OwnerRoomScope } from "./owner-room-scope";
 
 /**
  * D2 (AC-2.1 to 2.4, round 1, Aof 22 Oct 2026): the terms agreed for a lead and a room. The landlord confirms them
@@ -293,7 +299,8 @@ export function serializeDealOffer(row: DealOfferEntity, lead?: LeadEntity | nul
     confirmationMethod: row.confirmation_method,
     confirmationNote: row.confirmation_note,
     confirmedByName: fullName(confirmedBy),
-    landlordInApp: ref.kind === "self_owner" ? selfOwnerRoom != null : room?.owner_id != null,
+    // Jom with QA, 4 Dec 2026: a self owner does not confirm in the app (view and sign only); NESTYK records it.
+    landlordInApp: ref.kind === "self_owner" ? false : room?.owner_id != null,
     closedAt: iso(row.closed_at),
   };
 }
@@ -374,6 +381,40 @@ export class DealOffersService {
       where: { lead_id: leadId, ...roomRowScope(agentId) }, order: { id: "DESC" },
     });
     return Promise.all(rows.map((row) => this.view(row)));
+  }
+
+  /**
+   * QA items 5 and 6 (Dec 2026): what a new offer starts with, so the booking sheet is not blank. The rent, term and
+   * deposit come from the room's prices (the lead's lease length picks the row, as the lease defaults do), the start
+   * from the lead's planned move-in when it is not past, the contract date is today and the due day is the start's
+   * day of the month. Blank when unknown; the agent can change all of them.
+   */
+  async defaultsFor(agentId: DealActor | number, leadId: number, roomId: number): Promise<DealOfferDefaults> {
+    const lead = await this.db.getRepository(LeadEntity).findOneBy({ id: leadId, ...roomRowScope(agentId) });
+    if (!lead) throw new NotFoundException("ไม่พบ Lead ที่คุณมีสิทธิ์จัดการ");
+    const ref = actorRoomRef(agentId, roomId);
+    const room = await findDealRoom(this.db.manager, agentId, ref);
+    if (!room) throw new NotFoundException("ไม่พบห้องที่คุณมีสิทธิ์จัดการ");
+    const price_rows = ref.kind === "agent"
+      ? await this.db.getRepository(RentRoomPriceEntity).find({ where: { rent_room_id: ref.id }, relations: { contract_type: true } })
+      : await this.db.getRepository(SelfOwnerRoomPriceEntity).find({ where: { room_id: ref.id }, relations: { contract_type: true } });
+    const picked = pickLeaseRentFromRoom(
+      { price_rows, advance_rent_months: room.advance_rent_months, deposit_months: room.deposit_months },
+      lead.lease_duration_months,
+    );
+    const rent = Number(picked.monthlyRent);
+    const depositMonths = picked.depositMonths === "" ? NaN : Number(picked.depositMonths);
+    const today = bangkokDate();
+    const moveIn = asIsoDate(lead.move_in_plan);
+    const startDate = isIsoDate(moveIn) && moveIn >= today ? moveIn : "";
+    return {
+      monthlyRent: picked.monthlyRent,
+      termMonths: picked.termMonths,
+      startDate,
+      depositAmount: picked.monthlyRent && Number.isFinite(depositMonths) ? String(rent * depositMonths) : "",
+      contractDate: today,
+      rentDueDay: startDate ? String(Number(startDate.slice(8, 10))) : "",
+    };
   }
 
   async create(agentId: DealActor | number, input: unknown): Promise<DealOffer> {
@@ -493,8 +534,10 @@ export class DealOffersService {
       const row = await this.locked(manager, agentId, id, ["draft"], input);
       // Only a room with a landlord account can be confirmed in the app; otherwise the agent records it.
       const ref = requireDealRoomRef(row);
-      // C2.2: a self owner room's owner is the app account that listed it.
-      const room = ref.kind === "agent" ? await manager.findOneBy(RentRoomEntity, { id: ref.id }) : null;
+      // Jom with QA, 4 Dec 2026: a self owner only views and signs; NESTYK confirms with the owner and records it.
+      if (ref.kind === "self_owner")
+        throw new BadRequestException({ code: "OFFER_NO_LANDLORD_APP", message: "ห้องที่เจ้าของลงเอง ให้ NESTYK ยืนยันกับเจ้าของแล้วบันทึกการยืนยันแทน" });
+      const room = await manager.findOneBy(RentRoomEntity, { id: ref.id });
       if (ref.kind === "agent" && room?.owner_id == null)
         throw new BadRequestException({ code: "OFFER_NO_LANDLORD_APP", message: "ผู้ให้เช่าของห้องนี้ไม่มีบัญชีในแอป กรุณาบันทึกการยืนยันแทน" });
       await manager.update(DealOfferEntity, { id }, { status: "awaiting_landlord", sent_at: new Date() });
@@ -537,31 +580,34 @@ export class DealOffersService {
     return this.view(row);
   }
 
-  /** The landlord's offers to confirm, and the ones already confirmed, for rooms the landlord owns. */
-  async listForLandlord(userId: number): Promise<DealOffer[]> {
+  /**
+   * The landlord's offers to confirm, and the ones already confirmed, for rooms an agent listed for the landlord.
+   * Review R4: `scope` = the caller's roles; only the landlord role (agent rooms) has offers here.
+   * Jom with QA, 4 Dec 2026: a self owner only views and signs, so the offers on its own rooms are never listed to
+   * it; NESTYK confirms the terms with the owner and records that (recordConfirmation).
+   */
+  async listForLandlord(userId: number, scope: OwnerRoomScope = ALL_OWNER_ROOMS): Promise<DealOffer[]> {
+    if (!scope.agentRooms) return [];
     const rooms = await this.db.getRepository(RentRoomEntity).find({ where: { owner_id: userId } });
-    // C2.2: and the self owner's own rooms, whose deals NESTYK works.
-    const ownRooms = await this.db.getRepository(SelfOwnerRoomEntity).find({ select: { id: true }, where: { owner_user_id: userId } });
-    if (!rooms.length && !ownRooms.length) return [];
-    const statuses = In(["awaiting_landlord", "confirmed"]);
+    if (!rooms.length) return [];
     const rows = await this.db.getRepository(DealOfferEntity).find({
-      where: [
-        ...(rooms.length ? [{ rent_room_id: In(rooms.map((room) => room.id)), status: statuses }] : []),
-        ...(ownRooms.length ? [{ self_owner_room_id: In(ownRooms.map((room) => room.id)), status: statuses }] : []),
-      ],
+      where: { rent_room_id: In(rooms.map((room) => room.id)), status: In(["awaiting_landlord", "confirmed"]) },
       order: { id: "DESC" },
     });
     return Promise.all(rows.map(async (row) => landlordDealOffer(await this.view(row))));
   }
 
-  async confirmAsLandlord(userId: number, id: number, input: unknown): Promise<DealOffer> {
+  async confirmAsLandlord(userId: number, id: number, input: unknown, scope: OwnerRoomScope = ALL_OWNER_ROOMS): Promise<DealOffer> {
     const b = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
     if (Object.keys(b).some((key) => key !== "revision")) throw new BadRequestException("ข้อมูลการยืนยันมีฟิลด์ที่ไม่รองรับ");
     const revision = revisionOf(input);
     const row = await this.db.transaction(async (manager) => {
       const row = await manager.findOne(DealOfferEntity, { where: { id }, lock: { mode: "pessimistic_write" } });
-      // Someone else's offer reads as missing, so its existence does not leak; C2.2: also the self owner's rooms.
-      if (!row || (await landlordOf(manager, row)) !== userId) throw new NotFoundException("ไม่พบข้อเสนอ");
+      // Someone else's offer reads as missing, so its existence does not leak. Jom with QA, 4 Dec 2026: an offer on a
+      // self owner room is never the owner's to confirm (NESTYK records it), whatever roles the account has.
+      if (!row || requireDealRoomRef(row).kind === "self_owner" || !ownerRoomKindAllowed("agent", scope) ||
+        (await landlordOf(manager, row)) !== userId)
+        throw new NotFoundException("ไม่พบข้อเสนอ");
       if (row.status !== "awaiting_landlord")
         throw new ConflictException({
           code: "OFFER_LOCKED",

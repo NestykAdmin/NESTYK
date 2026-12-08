@@ -30,6 +30,7 @@ function roomFromSummary(row: RoomSummary): SelfOwnerRoom {
     bedrooms: row.bedrooms,
     sizeSqm: row.sizeSqm ?? 0,
     updatedAt: row.updatedAt,
+    ...(row.createdAt ? { createdAt: row.createdAt } : {}),
     coverUrl: row.coverUrl ?? undefined,
   };
 }

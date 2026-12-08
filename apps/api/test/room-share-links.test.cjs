@@ -206,3 +206,28 @@ test('expired and revoked links are rejected', async () => {
   links[0].revoked_at = new Date();
   await assert.rejects(() => service.publicResolve(token), /disabled/i);
 });
+
+test('S38 (QA SIT 8 Dec 2026): the public link shows the status from the deals, not the stored "available"', async () => {
+  const room = roomFixture();
+  const token = 'b'.repeat(32);
+  const links = [{
+    id: 1, rent_room_id: 42, created_by_user_id: 7, token_hash: hashShareLinkToken(token),
+    expires_at: new Date('2099-01-01T00:00:00Z'), revoked_at: null, contact_id: 9, created_at: new Date(),
+    share_sections: { photos: true, price: true, facilities: true, location: true, contact: true },
+  }];
+  const service = new RoomShareLinksService(
+    { findOne: async ({ where }) => links.find((l) => l.token_hash === where.token_hash) || null },
+    { findOne: async () => room },
+    { createQueryBuilder: () => ({ getOne: async () => null }) },
+  );
+  // Without a database (unit tests) the stored code stays.
+  assert.equal((await service.publicResolve(token)).roomStatusCode, 'available');
+  service.dealStatus = async (id) => (id === 42 ? { status: 'booked', vacantFrom: null } : undefined);
+  const booked = await service.publicResolve(token);
+  assert.equal(booked.roomStatusCode, 'booked');
+  assert.equal(booked.vacantFrom, null);
+  service.dealStatus = async () => ({ status: 'soon_vacant', vacantFrom: '2027-01-31' });
+  const soon = await service.publicResolve(token);
+  assert.equal(soon.roomStatusCode, 'soon_vacant');
+  assert.equal(soon.vacantFrom, '2027-01-31');
+});

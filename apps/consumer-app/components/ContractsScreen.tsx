@@ -45,6 +45,7 @@ import {
   Platform,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import {
@@ -105,7 +106,7 @@ import {
   returnDepositSlip,
   moveHandoverDue,
   returnReservationSlip,
-  deliverAgentContract,
+  createAgentContractSignInvite,
   previewAgentReservation,
   generateAgentReservation,
   previewAgentBrokerAppointment,
@@ -565,6 +566,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const picking = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const creatingSignLink = useRef(false);
   const [candidates, setCandidates] = useState<ContractCandidate[]>([]);
   // D1: on the global screen, the booked tenants that could start a reservation letter (null until loaded, or if loading fails).
   const [pickerCandidates, setPickerCandidates] = useState<ContractCandidate[] | null>(null);
@@ -587,6 +589,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const noReadyReservationTenant =
     !tenant && !!pickerCandidates && !pickerCandidates.some((c) => !appointmentBlocked(c));
   const [leadId, setLeadId] = useState<number | null>(null);
+  // QA item 8: a self owner room's broker appointment must name its commission (the API checks it too).
+  const selfOwnerDeal = tenant?.selfOwnerRoomId != null;
   // D2: an offer the landlord confirmed for the chosen tenant's room fixes the letter's and the lease's numbers
   // (the API sets them whatever is typed), so those fields are locked here. The room is known from the contract
   // candidates; inside a tenant or an open draft it is not, and then the lead's confirmed offer is the booked room's
@@ -618,6 +622,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const [letter, setLetter] = useState<ReservationLetterInput>(
     emptyReservationLetterForm(),
   );
+  /** S14 (QA SIT 8 Dec 2026): the new letter's landlord is the room's owner read from the room. */
+  const [roomLandlord, setRoomLandlord] = useState(false);
   const [letterErrors, setLetterErrors] = useState<
     Partial<Record<string, string>>
   >({});
@@ -818,6 +824,17 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     } finally {
       setBusy(false);
     }
+  }
+  /** Reads the open contract again (S26: the handover signed by both makes the lease active). */
+  function reloadSelected() {
+    if (!selected) return;
+    void getAgentContract(selected.id)
+      .then((row) => {
+        setSelected(row);
+        setContracts((rows) => rows.map((existing) => existing.id === row.id ? row : existing));
+      })
+      .catch((e) => setError(message(e)));
+    onChanged?.();
   }
   async function createBookingInvoice() {
     if (!selected || busy) return;
@@ -1030,6 +1047,12 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     selected.leaseAgreementStatus === "ready";
   const draftCancelled = selected?.status === "cancelled";
   const documentLocked = reservationLocked || brokerLocked || leaseLocked || draftCancelled;
+  // S49 (QA SIT 8 Dec 2026): once nobody can sign, the signing hints go; a cancelled or ended contract
+  // says so in place of "create the document".
+  const signingOver = !!selected && (signingLocked(selected.status) || documentLocked);
+  const contractClosed =
+    selected?.status === "cancelled" || selected?.status === "expired" || selected?.status === "terminated";
+  const closedNotice = selected?.status === "cancelled" ? sc.cancelledNoGenerate : sc.endedNoGenerate;
   const attachmentsRequired =
     !!selected &&
     (selected.formKind === "reservation" || selected.formKind === "lease");
@@ -1071,43 +1094,26 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       ? contract.ownerDeliveredAt
       : contract.tenantDeliveredAt;
   }
-  function confirmShare(party: ContractParty) {
-    if (!selected || busy || documentLocked || !attachmentsReady) return;
-    // The contract goes to the party's account once, and they sign in the app (signing by link was removed, 21 Oct 2026).
-    if (partyDeliveredAt(selected, party)) return;
-    const label = party === "owner" ? docs.owner : docs.tenant;
-    Alert.alert(docs.shareSign, docs.shareSignMessage.replace("{party}", label), [
-      { text: t.common.cancel, style: "cancel" },
-      { text: docs.shareSignSend, onPress: () => void shareSignInvite(party) },
-    ]);
-  }
-  async function shareSignInvite(party: ContractParty) {
-    if (!selected || busy || documentLocked || !attachmentsReady) return;
-    if (partyDeliveredAt(selected, party)) return;
-    const contractId = selected.id;
+  async function copySignInvite(party: ContractParty) {
+    if (!selected || busy || documentLocked || signingLocked(selected.status) || creatingSignLink.current) return;
+    if (party === "owner" ? selected.ownerSignedAt : selected.tenantSignedAt) return;
+    creatingSignLink.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const sent = await deliverAgentContract(contractId, party);
-      const stamp = (contract: AgentContract): AgentContract =>
-        contract.id !== contractId
-          ? contract
-          : {
-              ...contract,
-              ownerDeliveredAt:
-                party === "owner" ? sent.deliveredAt : contract.ownerDeliveredAt,
-              tenantDeliveredAt:
-                party === "tenant"
-                  ? sent.deliveredAt
-                  : contract.tenantDeliveredAt,
-            };
-      setSelected((current) => (current ? stamp(current) : current));
-      setContracts((rows) => rows.map(stamp));
-      setNotice(party === "owner" ? cn.sharedOwner : cn.sharedTenant);
+      const { url, expiresAt } = await createAgentContractSignInvite(selected.id, party, locale);
+      const copied = await Clipboard.setStringAsync(url).catch(() => false);
+      const values = {
+        party: party === "owner" ? docs.owner : docs.tenant,
+        time: new Date(expiresAt).toLocaleString(localeTag(locale), { dateStyle: "medium", timeStyle: "short" }),
+        url,
+      };
+      setNotice(fillTemplate(copied ? docs.shareSignLinkReady : docs.shareSignLinkCopy, values));
     } catch (e) {
-      setError(localizedError(e, docs.shareSignError, locale));
+      setError(localizedError(e, docs.shareSignLinkError, locale));
     } finally {
+      creatingSignLink.current = false;
       setBusy(false);
     }
   }
@@ -1357,6 +1363,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       notes: source?.notes ?? "",
     });
     setLetter(emptyReservationLetterForm());
+    setRoomLandlord(false);
     setLetterErrors({});
     setBrokerForm(emptyBrokerAppointmentForm());
     setBrokerErrors({});
@@ -1406,6 +1413,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         try {
           const defaults = await getReservationDefaults(initialLead);
           setLetter(defaults);
+          setRoomLandlord(Boolean(defaults.landlordName.trim()));
           setForm((current) => ({
             ...current,
             startDate: defaults.issueDate || current.startDate,
@@ -1513,6 +1521,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         reservationFee: String(latest.reservationFee ?? ""),
         notes: latest.notes ?? "",
       });
+      setRoomLandlord(false);
       setLetter({
         ...emptyReservationLetterForm(),
         ...((latest.data
@@ -1629,7 +1638,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         setError(cn.selectTenant);
         return;
       }
-      const fieldErrors = brokerAppointmentFieldErrors(brokerForm, tc.validation);
+      const fieldErrors = brokerAppointmentFieldErrors(brokerForm, tc.validation, { requireCommission: selfOwnerDeal });
       if (Object.keys(fieldErrors).length) {
         setBrokerErrors(fieldErrors);
         setError(cn.brokerRequired);
@@ -1808,6 +1817,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       onChanged?.();
       setLeadId(null);
       setLetter(emptyReservationLetterForm());
+    setRoomLandlord(false);
       setLetterErrors({});
       setBrokerForm(emptyBrokerAppointmentForm());
       setBrokerErrors({});
@@ -2177,6 +2187,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                     void getReservationDefaults(c.leadId)
                       .then((defaults) => {
                         setLetter(defaults);
+                        setRoomLandlord(Boolean(defaults.landlordName.trim()));
                         setForm((current) => ({
                           ...current,
                           startDate: defaults.issueDate || current.startDate,
@@ -2268,6 +2279,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             <>
               <ReservationLetterFields
                 lockedKeys={offerLocked ? OFFER_RESERVATION_LOCKED_KEYS : undefined}
+                roomLandlord={roomLandlord}
                 step={creationStep}
                 onStepChange={changeCreationStep}
                 value={letter}
@@ -2299,7 +2311,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 onChange={(next) => {
                   setBrokerForm(next);
                   if (Object.keys(brokerErrors).length)
-                    setBrokerErrors(brokerAppointmentFieldErrors(next, tc.validation));
+                    setBrokerErrors(brokerAppointmentFieldErrors(next, tc.validation, { requireCommission: selfOwnerDeal }));
                 }}
                 disabled={busy}
                 errors={brokerErrors}
@@ -2551,6 +2563,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   if (selected && financialKind && !draftCancelled && !["expired", "terminated"].includes(selected.status))
     return <FinancialDocumentForm key={`${selected.id}:${financialKind}`} contractId={selected.id} kind={financialKind} payer={tenantPayer}
       landlordReceipt={financialKind === "receipt" && selected.formKind === "reservation" ? "reservation" : undefined}
+      slipOnFile={financialKind === "receipt" && !!selected.reservationPayment?.paymentSlipUrl}
       onBack={() => setFinancialKind(null)}
       onStandaloneCreated={(invoice) => {
         setInvoices((rows) => [
@@ -2577,7 +2590,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         ) : button(sc.backToContracts, back)}
         {errorView}
         {!!notice && (
-          <Text accessibilityRole="alert" style={[s.body, { color: accentText }]}>
+          <Text accessibilityRole="alert" selectable style={[s.body, { color: accentText }]}>
             {notice}
           </Text>
         )}
@@ -2661,7 +2674,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           // D5 (AC-C.1 to C.4): cancel the deal before the handover; once cancelled, the money and the refund.
           <View style={[s.card, card]}>
             <DealCancellationCard
-              key={selected.id}
+              key={`cancel:${selected.id}`}
               contract={selected}
               busy={busy}
               today={bangkokToday()}
@@ -2719,8 +2732,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           </>],
           ["side", <>
         {canCloseContract(selected) && (
+          // S12 (QA SIT 8 Dec 2026): keys unique among the detail's cards; a shared key made React keep stale copies.
           <ContractCloseCard
-            key={selected.id}
+            key={`close:${selected.id}`}
             contract={selected}
             disabled={busy}
             onClosed={(result) => {
@@ -2993,7 +3007,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             onOpen={(kind) => {
               const deposit = selected.depositPayment;
               const url = kind === "deposit-invoice" ? deposit?.invoiceUrl : kind === "deposit-receipt" ? deposit?.receiptUrl : deposit?.paymentSlipUrl;
-              if (url) openDocumentPreview(kind === "deposit-invoice" ? tc.common.paymentDocuments.invoice : kind === "deposit-receipt" ? tc.common.paymentDocuments.receipt : tc.common.paymentDocuments.paymentSlip, url, kind === "deposit-payment-slip" ? "payment_slip" : kind === "deposit-invoice" ? "invoice" : "receipt");
+              if (url) openDocumentPreview(kind === "deposit-invoice" ? tc.deposit.invoiceTitle : kind === "deposit-receipt" ? tc.deposit.receiptTitle : tc.common.paymentDocuments.paymentSlip, url, kind === "deposit-payment-slip" ? "payment_slip" : kind === "deposit-invoice" ? "invoice" : "receipt");
             }}
             onIssueReceipt={() => { setError(""); setPayingDeposit(true); }}
             onIssueInvoice={() => void issueDepositInvoice()}
@@ -3033,6 +3047,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             mode="agent"
             defaultDate={selected.startDate}
             refreshKey={`${selected.status}:${selected.leaseAgreementStatus}:${selected.depositPayment?.status ?? ""}`}
+            onSigned={reloadSelected}
           />
         )}
         {(selected.formKind === "lease" || selected.formKind === "renewal") && (
@@ -3043,6 +3058,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             kind="move_out"
             defaultDate={selected.endDate ?? undefined}
             refreshKey={`${selected.status}:${selected.endDate ?? ""}`}
+            onSigned={reloadSelected}
           />
         )}
         {(selected.formKind === "lease" || selected.formKind === "renewal") && (
@@ -3051,7 +3067,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         {(selected.formKind === "reservation" ||
           selected.formKind === "lease") && (
           <AgreementAttachments
-            key={selected.id}
+            key={`attachments:${selected.id}`}
             contractId={selected.id}
             formKind={selected.formKind}
             onReadinessChange={setAttachmentReadiness}
@@ -3062,12 +3078,12 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           ["side", <>
         <View style={[s.card, card]}>
           <Text style={[s.subtitle, title]}>{docs.signatories}</Text>
-          {attachmentsRequired && !attachmentsReady ? (
+          {attachmentsRequired && !attachmentsReady && !signingOver ? (
             <Text style={[s.small, muted]}>
               {sc.attachBeforeSigning}
             </Text>
           ) : null}
-          {attachmentReadiness?.contractId === selected.id && partyMeta(selected).some((party) => !party.signed) ? (
+          {!signingOver && attachmentReadiness?.contractId === selected.id && partyMeta(selected).some((party) => !party.signed) ? (
             <RejectedAttachmentsNotice items={attachmentReadiness.rejected} />
           ) : null}
           {partyMeta(selected).map((party) => (
@@ -3082,10 +3098,11 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 {!!party.signed && !!signatureChannelText(signatureLog, party.key, docs) && (
                   <Text style={[s.small, muted]}>{signatureChannelText(signatureLog, party.key, docs)}</Text>
                 )}
-                {!party.signed && bookingPaymentBlocksSigning(selected, party.key) && (
+                {!party.signed && !signingOver && bookingPaymentBlocksSigning(selected, party.key) && (
                   <Text style={[s.small, muted]}>{t.mobile.partyContracts.bookingPaymentBeforeSigning}</Text>
                 )}
                 {!party.signed &&
+                  !signingOver &&
                   (party.key === "owner" || party.key === "tenant") &&
                   !!partyDeliveredAt(selected, party.key) && (
                     <Text style={[s.small, muted]}>{docs.shareSignDelivered}</Text>
@@ -3114,16 +3131,10 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                     <MobileButton
                       variant="outline"
                       style={s.shareButton}
-                      disabled={
-                        busy ||
-                        !attachmentsReady ||
-                        !!partyDeliveredAt(selected, party.key)
-                      }
-                      onPress={() => confirmShare(party.key === "owner" ? "owner" : "tenant")}
+                      disabled={busy}
+                      onPress={() => copySignInvite(party.key === "owner" ? "owner" : "tenant")}
                     >
-                      {partyDeliveredAt(selected, party.key)
-                        ? docs.shareSignSent
-                        : docs.shareSign}
+                      {docs.shareSignLink}
                     </MobileButton>
                   )}
                   <MobileButton
@@ -3151,6 +3162,16 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 )}
                 {!witnessEntry && <Text style={[s.small, muted]}>{docs.witnessHint}</Text>}
               </View>
+              {witnessEntry?.signatureUrl ? (
+                <MobileButton
+                  variant="outline"
+                  style={s.signatureButton}
+                  disabled={busy}
+                  onPress={() => setViewSignature({ label: docs.witness, url: witnessEntry.signatureUrl! })}
+                >
+                  {docs.viewSignature}
+                </MobileButton>
+              ) : null}
               {!witnessEntry && signatureLog != null && !signingLocked(selected.status) && !documentLocked ? (
                 <View style={s.partyActions}>
                   <MobileButton
@@ -3188,6 +3209,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>
@@ -3224,6 +3247,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>
@@ -3261,6 +3286,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                   {sc.viewFinal}
                 </MobileButton>
               </>
+            ) : contractClosed ? (
+              <Text style={[s.small, muted]}>{closedNotice}</Text>
             ) : (
               <>
                 <Text style={[s.small, muted]}>
@@ -3642,11 +3669,13 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     setBusy(true);
     try {
       const latest = await getAgentContract(entry.value.id);
-      const url = entry.kind === "booking_receipt" ? latest.receiptUrl : latest.invoiceUrl;
+      const url = entry.kind === "booking_receipt" ? latest.receiptUrl : entry.kind === "reservation_commission" ? latest.commission?.url : latest.invoiceUrl;
       if (entry.kind !== "contract" && !url) throw new Error(entry.kind === "booking_invoice" ? cn.invoiceNotFound : cn.openDocumentFailed);
       setSelected(latest);
       setContracts(current => current.map(item => item.id === latest.id ? latest : item));
-      if (entry.kind !== "contract" && url) {
+      if (entry.kind === "reservation_commission" && url) {
+        openDocumentPreview(`${docs.commissionConfirmation.title} ${latest.commission?.documentNo ?? ""}`.trim(), url, "commission_confirmation");
+      } else if (entry.kind !== "contract" && url) {
         const receipt = entry.kind === "booking_receipt";
         openDocumentPreview(`${receipt ? tc.screen.library.receipt : tc.screen.library.bookingInvoice} ${receipt ? latest.reservationPayment?.receiptDocumentNo : latest.reservationPayment?.invoiceDocumentNo}`, url, receipt ? "receipt" : "invoice");
       }

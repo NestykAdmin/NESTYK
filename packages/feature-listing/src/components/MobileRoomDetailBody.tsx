@@ -10,7 +10,7 @@ import {
 } from '../nearby';
 import { NearbyPlacesMap } from './NearbyPlacesMap';
 import { HeroPhotoPager } from './HeroPhotoPager';
-import type { AgentRoomDetail } from '../agent-room-detail';
+import { roomDetailUid, type AgentRoomDetail } from '../agent-room-detail';
 import { roomStatusLabel } from '../room-status-label';
 import type { RoomShareVisibility } from '../share-completeness';
 import { DEFAULT_ROOM_SHARE_VISIBILITY } from '../share-completeness';
@@ -212,6 +212,7 @@ export function MobileRoomDetailBody({
   const cr = t.agent.createRoom;
   const rd = t.agent.roomDetail;
   const isAgent = mode === 'agent';
+  const uid = isAgent ? roomDetailUid(room) : null;
   const isPreview = mode === 'preview';
   const showPhotos = isAgent || shareVisibility.photos;
   const showPrice = isAgent || shareVisibility.price;
@@ -517,6 +518,12 @@ export function MobileRoomDetailBody({
             </View>
           </View>
 
+          {uid ? (
+            <Text selectable style={styles.metaLine}>
+              {interpolate(rd.listingId, { id: uid })}
+            </Text>
+          ) : null}
+
           {locationLine ? (
             <View style={styles.locationRow}>
               <MobileIcon name="map-pin" size={14} color={tokens.colors.icon.secondary} />
@@ -741,18 +748,6 @@ export function MobileRoomDetailBody({
           ) : (
             <Text style={styles.muted}>{copy.notSpecified}</Text>
           )}
-
-          <Text style={[styles.sectionHeading, { marginTop: 16 }]}>{rd.houseRules}</Text>
-          <View style={styles.rulesRow}>
-            <View style={styles.ruleCard}>
-              <MobileIcon name="paw" size={18} color={tokens.colors.primary} />
-              <Text style={styles.ruleText}>{rd.petsInquire}</Text>
-            </View>
-            <View style={styles.ruleCard}>
-              <MobileIcon name="warning" size={18} color={tokens.colors.primary} />
-              <Text style={styles.ruleText}>{rd.smokingUnspecified}</Text>
-            </View>
-          </View>
         </View>
         ) : null}
 
@@ -902,14 +897,6 @@ export function MobileRoomDetailBody({
           ) : (
             <Text style={styles.muted}>{copy.notSpecified}</Text>
           )}
-
-          {isAgent ? (
-            <View style={styles.metaBox}>
-              <Text style={styles.metaLine}>
-                {interpolate(rd.listingId, { id: `NK-${room.id}` })}
-              </Text>
-            </View>
-          ) : null}
         </View>
         ) : null}
 
@@ -1387,21 +1374,6 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: tokens.colors.textHeading,
   },
-  rulesRow: { flexDirection: 'row', gap: 10 },
-  ruleCard: {
-    flex: 1,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    borderRadius: 12,
-    padding: 12,
-  },
-  ruleText: {
-    fontFamily: tokens.typography.native.body,
-    fontSize: 13,
-    lineHeight: 20,
-    color: tokens.colors.textHeading,
-  },
   mapWrap: { gap: 10, borderRadius: 12, overflow: 'hidden' },
   mapBtn: { alignSelf: 'stretch' },
   nearbyChips: { gap: 8, paddingVertical: 4 },
@@ -1481,12 +1453,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
     color: tokens.colors.textSecondary,
-  },
-  metaBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
   },
   metaLine: {
     fontFamily: tokens.typography.native.body,

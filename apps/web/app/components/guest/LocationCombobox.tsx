@@ -15,7 +15,6 @@ import {
   type RailStation,
 } from '@nestyk/feature-search';
 import {
-  firstSuggestionGroup,
   locationAreas,
   locationSuggestions,
   NEAR_ME_RADIUS_KM,
@@ -65,10 +64,8 @@ interface Props {
   onValueChange: (text: string) => void;
   /** An area, a station, a place or "near me" (after the browser gave the position). Typed text is never a pick. */
   onPick: (choice: LocationChoice) => void;
-  /**
-   * The box shows the place the search already has: Enter then submits the form as before. Otherwise Enter picks the
-   * first suggestion (Mos 27 Nov 2026: no search without a place).
-   */
+  onSubmitKeyword: (keyword: string) => void;
+  /** The box already shows the selected place. */
   picked?: boolean;
   placeholder: string;
   inputClassName: string;
@@ -164,6 +161,10 @@ export function LocationCombobox(props: Props) {
           testId={props.testId ? `${props.testId}.sheet` : undefined}
           mode="sheet"
           onClose={closeSheet}
+          onSubmitKeyword={(keyword) => {
+            closeSheet();
+            props.onSubmitKeyword(keyword);
+          }}
           onPick={(choice) => {
             closeSheet();
             props.onPick(choice);
@@ -179,6 +180,7 @@ function LocationBox({
   value,
   onValueChange,
   onPick,
+  onSubmitKeyword,
   placeholder,
   inputClassName,
   name,
@@ -319,14 +321,6 @@ function LocationBox({
     }
   };
 
-  // Enter without a highlighted suggestion: the first one shown (Mos 27 Nov 2026), never the text as a keyword.
-  const pickFirst = () => {
-    if (!value.trim() || view !== 'list') return;
-    const group = firstSuggestionGroup({ stations: stations.length, areas: areaItems.length, places: places.length });
-    if (group === 'station') pickStation(stations[0].line, stations[0].station);
-    else if (group === 'area') finish({ kind: 'area', slug: areaItems[0].slug });
-    else if (group === 'place') void pickPlace(places[0]);
-  };
   const noMatch = value.trim() !== '' && !stations.length && !areaItems.length && !places.length && !placeLoading;
 
   const stationName = (station: RailStation) => (locale === 'th' ? station.th : station.en);
@@ -556,10 +550,12 @@ function LocationBox({
       onKeyDown={(event) => {
         // Page mode: Escape hides the suggestions and brings back the recent searches and filters (review R3).
         if (mode === 'page' && event.key === 'Escape') setTyping(false);
-        // A highlighted suggestion is Ariakit's to pick; otherwise the first one, and the form is not sent without it.
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing && !picked && !event.currentTarget.getAttribute('aria-activedescendant')) {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.currentTarget.getAttribute('aria-activedescendant')) return;
+        if (!picked && value.trim() && view === 'list') {
           event.preventDefault();
-          pickFirst();
+          setOpen(false);
+          setTyping(false);
+          onSubmitKeyword(value);
         }
       }}
       data-testid={testId}

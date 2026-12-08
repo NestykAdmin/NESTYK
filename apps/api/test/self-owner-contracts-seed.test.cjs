@@ -186,7 +186,7 @@ test('form data is what the agent save path stores, so the party preview can be 
     const form = formOf(c);
     assert.ok(form, `form of ${c.key}`);
     assert.ok(!Object.keys(form).some((key) => key.endsWith('SignaturePng')), 'snapshots drop signature images');
-    const again = { lease: validateLeaseAgreement, renewal: validateLeaseRenewal, broker_appointment: validateBrokerAppointment, reservation: validateReservationLetter }[c.formKind](form);
+    const again = { lease: validateLeaseAgreement, renewal: validateLeaseRenewal, broker_appointment: (f) => validateBrokerAppointment(f, { requireCommission: true }), reservation: validateReservationLetter }[c.formKind](form);
     for (const key of Object.keys(form)) assert.deepEqual(again[key], form[key], `${c.key}.${key} survives the validator`);
   }
   const lease = contracts.find((c) => c.demo === 1);
@@ -250,4 +250,74 @@ test('bills: paid, awaiting review and overdue on the active leases', () => {
   assert.ok(awaiting.length >= 1 && awaiting.every((b) => b.slip_submitted_at && !b.paid_at));
   assert.ok(overdue.length >= 1);
   for (const b of p.bills) if (b.slip_submitted_at) assert.ok(b.slip_submitted_at.slice(0, 10) <= TODAY, 'no slip from the future');
+});
+
+// QA item 9 (Jom 4 Dec 2026): with 6 rooms the seed adds rooms D, E, F for the cases of the QA review, every deal has an
+// offer confirmed by NESTYK, and room C has a slip returned after its due day.
+const sixRooms = [
+  ...rooms,
+  { id: 44, ownerUserId: 9, roomNumber: null, property: 'E2E-SO-DEV-4 Building', monthlyRent: 15000, roomName: 'E2E-SO-DEV-4' },
+  { id: 45, ownerUserId: 9, roomNumber: null, property: 'E2E-SO-DEV-5 Building', monthlyRent: 15000, roomName: 'E2E-SO-DEV-5' },
+  { id: 46, ownerUserId: 9, roomNumber: null, property: 'E2E-SO-DEV-6 Building', monthlyRent: 15000, roomName: 'E2E-SO-DEV-6' },
+];
+
+test('QA item 9: six rooms add the booking letter waiting for 3 signers, the lease waiting for review and the lease with no bill', () => {
+  const p = plan({ rooms: sixRooms });
+  const three = plan();
+  assert.equal(p.contracts.filter((c) => c.roomIndex < 3).length, three.contracts.length, 'rooms A to C as before');
+  const byKey = Object.fromEntries(p.contracts.map((c) => [c.key, c]));
+  const signed = (c) => c.signatures.map((s) => s.party).sort();
+  assert.deepEqual([byKey['reservation-d'].status, signed(byKey['reservation-d']), byKey['reservation-d'].roomIndex], ['awaiting_signatures', ['tenant'], 3]);
+  assert.equal(byKey['broker-d'].status, 'active');
+  assert.deepEqual([byKey['lease-e'].status, signed(byKey['lease-e']), byKey['lease-e'].roomIndex], ['awaiting_agent_review', ['owner', 'tenant'], 4]);
+  assert.deepEqual(signed(byKey['reservation-e']), ['agent', 'owner', 'tenant']);
+  assert.deepEqual([byKey['lease-f'].status, byKey['lease-f'].roomIndex], ['active', 5]);
+  assert.ok(byKey['lease-f'].start_date <= TODAY && byKey['lease-f'].start_date.slice(0, 7) === TODAY.slice(0, 7));
+  const fIndex = p.contracts.indexOf(byKey['lease-f']);
+  assert.equal(p.bills.filter((b) => b.contractIndex === fIndex).length, 0, 'room F has no bill');
+  // One active tenancy per room at most, one open booking per room.
+  for (const i of sixRooms.keys()) assert.ok(p.tenancies.filter((t) => t.roomIndex === i && t.status === 'active').length <= 1);
+  for (const c of p.contracts) for (const s of c.signatures) assert.ok(s.signedAt < `${TODAY}T00:00:00.000Z`);
+});
+
+test('QA item 9: every deal has one offer, confirmed by NESTYK for the owner, on its room', () => {
+  for (const p of [plan(), plan({ rooms: sixRooms })]) {
+    assert.equal(p.offers.length, p.leads.length);
+    for (const o of p.offers) {
+      assert.equal(o.self_owner_room_id, p.leads[o.leadIndex].self_owner_room_id);
+      assert.deepEqual([o.status, o.confirmation_channel, o.confirmation_method, o.confirmed_by_user_id, o.created_by_user_id, o.rent_room_id],
+        ['confirmed', 'agent_recorded', 'phone', 5, 5, null]);
+      assert.ok(o.confirmation_note.trim() && o.contract_date <= o.start_date && Number(o.monthly_rent) > 0);
+      assert.ok(o.confirmed_at.slice(0, 10) < TODAY);
+    }
+  }
+});
+
+test('QA item 6: room C has a slip returned after its due day, still overdue, next to one with no slip', () => {
+  const p = plan();
+  const c = p.contracts.findIndex((x) => x.key === 'lease-c');
+  const bills = p.bills.filter((b) => b.contractIndex === c);
+  const returned = bills.filter((b) => b.slip_return_note);
+  assert.equal(returned.length, 1);
+  assert.ok(returned[0].status === 'pending' && !returned[0].slip && !returned[0].slip_submitted_at && returned[0].grace_until < TODAY);
+  assert.ok(bills.some((b) => b.status === 'pending' && !b.slip && !b.slip_return_note && b.grace_until < TODAY), 'overdue, no slip');
+});
+
+test('--target=dev accepts only NESTYK - Dev and refuses PROD and SIT', () => {
+  const { assertDevTarget, qaRoomsOf, DEV_PROJECT_REF: ref } = require('../scripts/self-owner-contracts-plan.cjs');
+  const supa = `https://${ref}.supabase.co`;
+  assert.deepEqual(assertDevTarget(`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`, supa), { host: `db.${ref}.supabase.co`, port: '5432' });
+  assert.equal(assertDevTarget(`postgresql://postgres.${ref}:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`, supa).port, '6543');
+  for (const [url, s, message] of [
+    ['postgresql://postgres:x@db.htdydxwwroartmnzyjbv.supabase.co:5432/postgres', supa, /PROD/],
+    ['postgresql://postgres.yjzqlqvpbdzopzcvntkv:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres', supa, /SIT/],
+    [`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`, 'https://htdydxwwroartmnzyjbv.supabase.co', /PROD/],
+    ['postgresql://postgres:x@127.0.0.1:54422/postgres', supa, /not the NESTYK - Dev database/],
+    [`postgresql://postgres:x@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`, supa, /not the NESTYK - Dev database/],
+    [`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres?host=evil.example`, supa, /override/],
+    [`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`, 'http://127.0.0.1:54421', /not the NESTYK - Dev project/],
+    [`postgresql://postgres:x@db.${ref}.supabase.co:5432/postgres`, '', /required/],
+  ]) assert.throws(() => assertDevTarget(url, s), message, url);
+  const rows = [{ id: 9, room_name: 'E2E-SO-DEV-10' }, { id: 3, room_name: 'My room' }, { id: 5, room_name: 'E2E-SO-DEV-2' }, { id: 4, room_name: ' E2E-SO-DEV-1 ' }];
+  assert.deepEqual(qaRoomsOf(rows).map((r) => r.id), [4, 5, 9]);
 });

@@ -75,7 +75,7 @@ export function sameLateFeeSlip(input: unknown, submittedAt: Date | null) {
     throw new BadRequestException("ไม่พบเวลาของสลิปที่เปิดดู กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง");
   const current = submittedAt ? new Date(submittedAt).toISOString() : null;
   if (!current || seen !== current)
-    throw new ConflictException({ code: "SLIP_CHANGED", message: "ผู้เช่าส่งสลิปใหม่แล้ว กรุณาเปิดดูสลิปล่าสุดก่อนตีกลับ" });
+    throw new ConflictException({ code: "SLIP_CHANGED", message: "ผู้เช่าส่งสลิปใหม่แล้ว กรุณาเปิดดูสลิปล่าสุดก่อนส่งคืนเพื่อแก้ไข" });
 }
 
 /**

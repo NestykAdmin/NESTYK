@@ -6,7 +6,7 @@ import { useLocale } from '../GuestLocaleProvider';
 import { GUEST_QUICK_FILTERS } from '@nestyk/feature-search';
 import { Link } from '../../../i18n/navigation';
 import { BEDROOM_CHOICES, HOME_PROPERTY_TYPES, searchHrefIfReady, type HomeSearchInput } from '../../../lib/guest-home';
-import { locationPatch, type LocationChoice } from '../../../lib/guest-location';
+import { keywordLocationPatch, locationPatch, type LocationChoice } from '../../../lib/guest-location';
 import { FIND_FROM_SITE } from '../../../lib/guest-recent';
 import { isGuestPageReady, shownQuickFilters } from '../../../lib/guest-site';
 import { SearchIcon } from './GuestIcons';
@@ -51,12 +51,12 @@ export function SearchPanel() {
   };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    // No place yet: "ค้นหา" opens the place list instead of a search without one.
-    if (!place) {
+    const location = place ? locationPatch(place) : keywordLocationPatch(keyword);
+    if (!location) {
       openPlaceBox(`${id}-q`);
       return;
     }
-    go(locationPatch(place));
+    go(location);
   };
   const pickLocation = (choice: LocationChoice) => {
     // Phones show only the keyword row (no search button), so a picked place searches at once; on wider screens it
@@ -116,6 +116,10 @@ export function SearchPanel() {
                 setPlace(null);
               }}
               onPick={pickLocation}
+              onSubmitKeyword={(text) => {
+                const location = keywordLocationPatch(text);
+                if (location) go(location);
+              }}
               picked={place !== null}
               placeholder={copy.search.keywordPlaceholder}
               inputClassName="nk-input nk-input--icon"

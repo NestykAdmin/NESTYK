@@ -46,6 +46,7 @@ test('document viewer: a centred window in the desktop shells, the full-screen p
       assert.equal(el.props.presentationStyle, undefined);
     } else {
       assert.equal(el.props.presentationStyle, 'fullScreen');
+      assert.equal(kids(el)[0].props.style.height, '100dvh');
     }
     assert.deepEqual(seen, [desktop], 'the actions know which layout they are in');
     assert.equal(DocumentPreviewModal({ url: null, title: '', closeLabel: '', closeAccessibilityLabel: '', onClose() {} }).props.visible, false);

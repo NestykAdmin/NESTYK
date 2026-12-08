@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const ts = require('typescript');
 require('reflect-metadata');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(require('node:fs').readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true,emitDecoratorMetadata:true,esModuleInterop:true},fileName:filename}).outputText,filename);
-const { attachmentChecklist, documentsEditable, validateAttachmentInput, AgreementAttachmentsService }=require('../src/agent/contracts/agreement-attachments.service.ts');
+const { attachmentChecklist, documentsEditable, documentsLockReason, validateAttachmentInput, AgreementAttachmentsService }=require('../src/agent/contracts/agreement-attachments.service.ts');
 const { ContractDocumentStorageService }=require('../src/agent/contracts/contract-document-storage.service.ts');
 const { AgreementAttachmentsController }=require('../src/agent/contracts/agreement-attachments.controller.ts');
 const { AuthService }=require('../src/auth/auth.service.ts');
@@ -55,6 +55,16 @@ test('attachments stay editable until the lease is generated (deposit, handover 
   status:'awaiting_agent_review',
   document_url:'7/11/generated/reservation_letter/letter-v1/letter.pdf',
  }),false);
+});
+// S49 (QA SIT 8 Dec 2026): a cancelled reservation letter that was never generated must not read "document created".
+test('S49: the lock reason tells a cancelled or ended contract apart from a generated document',()=>{
+ const generated='7/11/generated/reservation_letter/letter-v1/letter.pdf';
+ for(const status of ['draft','awaiting_signatures','awaiting_agent_review']) assert.equal(documentsLockReason({status}),null);
+ assert.equal(documentsLockReason({status:'cancelled'}),'cancelled');
+ assert.equal(documentsLockReason({status:'cancelled',document_url:generated}),'cancelled','cancelled after it was generated still says cancelled');
+ for(const status of ['expired','terminated']) assert.equal(documentsLockReason({status}),'ended');
+ for(const status of ['active','awaiting_deposit','awaiting_handover']) assert.equal(documentsLockReason({status}),'generated');
+ assert.equal(documentsLockReason({status:'awaiting_agent_review',document_url:generated}),'generated');
 });
 test('multipart document metadata rejects invalid subjects, type codes and replacement IDs',()=>{
  const good={subject:'tenant',documentTypeCode:'passport'};

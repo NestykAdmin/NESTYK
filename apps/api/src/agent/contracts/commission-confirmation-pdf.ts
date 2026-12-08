@@ -38,7 +38,8 @@ const SLOT: Record<Field, { x: number; y: number; w: number }> = {
   tenantIdentity: { x: 462, y: 469.7, w: 78 },
   leasePeriod: { x: 121, y: 436.7, w: 124 },
   leaseStart: { x: 320, y: 436.7, w: 72 },
-  leaseEnd: { x: 402, y: 436.7, w: 124 },
+  // S40 (QA SIT 8 Dec 2026): after the template's "To" label (it ends near x 411).
+  leaseEnd: { x: 420, y: 436.7, w: 120 },
   monthlyRent: { x: 64, y: 346.8, w: 80 },
   agreedCommission: { x: 335, y: 346.8, w: 80 },
   bankAccount: { x: 214, y: 277, w: 320 },

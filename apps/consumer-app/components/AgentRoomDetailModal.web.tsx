@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { onGutterWheel } from "./agent-web/page-gutter-wheel";
 import { Modal } from "react-native";
 import Constants from "expo-constants";
 import { WebContentContainer } from "@nestyk/ui/web-content";
 import "./agent-web/agent-room-detail.css";
 import {
   MobileAgentRoomBody,
+  roomDetailUid,
   type AgentRoomDetail,
   type RoomShareVisibility,
 } from "@nestyk/feature-listing";
@@ -178,8 +180,8 @@ export function AgentRoomDetailModal({
                             ? editHeaderTitle || copy.editRoom
                             : copy.details}
                       </h1>
-                      {!editing && !sharePreviewing && room?.id === roomId && (
-                        <span>NK-{room.id}</span>
+                      {!editing && !sharePreviewing && room?.id === roomId && roomDetailUid(room) && (
+                        <span>{roomDetailUid(room)}</span>
                       )}
                     </div>
                     <div className="ard-header-actions">
@@ -227,7 +229,7 @@ export function AgentRoomDetailModal({
                 </div>
               ) : room?.id === roomId ? (
                 editing ? (
-                  <div className="ard-editor">
+                  <div className="ard-editor" onWheel={onGutterWheel}>
                     <WebContentContainer fill>
                       <AgentRoomEditor
                         room={room}

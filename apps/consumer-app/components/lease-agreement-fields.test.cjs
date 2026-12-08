@@ -18,6 +18,12 @@ const mockRequire = name => {
   if (name === '@nestyk/ui/native') return { MobileInput: Input, useMobileTheme: () => ({ theme: {} }), tokens: { typography: { native: {} }, colors: { brand: { 50: '#fff9e8' } } } };
   if (name === '@nestyk/i18n') return i18nMock();
   if (name === '../lib/lead-format') return leadFormat;
+  if (name === '../lib/identity-number') {
+    const idLoaded = { exports: {} };
+    const idSource = fs.readFileSync(path.join(__dirname, '../lib/identity-number.ts'), 'utf8');
+    new Function('require', 'module', 'exports', ts.transpileModule(idSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(require, idLoaded, idLoaded.exports);
+    return idLoaded.exports;
+  }
   if (name === '../lib/lease-term') {
     const termLoaded = { exports: {} };
     const termSource = fs.readFileSync(path.join(__dirname, '../lib/lease-term.ts'), 'utf8');
@@ -41,7 +47,7 @@ test('every existing lease input remains editable exactly once across the four s
   const value = emptyLeaseAgreementForm();
   Object.keys(value).forEach(key => value[key] = `value_${key}`);
   const inputs = [0, 1, 2, 3].flatMap(step => nodes(form(value, step))).filter(node => node.type === Input);
-  const derived = new Set(['documentNo', 'landlordName', 'tenantName', 'landlordSignName', 'tenantSignName', 'witnessSignName', 'landlordSignaturePng', 'tenantSignaturePng']);
+  const derived = new Set(['documentNo', 'landlordName', 'tenantName', 'landlordSignName', 'tenantSignName', 'witnessSignName', 'landlordSignaturePng', 'tenantSignaturePng', 'petPolicy', 'smokingPolicy']);
   const calculated = new Set(['termTo']);
   for (const key of Object.keys(value)) {
     if (derived.has(key)) continue;
@@ -49,7 +55,19 @@ test('every existing lease input remains editable exactly once across the four s
     assert.equal(matches.length, 1, key);
     assert.equal(matches[0].props.editable, !calculated.has(key), key);
   }
-  assert.equal(inputs.length, 42);
+  assert.equal(inputs.length, 43);
+});
+
+test('lease use policies are selectable and clause 18 details are required for allowed exceptions', () => {
+  let next;
+  const value = emptyLeaseAgreementForm();
+  const radios = nodes(form(value, 3, { onChange: (change) => next = change }))
+    .filter((node) => node.props.accessibilityRole === 'radio');
+  assert.equal(radios.length, 6);
+  radios[5].props.onPress();
+  assert.equal(next.smokingPolicy, 'as_specified');
+  assert.equal(leaseAgreementFieldErrors(next, contractsTh.validation).additionalTerms, contractsTh.validation.required);
+  assert.equal(leaseAgreementFieldErrors({ ...next, additionalTerms: 'Exterior courtyard only' }, contractsTh.validation).additionalTerms, undefined);
 });
 
 test('name edits retain the existing full name and signatory synchronization without changing other data', () => {
@@ -78,7 +96,12 @@ test('witness behavior preserves an existing signatory and initializes only an e
 test('required fields and date validation remain unchanged and errors point to the right step', () => {
   const value = emptyLeaseAgreementForm();
   const errors = leaseAgreementFieldErrors(value, contractsTh.validation);
-  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'tenantFirstName', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  // QA 14 item 10 (8 Dec 2026): the landlord ID number joined the required list.
+  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'landlordId', 'tenantFirstName', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  assert.equal(errors.landlordId, contractsTh.validation.landlordIdMissing);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'ไทย' }, contractsTh.validation).landlordId, contractsTh.validation.landlordIdThai);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'Japanese' }, contractsTh.validation).landlordId, undefined);
+  assert.equal(leaseAgreementFieldStep('landlordId'), 0);
   assert.equal(leaseAgreementFieldStep('issueDate'), 0);
   assert.equal(leaseAgreementFieldStep('tenantFirstName'), 0);
   assert.equal(leaseAgreementFieldStep('project'), 1);

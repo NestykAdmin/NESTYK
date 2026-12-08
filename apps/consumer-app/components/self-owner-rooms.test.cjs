@@ -61,6 +61,20 @@ test('filter by state and counts per state', () => {
   }
 });
 
+test('search by self owner room UID selects the room with that exact ID', () => {
+  const { createSelfOwnerRoomsDemo, filterSelfOwnerRooms } = rooms();
+  const [demo, second] = createSelfOwnerRoomsDemo(now);
+  const createdAt = '2026-03-02T05:00:00Z';
+  const live = [{ ...demo, id: '22', createdAt }, { ...second, id: '220', title: 'SO-22', createdAt }, demo];
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, ' so-22 ', 'all', 'updated_desc')), ['22']);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-2600022', 'all', 'updated_desc')), ['22'], 'the UID shown on screen');
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'so-2600220', 'all', 'updated_desc')), ['220']);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-2500022', 'all', 'updated_desc')), [], 'the year must match');
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-2600000', 'all', 'updated_desc')), []);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'NK-22', 'all', 'updated_desc')), []);
+  assert.deepEqual(ids(filterSelfOwnerRooms(live, 'SO-1', 'all', 'updated_desc')), []);
+});
+
 test('three sorts', () => {
   const { createSelfOwnerRoomsDemo, filterSelfOwnerRooms } = rooms();
   const list = createSelfOwnerRoomsDemo(now);
@@ -116,4 +130,15 @@ test('page buttons like the agent pager: all pages up to 7, else first, around c
   assert.deepEqual(pageButtons(1, 12), [1, 2, 3, null, 12]);
   assert.deepEqual(pageButtons(6, 12), [1, null, 5, 6, 7, null, 12]);
   assert.deepEqual(pageButtons(12, 12), [1, null, 10, 11, 12]);
+});
+
+test('the self owner room UID is the year created (Thai time) + the 5-digit ID; a demo room has none', () => {
+  const { selfOwnerRoomUid } = rooms();
+  const createdAt = '2026-03-02T05:00:00Z';
+  assert.equal(selfOwnerRoomUid({ id: '22', createdAt }), 'SO-2600022');
+  assert.equal(selfOwnerRoomUid({ id: '1000', createdAt }), 'SO-2601000');
+  assert.equal(selfOwnerRoomUid({ id: '1234567', createdAt }), 'SO-261234567', 'a larger ID keeps all its digits');
+  assert.equal(selfOwnerRoomUid({ id: '22', createdAt: '2026-12-31T17:00:00Z' }), 'SO-2700022', 'already 1 Jan in Bangkok');
+  assert.equal(selfOwnerRoomUid({ id: '22' }), null, 'no created date, no UID');
+  assert.equal(selfOwnerRoomUid({ id: 'demo-1', createdAt }), null);
 });

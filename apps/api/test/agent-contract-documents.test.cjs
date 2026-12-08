@@ -5,7 +5,7 @@ const ts = require('typescript');
 require('reflect-metadata');
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(require('node:fs').readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, emitDecoratorMetadata: true, esModuleInterop: true }, fileName: filename }).outputText, filename);
 const { ContractDocumentStorageService } = require('../src/agent/contracts/contract-document-storage.service.ts');
-const { AgentContractsService } = require('../src/agent/contracts/agent-contracts.service.ts');
+const { AgentContractsService, documentRoom } = require('../src/agent/contracts/agent-contracts.service.ts');
 const { AgentContractsController } = require('../src/agent/contracts/agent-contracts.controller.ts');
 const { createReservationMock, stampReservationSignatures } = require('../src/agent/contracts/reservation-pdf.ts');
 const { PDFDocument, PDFName, PDFDict } = require('pdf-lib');
@@ -13,8 +13,9 @@ const sharp = require('sharp');
 const { LeaseContractEntity } = require('../src/entities/lease-contract.entity.ts');
 const { AgreementSignatureEntity } = require('../src/entities/agreement-signature.entity.ts');
 const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
+const { RentRoomEntity } = require('../src/entities/rent-room.entity.ts');
 const { AgreementDocumentEntity } = require('../src/entities/agreement-document.entity.ts');
-const { emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
+const { emptyLeaseAgreement, propertyTypeWords, roomTypeWords, roomLayoutFields } = require('../src/agent/contracts/lease-agreement.ts');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
@@ -238,7 +239,17 @@ function pdfHarness(overrides = {}) {
   // D1: broker appointments as [roomId, tenantId] (the row's own pair unless a test changes it), answered only for its agent.
   let appointments = [[row.rent_room_id, row.tenant_id]];
   const asked = [];
-  qb.leftJoin = (...args) => brokerAppointmentLookup(() => appointments, row.created_by_user_id, asked).leftJoin(...args);
+  // S40: the broker appointment the commission confirmation reads nationalities and ids from (none unless a test sets one).
+  let brokerAppointment = null; const appointmentAsked = [];
+  const appointmentQuery = () => {
+    const q = {};
+    for (const key of ['leftJoin', 'where', 'andWhere', 'orderBy', 'addOrderBy']) q[key] = (...args) => { appointmentAsked.push([key, ...args]); return q; };
+    q.getOne = async () => brokerAppointment;
+    return q;
+  };
+  qb.leftJoin = (...args) => args[0] === 'b.agreement_type'
+    ? appointmentQuery().leftJoin(...args)
+    : brokerAppointmentLookup(() => appointments, row.created_by_user_id, asked).leftJoin(...args);
   const { storage, objects, cloud } = storageDouble();
   cloud.download = async path => ({ data: objects.has(path) ? new Blob([objects.get(path).buffer]) : null, error: objects.has(path) ? null : new Error('missing') });
   cloud.remove = async paths => { paths.forEach(path => objects.delete(path)); return { error: null }; };
@@ -259,7 +270,12 @@ function pdfHarness(overrides = {}) {
     return offer;
   } };
   const documentRepo = { find: async (options) => { assert.deepEqual(options.where, { agreement_id: row.id }); return attached; } };
-  const repoFor = (entity) => (entity === DealOfferEntity ? offerRepo : entity === AgreementDocumentEntity ? documentRepo : repo);
+  const roomRepo = { findOne: async (options) => {
+    assert.deepEqual(options.where, { id: row.rent_room_id });
+    return { id: row.rent_room_id, property: { property_type: { code: 'condo' } } };
+  } };
+  const repoFor = (entity) => (entity === DealOfferEntity ? offerRepo : entity === AgreementDocumentEntity ? documentRepo
+    : entity === RentRoomEntity ? roomRepo : repo);
   const db = { getRepository: repoFor, transaction: async (fn) => fn({
     getRepository: repoFor,
     findOne: async (entity, options) => {
@@ -271,7 +287,7 @@ function pdfHarness(overrides = {}) {
   }) };
   return { row, storage, objects, repo, asked, logged, scoped, attached, setOffer: (value) => { offer = value; }, setWitness: (value) => { witness = value; },
     setLocked: (value) => { locked = value; }, failInsert: (error) => { insertError = error; },
-    setAppointments: (pairs) => { appointments = pairs; }, service: new AgentContractsService(db, storage) };
+    setAppointments: (pairs) => { appointments = pairs; }, setBrokerAppointment: (value) => { brokerAppointment = value; }, appointmentAsked, service: new AgentContractsService(db, storage) };
 }
 test('D1: a reservation not generated yet cannot be generated, sent or signed once its broker appointment is not valid', async () => {
   const h = pdfHarness();
@@ -634,4 +650,54 @@ test('D14: a letter whose confirmed offer names another agent is issued only wit
     await signAll(g);
     assert.equal((await g.service.reservationPdf(7, 11, true)).reservationLetterStatus, 'ready');
   }
+});
+
+test('long lease clauses and renewal changes remain in the signed PDF on a continuation page', async () => {
+  const { createLeaseAgreementPdf, stampLeaseAgreementSignatures } = require('../src/agent/contracts/lease-agreement-pdf.ts');
+  const { createLeaseRenewalPdf, stampLeaseRenewalSignatures } = require('../src/agent/contracts/lease-renewal-pdf.ts');
+  const { emptyLeaseRenewal } = require('../src/agent/contracts/lease-renewal.ts');
+  const signature = await sharp({ create: { width: 20, height: 10, channels: 4, background: 'black' } }).png().toBuffer();
+  const shortLease = await createLeaseAgreementPdf({ ...emptyLeaseAgreement(), additionalTerms: 'Pets are permitted.' });
+  const longLease = await createLeaseAgreementPdf({ ...emptyLeaseAgreement(), additionalTerms: 'W'.repeat(800) });
+  const shortRenewal = await createLeaseRenewalPdf({ ...emptyLeaseRenewal(), additionalChanges: 'No changes.' });
+  const longRenewal = await createLeaseRenewalPdf({ ...emptyLeaseRenewal(), additionalChanges: 'W'.repeat(500) });
+
+  assert.equal((await PDFDocument.load(shortLease)).getPageCount(), 7);
+  assert.equal((await PDFDocument.load(shortRenewal)).getPageCount(), 1);
+  for (const [draft, stamp, expectedPages] of [
+    [longLease, stampLeaseAgreementSignatures, 8],
+    [longRenewal, stampLeaseRenewalSignatures, 2],
+  ]) {
+    const signed = await PDFDocument.load(await stamp(draft, { owner: signature, tenant: signature }));
+    assert.equal(signed.getPageCount(), expectedPages);
+    const resources = signed.getPage(expectedPages - 1).node.Resources().lookup(PDFName.of('XObject'), PDFDict);
+    assert.equal(resources.keys().length, 2);
+  }
+});
+
+test('QA SIT 8 Dec 2026: room words, layout fields and the document room fallback', () => {
+  assert.equal(propertyTypeWords('condo'), 'คอนโด (Condo)');
+  assert.equal(propertyTypeWords('loft'), 'loft');
+  assert.equal(roomTypeWords('studio'), 'สตูดิโอ (Studio)');
+  assert.equal(roomTypeWords(null), '');
+  const room = { layout_values: [{ layout: { code: 'floor' }, value: ' 5 ' }, { layout: { code: 'room_size' }, value: '32' }, { layout: { code: 'bathroom' }, value: '1' }], room_type: { bedroom_count: 0 } };
+  assert.deepEqual(roomLayoutFields(room), { floor: '5', area: '32', beds: '0', baths: '1' });
+  assert.deepEqual(roomLayoutFields(null), { floor: '', area: '', beds: '', baths: '' });
+  // S10: a room saved without a number shows the lease house number, else the reservation letter unit.
+  assert.equal(documentRoom({ leaseAgreement: { houseNo: ' 88/1 ' }, reservationLetter: { unitNo: 'J1-501' } }), '88/1');
+  assert.equal(documentRoom({ leaseAgreement: { houseNo: '' }, reservationLetter: { unitNo: 'J1-501' } }), 'J1-501');
+  assert.equal(documentRoom(null), '');
+});
+
+test('S40 (QA SIT 8 Dec 2026): the commission confirmation reads its blanks from this deal\'s broker appointment and room', async () => {
+  const h = pdfHarness();
+  h.setBrokerAppointment({ data: { brokerAppointment: { landlordNationality: 'ไทย', landlordId: '', brokerNationality: 'ไทย', brokerId: '3100000000001' } } });
+  const extras = await h.service.commissionExtras(h.row, { ownerIdNumber: '1234567890123', tenantNationality: 'อังกฤษ', tenantIdNumber: 'A1234567' });
+  assert.deepEqual(extras, { propertyType: 'คอนโด (Condo)', landlordNationality: 'ไทย', landlordId: '1234567890123', agentNationality: 'ไทย',
+    agentId: '3100000000001', tenantNationality: 'อังกฤษ', tenantIdentity: 'A1234567' });
+  const where = h.appointmentAsked.find(([key]) => key === 'where');
+  assert.deepEqual(where[2], { room: h.row.rent_room_id, tenant: h.row.tenant_id, agent: h.row.created_by_user_id }, 'only this agent\'s appointment for this room and tenant');
+  assert.ok(h.appointmentAsked.some(([key, sql]) => key === 'andWhere' && /status <> 'cancelled'/.test(sql)), 'a cancelled appointment is not read');
+  const none = pdfHarness();
+  assert.equal((await none.service.commissionExtras(none.row, {})).landlordId, '', 'no appointment, no id: stays blank');
 });

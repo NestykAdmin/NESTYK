@@ -14,6 +14,8 @@ import { MobileBottomSheet, MobileButton, MobileIcon, MobileInput, tokens, useMo
 import { createAgentTenant, tenantRoomOptions } from '../lib/agent-tenants-api';
 import {
   TENANT_PROFILE_MAX,
+  bookedTenantNext,
+  type BookedTenantNext,
   tenantProfileBody,
   tenantProfileFromLead,
   tenantProfileIssues,
@@ -26,7 +28,7 @@ import { SheetHeader } from './AgentLeadDetailBody';
 import { DealOfferSection } from './DealOfferSection';
 
 /** Where the agent goes from the "booked" state: on to the reservation letter, or to the tenant page first. */
-export type ReserveNext = 'reservation' | 'tenant';
+export type ReserveNext = BookedTenantNext;
 
 const PROFILE_ANIM_MS = 220;
 
@@ -118,6 +120,7 @@ export function ReserveRoomSheet({
   const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<AgentTenant | null>(null);
+  const nextDocument = booked ? bookedTenantNext(booked) : null;
   /** D2: the landlord confirmed this lead's offer for the room; booking waits for it. */
   const [offerConfirmed, setOfferConfirmed] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -257,13 +260,13 @@ export function ReserveRoomSheet({
               </View>
             </View>
             {/* C3 (Aof, 22 Oct 2026): the reservation letter needs the tenant's email and ID or passport number. */}
-            {booked.email && booked.identityNumber ? (
-              <Text style={[styles.muted, { color: theme.textSecondary }]}>{c.reservedNext}</Text>
+            {nextDocument !== "tenant" ? (
+              <Text style={[styles.muted, { color: theme.textSecondary }]}>{nextDocument === "broker_appointment" ? c.reservedNextBroker : c.reservedNext}</Text>
             ) : (
               <Notice tone="warning" text={booked.email ? c.reservedNeedsIdentity : c.reservedNeedsEmail} />
             )}
-            <MobileButton onPress={() => onContinue?.(booked, booked.email && booked.identityNumber ? 'reservation' : 'tenant')}>
-              {booked.email && booked.identityNumber ? c.continueToLetter : c.openTenant}
+            <MobileButton onPress={() => onContinue?.(booked, bookedTenantNext(booked))}>
+              {nextDocument === "broker_appointment" ? c.continueToBroker : nextDocument === "reservation" ? c.continueToLetter : c.openTenant}
             </MobileButton>
             <MobileButton variant="outline" onPress={close}>
               {c.later}

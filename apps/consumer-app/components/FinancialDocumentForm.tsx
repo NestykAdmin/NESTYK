@@ -126,9 +126,14 @@ export function FinancialDocumentForm({
   } | null>(null);
   const [slipSourceOpen, setSlipSourceOpen] = useState(false);
   const [receivedBy, setReceivedBy] = useState<ReceiptReceiver>("landlord");
+  /** D11: false when the booking has no power of attorney, so the agent cannot be the receiver; null = not known. */
+  const [powerOfAttorney, setPowerOfAttorney] = useState<boolean | null>(null);
+  const agentBlocked = landlordReceipt === "reservation" && powerOfAttorney === false;
   const [withholding, setWithholding] = useState("");
   const saving = useRef(false);
   const isReceipt = kind === "receipt";
+  /** S24 (QA SIT 8 Dec 2026, Mos): a booking fee paid by transfer needs a slip (the tenant's or one attached here). */
+  const bookingTransfer = isReceipt && linked && form?.paymentMethod === "transfer";
   const rc = t.contracts.receipt;
   const title = { color: theme.textHeading };
   const muted = { color: theme.textSecondary };
@@ -238,8 +243,10 @@ export function FinancialDocumentForm({
     setLoading(true);
     setError("");
     getFinancialDocumentDefaults(contractId, kind)
-      .then((data) => {
+      .then(({ powerOfAttorney: poa, ...data }) => {
         if (!active) return;
+        setPowerOfAttorney(typeof poa === "boolean" ? poa : null);
+        if (poa === false) setReceivedBy("landlord");
         setForm(withCustomerNames(data));
         setDiscount(String(data.discount));
         setItems(
@@ -385,7 +392,7 @@ export function FinancialDocumentForm({
     if (isReceipt) {
       if (!linked && invoiceId == null) return;
       const markingPaid = fixedInvoiceId != null;
-      if (markingPaid && !slip && !slipOnFile) {
+      if ((markingPaid || bookingTransfer) && !slip && !slipOnFile) {
         setError(labels.slipRequired);
         return;
       }
@@ -415,7 +422,7 @@ export function FinancialDocumentForm({
             paymentDetails: form.paymentDetails,
             receiverName: form.receiverName,
             ...receiver,
-          }));
+          }, bookingTransfer && !slipOnFile ? (slip ?? undefined) : undefined));
           return;
         }
         if (!onStandaloneCreated) return;
@@ -710,13 +717,15 @@ export function FinancialDocumentForm({
                 <MobileButton
                   key={who}
                   variant={receivedBy === who ? "primary" : "outline"}
-                  disabled={busy}
+                  disabled={busy || (who === "agent" && agentBlocked)}
                   onPress={() => setReceivedBy(who)}
                 >
                   {rc[who]}
                 </MobileButton>
               ))}
-              {receivedBy === "agent" ? (
+              {agentBlocked ? (
+                <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{rc.poaRequired}</Text>
+              ) : receivedBy === "agent" ? (
                 <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{rc.agentHint}</Text>
               ) : null}
               {landlordReceipt === "reservation" ? (
@@ -789,6 +798,27 @@ export function FinancialDocumentForm({
                 </MobileButton>
               ))}
               {input("paymentDetails", 200, true)}
+              {bookingTransfer ? (
+                <>
+                  <Text style={{ color: theme.textHeading, lineHeight: 24 }}>
+                    {labels.paymentSlip}{slipOnFile ? "" : " *"}
+                  </Text>
+                  {slipOnFile ? (
+                    <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>
+                      {t.contracts.deposit.slipOnFile}
+                    </Text>
+                  ) : (
+                    <>
+                      <MobileButton variant="outline" disabled={busy} onPress={() => setSlipSourceOpen(true)}>
+                        {labels.attachSlip}
+                      </MobileButton>
+                      {slip ? (
+                        <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{slip.name}</Text>
+                      ) : null}
+                    </>
+                  )}
+                </>
+              ) : null}
             </>
           )}
           {input("notes", 300, true)}

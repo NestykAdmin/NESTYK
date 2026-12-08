@@ -15,6 +15,7 @@ const { Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
 const room = {
   id: 22, created_by_user_id: 7, is_scout_room: true, listing_title: 'Test room',
+  created_at: new Date('2026-03-01T17:30:00.000Z'),
   visibility: 'private', prices: [{ contractTypeCode: 'monthly_12', price: 999 }],
   price_rows: [
     { contract_type_id: 1, price: '15000.00', contract_type: { code: 'monthly_12', term_months: 12 } },
@@ -74,6 +75,45 @@ test('detail returns independent lease terms and falls back for legacy rooms', a
   assert.ok(legacy.prices.every((p) => p.advanceRentMonths === 1 && p.depositMonths === 2));
 });
 
+test('room UID search reads the year form and the plain ID', () => {
+  const { parseRoomUidSearch } = require('../src/agent/listings/agent-listings.service.ts');
+  assert.deepEqual(parseRoomUidSearch('NK-2600022'), { prefix: 'NK', roomId: 22, year: 26 });
+  assert.deepEqual(parseRoomUidSearch('nk-271234567'), { prefix: 'NK', roomId: 1234567, year: 27 }, 'a larger ID keeps all its digits');
+  assert.deepEqual(parseRoomUidSearch('NK-22'), { prefix: 'NK', roomId: 22, year: null });
+  assert.equal(parseRoomUidSearch('ห้อง 22'), null);
+  assert.equal(parseRoomUidSearch(undefined), null);
+});
+
+test('list search matches an agent room UID exactly and keeps the agent scope', async () => {
+  const calls = [];
+  const qb = {};
+  for (const method of ['leftJoin', 'where', 'andWhere', 'select', 'addSelect', 'groupBy', 'orderBy', 'addOrderBy', 'offset', 'limit']) {
+    qb[method] = (...args) => { calls.push([method, ...args]); return qb; };
+  }
+  qb.clone = () => qb;
+  qb.getCount = async () => 0;
+  qb.getRawMany = async () => [];
+  const service = new AgentListingsService({ createQueryBuilder: () => qb });
+
+  await service.listMine(7, { q: ' nk-22 ' });
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.id = :roomId' && params.roomId === 22));
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.created_by_user_id = :agentId' && params.agentId === 7));
+
+  assert.ok(!calls.some(([, sql]) => String(sql).includes('created_at')), 'a plain ID does not check the year');
+
+  // The UID shown on screen (NK-2600022) = year created 26 + room ID 22, and checks the year in Thai time.
+  calls.length = 0;
+  await service.listMine(7, { q: 'NK-2600022' });
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql === 'room.id = :roomId' && params.roomId === 22));
+  assert.ok(calls.some(([method, sql, params]) => method === 'andWhere' && sql.includes("room.created_at AT TIME ZONE 'Asia/Bangkok'") && params.uidYear === 26));
+
+  for (const q of ['SO-22', 'SO-2600022', 'NK-262147483648', 'NK-2600000', 'NK-0000000']) {
+    calls.length = 0;
+    await service.listMine(7, { q });
+    assert.ok(!calls.some(([method, , params]) => method === 'andWhere' && params?.roomId !== undefined), q);
+  }
+});
+
 test('detail endpoint scopes access, returns all prices and cover first, excludes sensitive fields', async (t) => {
   process.env.ALLOW_DEV_AUTH = 'true';
   const service = new AgentListingsService({ findOne: async ({ where }) =>
@@ -99,6 +139,7 @@ test('detail endpoint scopes access, returns all prices and cover first, exclude
   const response = await get(22);
   assert.equal(response.status, 200);
   const detail = await response.json();
+  assert.equal(detail.createdAt, '2026-03-01T17:30:00.000Z', 'the app builds the room UID year from this');
   assert.deepEqual(detail.prices.map((p) => p.price), [18000, 15000]);
   assert.equal(detail.medias[0].mediaUrl, 'cover.jpg');
   assert.equal(detail.contacts.length, 1);

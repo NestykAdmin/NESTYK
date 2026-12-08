@@ -127,8 +127,6 @@ const FIELDS: Array<{
   { key: "bankAccount", label: "bank" },
   { key: "depositCarried", label: "deposit", placeholder: "40000" },
   { key: "additionalChanges", label: "changes" },
-  { key: "landlordSignName", label: "landlordSign" },
-  { key: "tenantSignName", label: "tenantSign" },
 ];
 
 export function LeaseRenewalFields({
@@ -147,6 +145,11 @@ export function LeaseRenewalFields({
   const copy = t.contracts.renewalForm;
   return (
     <View style={{ gap: 12 }}>
+      <MobileInput
+        label={t.contracts.broker.fields.documentNo}
+        value={value.documentNo || t.contracts.reservation.documentNoAuto}
+        editable={false}
+      />
       <Text style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 22 }}>
         {copy.startsOnExpiry}
       </Text>
@@ -155,7 +158,7 @@ export function LeaseRenewalFields({
           <DesktopGridField
             key={field.key}
             full={field.key === "propertyLine" || field.key === "bankAccount" || field.key === "additionalChanges"}
-            startRow={field.key === "landlordName" || field.key === "landlordSignName"}
+            startRow={field.key === "landlordName"}
           >
             <View style={{ gap: 6 }}>
               <Text
@@ -169,6 +172,7 @@ export function LeaseRenewalFields({
               </Text>
               <MobileInput
                 value={value[field.key]}
+                multiline={field.key === "additionalChanges"}
                 editable={!disabled && !LOCKED.has(field.key)}
                 placeholder={field.placeholder}
                 onChangeText={(next) =>
@@ -186,6 +190,8 @@ export function LeaseRenewalFields({
           </DesktopGridField>
         ))}
       </DesktopFieldGrid>
+      <MobileInput label={copy.landlordSign} value={value.landlordName} editable={false} />
+      <MobileInput label={copy.tenantSign} value={value.tenantName} editable={false} />
     </View>
   );
 }

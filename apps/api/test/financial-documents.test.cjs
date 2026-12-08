@@ -152,7 +152,8 @@ function serviceFixture({ denied = false, failUpdate = false } = {}) {
   };
   const db = {
     getRepository: () => repo,
-    transaction: async (fn) => fn({ getRepository: () => repo }),
+    // D11: receipt defaults look up the reservation's power of attorney (none attached here).
+    transaction: async (fn) => fn({ getRepository: () => repo, find: async () => [] }),
   };
   const storage = {
     upload: async () => {
@@ -161,6 +162,10 @@ function serviceFixture({ denied = false, failUpdate = false } = {}) {
     },
     remove: async () => {
       removed++;
+    },
+    uploadPaymentSlip: async () => {
+      uploads++;
+      return { path: "7/slips/agent-slip.jpg" };
     },
   };
   const service = new AgentContractsService(db, storage);
@@ -202,6 +207,8 @@ test("defaults prefill known values; receipt reuses invoice; generation preserve
   assert.equal(receipt.reference, "INV-test");
   assert.equal(receipt.customerAddress, sample.customerAddress);
   assert.equal(receipt.paymentMethod, "");
+  // S24: a transfer needs a slip; here the tenant sent one.
+  row.data = { ...row.data, reservationPayment: { slipPath: "7/11/slip/tenant.jpg" } };
   await service.generateFinancialDocument(7, 11, "receipt", {
     documentNo: "REC-test",
     issueDate: "2026-09-16",
@@ -232,6 +239,7 @@ test("inaccessible contract uploads nothing and failed persistence cleans upload
   assert.equal(denied.counts().uploads, 0);
   const failed = serviceFixture({ failUpdate: true });
   seedContractInvoice(failed.row);
+  failed.row.data = { ...failed.row.data, reservationPayment: { slipPath: "7/11/slip/tenant.jpg" } };
   await assert.rejects(
     () =>
       failed.service.generateFinancialDocument(7, 11, "receipt", {
@@ -245,6 +253,31 @@ test("inaccessible contract uploads nothing and failed persistence cleans upload
     /DB failure/,
   );
   assert.deepEqual(failed.counts(), { uploads: 1, removed: 1 });
+});
+test("S24: a booking fee paid by transfer needs a slip; the agent can attach one when the tenant sent none", async () => {
+  const receipt = { documentNo: "REC-test", issueDate: "2026-09-16", paymentMethod: "transfer", paymentDetails: "bank", receiverName: "Receiver", notes: "" };
+  const none = serviceFixture();
+  seedContractInvoice(none.row);
+  await assert.rejects(() => none.service.generateFinancialDocument(7, 11, "receipt", receipt), /กรุณาแนบสลิปการชำระเงิน/);
+  assert.equal(none.row.receipt_url, undefined);
+  const cash = serviceFixture();
+  seedContractInvoice(cash.row);
+  await cash.service.generateFinancialDocument(7, 11, "receipt", { ...receipt, paymentMethod: "cash" });
+  assert.equal(cash.row.data.reservationPayment, undefined);
+  const agent = serviceFixture();
+  seedContractInvoice(agent.row);
+  await agent.service.generateFinancialDocument(7, 11, "receipt", receipt, { buffer: Buffer.from("slip"), size: 4 });
+  assert.equal(agent.row.data.reservationPayment.slipPath, "7/slips/agent-slip.jpg");
+  assert.equal(agent.row.data.reservationPayment.attachedByAgent, true);
+  assert.deepEqual(agent.counts(), { uploads: 2, removed: 0 });
+  const tenant = serviceFixture();
+  seedContractInvoice(tenant.row);
+  tenant.row.data = { ...tenant.row.data, reservationPayment: { slipPath: "7/11/slip/tenant.jpg" } };
+  await assert.rejects(
+    () => tenant.service.generateFinancialDocument(7, 11, "receipt", receipt, { buffer: Buffer.from("slip"), size: 4 }),
+    /ผู้เช่าส่งสลิปแล้ว/,
+  );
+  assert.equal(tenant.counts().uploads, 0);
 });
 test("finalized reservation accepts a booking receipt without changing the signed letter", async () => {
   const { service, row, counts } = serviceFixture();

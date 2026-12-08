@@ -1,5 +1,12 @@
-import type { TenantLeadOption, UpdateAgentTenant } from "@nestyk/types";
+import type { AgentTenant, TenantLeadOption, UpdateAgentTenant } from "@nestyk/types";
 import { identityNumberProblem } from "./identity-number";
+
+export type BookedTenantNext = "broker_appointment" | "reservation" | "tenant";
+
+export function bookedTenantNext(tenant: Pick<AgentTenant, "brokerAppointmentReady" | "email" | "identityNumber">): BookedTenantNext {
+  if (!tenant.brokerAppointmentReady) return "broker_appointment";
+  return tenant.email && tenant.identityNumber ? "reservation" : "tenant";
+}
 
 /** A tenant's contact details as typed when a room is booked. */
 export type TenantProfileForm = {

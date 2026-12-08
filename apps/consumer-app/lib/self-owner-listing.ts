@@ -1,5 +1,5 @@
 import type { AgentRoomDetail, CreateRoomWizardSubmitData } from '@nestyk/feature-listing';
-import type { SelfOwnerRoom, SelfOwnerRoomOptions } from './self-owner-rooms';
+import { selfOwnerRoomUid, type SelfOwnerRoom, type SelfOwnerRoomOptions } from './self-owner-rooms';
 
 /**
  * Self owner listing form (UI round, 20 Nov 2026, ClickUp z8rcteng6c / z8rcteng6d). The form is the agent listing
@@ -81,6 +81,7 @@ export function roomFromWizard(
     sizeSqm: size && size > 0 ? size : previous?.sizeSqm ?? 0,
     state,
     updatedAt: now.toISOString(),
+    createdAt: previous?.createdAt ?? now.toISOString(),
   };
 }
 
@@ -135,6 +136,7 @@ export function roomDetailFromSelfOwner(
   const contacts = data.contacts?.length ? data.contacts : data.selectedContacts?.length ? data.selectedContacts : data.contact ? [data.contact] : [];
   return {
     id: numericId,
+    roomUid: selfOwnerRoomUid(room),
     listingTitle: data.listingTitle || room.title,
     promoTitle: data.promoTitle ?? null,
     description: data.listingDescription ?? null,

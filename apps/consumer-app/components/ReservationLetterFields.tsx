@@ -5,7 +5,7 @@ import type { ReservationLetterInput } from "@nestyk/types";
 import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { searchOwnerUsers } from "../lib/agent-contracts-api";
 import { localeTag } from "../lib/lead-format";
-import { identityNumberProblem } from "../lib/identity-number";
+import { identityNumberProblem, landlordIdError } from "../lib/identity-number";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 export function emptyReservationLetterForm(): ReservationLetterInput {
@@ -117,6 +117,9 @@ export function reservationLetterFieldErrors(
   const idProblem = value.tenantId.trim() ? identityNumberProblem(value.tenantId, value.tenantNationality) : null;
   if (!value.tenantId.trim()) errors.tenantId = messages.tenantIdMissing;
   else if (idProblem) errors.tenantId = idProblem === "thai_id" ? messages.tenantIdThai : messages.tenantIdFormat;
+  // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
+  const landlordProblem = landlordIdError(value, messages);
+  if (landlordProblem) errors.landlordId = landlordProblem;
   return errors;
 }
 
@@ -143,7 +146,7 @@ const LANDLORD_FIELDS: PartyField[] = [
   { key: "landlordLastName" },
   { key: "landlordPhone", required: true },
   { key: "landlordEmail", email: true, required: true },
-  { key: "landlordId" },
+  { key: "landlordId", required: true },
   { key: "landlordNationality" },
 ];
 
@@ -176,9 +179,6 @@ const PAYMENT_FIELDS: PartyField[] = [
   { key: "balanceDue" },
   { key: "payee" },
   { key: "bankAccount", multiline: true },
-  { key: "tenantSignName" },
-  { key: "landlordSignName" },
-  { key: "agentSignName" },
 ];
 
 const PAYMENT_OPTIONS = ["transfer", "cash", "credit"] as const;
@@ -227,7 +227,10 @@ export function ReservationLetterFields({
   step = 0,
   onStepChange,
   lockedKeys,
+  roomLandlord,
 }: {
+  /** S14 (QA SIT 8 Dec 2026): the landlord came from the room's owner, so the agent cannot pick another person. */
+  roomLandlord?: boolean;
   step?: number;
   onStepChange?: (step: number) => void;
   /** D2: numbers fixed by the offer the landlord confirmed (the API sets them whatever is typed). */
@@ -267,11 +270,6 @@ export function ReservationLetterFields({
         .filter(Boolean)
         .join(" ");
       if (!value.payee || value.payee === value.landlordName) next.payee = full;
-      if (
-        !value.landlordSignName ||
-        value.landlordSignName === value.landlordName
-      )
-        next.landlordSignName = full;
       next.landlordName = full;
     }
     onChange(next);
@@ -313,16 +311,18 @@ export function ReservationLetterFields({
     identityNumber: string;
     nationality: string;
   }) => {
+    // S14: a landlord saved with one name only still fills the first and last name fields.
+    const [firstWord = "", ...otherWords] = owner.name.trim().split(/\s+/);
+    const split = !owner.firstName.trim() && !owner.lastName.trim();
     onChange({
       ...value,
-      landlordFirstName: owner.firstName,
-      landlordLastName: owner.lastName,
+      landlordFirstName: split ? firstWord : owner.firstName,
+      landlordLastName: split ? otherWords.join(" ") : owner.lastName,
       landlordName: owner.name,
       landlordPhone: owner.phone,
       landlordEmail: owner.email,
       landlordId: owner.identityNumber,
       landlordNationality: owner.nationality,
-      landlordSignName: owner.name,
       payee:
         !value.payee || value.payee === value.landlordName
           ? owner.name
@@ -342,10 +342,6 @@ export function ReservationLetterFields({
       landlordEmail: "",
       landlordId: "",
       landlordNationality: "",
-      landlordSignName:
-        value.landlordSignName === value.landlordName
-          ? ""
-          : value.landlordSignName,
       payee: value.payee === value.landlordName ? "" : value.payee,
     });
     setLandlordOpen(true);
@@ -381,7 +377,12 @@ export function ReservationLetterFields({
         value={value[field.key]}
         onChangeText={(text) => set(field.key, text)}
         placeholder={field.placeholder}
-        editable={!disabled && !field.locked && !lockedKeys?.includes(field.key)}
+        editable={
+          !disabled &&
+          !field.locked &&
+          !lockedKeys?.includes(field.key) &&
+          !(roomLandlord && (field.key === "landlordFirstName" || field.key === "landlordLastName"))
+        }
         multiline={field.multiline}
         keyboardType={
           field.email
@@ -506,21 +507,27 @@ export function ReservationLetterFields({
           {card(
             rc.landlord,
             <>
-              <MobileInput
-                label={rc.searchLandlord}
-                value={ownerQuery}
-                onChangeText={setOwnerQuery}
-                placeholder={rc.searchPlaceholder}
-                editable={!disabled}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={disabled}
-                onPress={addLandlord}
-                style={chipStyle(false)}
-              >
-                <Text style={title}>{rc.addLandlord}</Text>
-              </Pressable>
+              {roomLandlord ? (
+                <Text style={muted}>{rc.roomLandlord}</Text>
+              ) : (
+                <>
+                  <MobileInput
+                    label={rc.searchLandlord}
+                    value={ownerQuery}
+                    onChangeText={setOwnerQuery}
+                    placeholder={rc.searchPlaceholder}
+                    editable={!disabled}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    onPress={addLandlord}
+                    style={chipStyle(false)}
+                  >
+                    <Text style={title}>{rc.addLandlord}</Text>
+                  </Pressable>
+                </>
+              )}
               {!!ownerSearchError && (
                 <Text style={{ color: tokens.colors.error }}>
                   {ownerSearchError}
@@ -540,7 +547,7 @@ export function ReservationLetterFields({
                   </Text>
                 </Pressable>
               ))}
-              {landlordOpen ? (
+              {landlordOpen || roomLandlord ? (
                 fields(LANDLORD_FIELDS)
               ) : (
                 <Text style={muted}>{rc.pickLandlord}</Text>
@@ -577,14 +584,18 @@ export function ReservationLetterFields({
             rc.advance,
             <>
               {fields(paymentFields.slice(1, 3))}
-              <Text style={{ ...muted, lineHeight: 22 }}>{rc.advanceHint}</Text>
+              <Text style={{ ...muted, lineHeight: 22 }}>
+                {fillTemplate(rc.advanceHint, { date: reservationIssueDate(value.issueDate) })}
+              </Text>
             </>,
           )}
           {card(
             rc.deposit,
             <>
               {fields(paymentFields.slice(3, 5))}
-              <Text style={{ ...muted, lineHeight: 22 }}>{rc.depositHint}</Text>
+              <Text style={{ ...muted, lineHeight: 22 }}>
+                {fillTemplate(rc.depositHint, { date: value.plannedContractDate || tc.common.notSpecified })}
+              </Text>
             </>,
           )}
           {card(
@@ -766,7 +777,11 @@ export function ReservationLetterFields({
             </>,
             2,
           )}
-          {card(rc.signNames, fields(paymentFields.slice(9)))}
+          {card(rc.signNames, <>
+            {row(rc.booker, value.tenantName)}
+            {row(rc.landlord, value.landlordName)}
+            {row(rc.fields.agentName, value.agentName)}
+          </>)}
           <Text style={{ ...muted, lineHeight: 20 }}>{rc.termsNote}</Text>
         </>
       )}

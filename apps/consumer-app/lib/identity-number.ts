@@ -50,3 +50,17 @@ export function identityNumberProblem(value: string, nationality?: string | null
   const thai = isThaiNationality(nationality) || (!(nationality ?? "").trim() && /^\d{13}$/.test(digits));
   return thai && !isThaiIdNumber(digits) ? "thai_id" : null;
 }
+
+/**
+ * QA 14 item 10 (Dec 2026): the landlord's number is required on the broker appointment, the booking letter and the
+ * lease. A Thai landlord gives the Thai ID card number only; anyone else a passport number. Same rule as the API
+ * (`landlordIdentityError` in apps/api/src/common/identity-number.ts).
+ */
+export function landlordIdError(
+  value: { landlordId: string; landlordNationality: string },
+  messages: { landlordIdMissing: string; landlordIdThai: string; landlordIdFormat: string },
+): string | undefined {
+  if (!value.landlordId.trim()) return messages.landlordIdMissing;
+  const problem = identityNumberProblem(value.landlordId, value.landlordNationality);
+  return problem === "thai_id" ? messages.landlordIdThai : problem === "format" ? messages.landlordIdFormat : undefined;
+}

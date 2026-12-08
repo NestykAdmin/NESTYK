@@ -1,0 +1,84 @@
+.public-sign {
+  width: min(100% - 2rem, 46rem);
+  margin: 0 auto;
+  padding: 2rem 0 3rem;
+  display: grid;
+  gap: 1rem;
+  color: #211e1e;
+}
+
+.public-sign-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.public-sign h1, .public-sign h2, .public-sign p { margin: 0; }
+.public-sign h1 { font-size: clamp(1.5rem, 4vw, 2rem); }
+.public-sign h2 { font-size: 1.125rem; }
+.public-sign nav { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.public-sign a { color: #1e3a8a; text-underline-offset: 0.2em; }
+.public-sign nav [aria-current] { color: inherit; font-weight: 700; }
+
+.public-sign-card {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.public-sign-documents { margin: 0; padding: 0; list-style: none; }
+.public-sign-documents li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.public-sign-documents label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.public-sign-documents input { width: 1.125rem; height: 1.125rem; accent-color: #211e1e; flex-shrink: 0; }
+.public-sign-documents label:has(:disabled) { color: #64748b; }
+
+.public-sign canvas {
+  display: block;
+  width: 100%;
+  height: clamp(9rem, 30vw, 15rem);
+  border: 1px solid #94a3b8;
+  border-radius: 0.75rem;
+  background: #fff;
+  touch-action: none;
+}
+
+.public-sign-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.75rem; }
+.public-sign button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #f8b615;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+.public-sign > button { justify-self: start; }
+.public-sign button.public-sign-primary { background: #f8b615; font-weight: 700; }
+.public-sign button:disabled { opacity: 0.52; cursor: default; }
+.public-sign a:focus-visible, .public-sign button:focus-visible, .public-sign input:focus-visible {
+  outline: 2px solid #1e3a8a;
+  outline-offset: 3px;
+}
+.public-sign-done { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.public-sign-error { color: #b91c1c; }
+
+@media (max-width: 34rem) {
+  .public-sign-documents li { grid-template-columns: 1fr 1fr; }
+  .public-sign-documents strong { grid-column: 1 / -1; }
+  .public-sign-actions > button { flex: 1 1 auto; }
+}

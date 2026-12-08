@@ -72,9 +72,12 @@ test('all six document forms use the shared grid and give long fields a full row
   }
 });
 
-test('admin deal list uses the desktop context, its own columns and no location or budget ordering', () => {
+test('admin deal list is chosen by the shell, has its own columns and no location or budget ordering', () => {
   const web = read('agent-web/AgentLeadsPage.web.tsx');
-  assert.match(web, /const adminDeals = useDesktopLayout\(\)/);
+  // The agent web uses the desktop layout too (8 Dec 2026), so the context cannot tell admin from agent.
+  assert.match(web, /export function AgentLeadsPage\(\{ adminDeals = false, \.\.\.props \}/);
+  assert.doesNotMatch(web, /useDesktopLayout/);
+  assert.match(read('../app/index.tsx'), /<AgentLeadsPage[\s\S]*?adminDeals=\{isAdminWeb\}/);
   assert.match(web, /const columns[\s\S]*?adminDeals\s*\? \[leadColumn, roomColumn, statusColumn, nextViewingColumn, updatedColumn\]/);
   assert.match(web, /key: "room"[\s\S]*?lead\.selfOwnerRoom/);
   assert.match(web, /key: "nextViewing"[\s\S]*?lead\.nextViewingAt/);
@@ -82,4 +85,43 @@ test('admin deal list uses the desktop context, its own columns and no location 
   assert.match(web, /adminDeals \? \[\] : \[[\s\S]*?value: "budget_asc"[\s\S]*?value: "budget_desc"/);
   assert.match(web, /\.\.\.\(adminDeals \? \{\} : \{\s*province: location\.province/);
   assert.match(web, /\[leadColumn, areaColumn, budgetColumn, statusColumn, matchColumn, updatedColumn\]/);
+});
+
+function loadActions(desktop) {
+  const source = read('DesktopActions.tsx');
+  assert.ok(source, 'DesktopActions.tsx');
+  const loaded = { exports: {} };
+  const requireActions = (name) => {
+    if (name === 'react') return React;
+    if (name === 'react-native') return {
+      View: ({ children }) => React.createElement('div', { className: 'row' }, children),
+      Platform: { OS: 'web' },
+      StyleSheet: { create: (value) => value },
+    };
+    if (name === '@nestyk/ui/native') return { useDesktopLayout: () => desktop };
+    throw new Error(`Unexpected dependency: ${name}`);
+  };
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
+  }).outputText;
+  new Function('require', 'module', 'exports', code)(requireActions, loaded, loaded.exports);
+  return loaded.exports.DesktopActions;
+}
+
+test('desktop action rows wrap buttons only on the desktop shells and leave phones untouched', () => {
+  const buttons = [React.createElement('button', { key: 'a' }, 'A'), null, React.createElement('button', { key: 'b' }, 'B')];
+  assert.equal(renderToStaticMarkup(React.createElement(loadActions(false), null, buttons)), '<button>A</button><button>B</button>');
+  assert.equal(renderToStaticMarkup(React.createElement(loadActions(true), null, buttons)), '<div class="row"><button>A</button><button>B</button></div>');
+  // Every button hidden: no empty padded row on desktop.
+  assert.equal(renderToStaticMarkup(React.createElement(loadActions(true), null, [null, false])), '');
+});
+
+test('agent web uses the desktop layout but keeps its contract documents in the app layout', () => {
+  const shell = read('../app/index.tsx');
+  assert.match(shell, /<DesktopLayoutProvider desktop=\{isAdminWeb \|\| isSelfOwnerWeb \|\| isAgentWeb\}>/);
+  assert.match(shell, /<AgentTenantsScreen[\s\S]*?legacyDocuments=\{isAgentWeb\}/);
+  const tenants = read('AgentTenantsScreen.tsx');
+  assert.match(tenants, /legacyDocuments \? <DesktopLayoutProvider desktop=\{false\}>\{node\}<\/DesktopLayoutProvider> : node/);
+  assert.match(tenants, /section === "contracts" \? \(\s*documents\(<ContractsScreen/);
+  assert.match(tenants, /lateFeeReceipt \? \(\s*documents\(<FinancialDocumentForm/);
 });

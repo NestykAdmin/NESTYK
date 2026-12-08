@@ -1,3 +1,4 @@
+import { fillTemplate } from "@nestyk/i18n";
 import React, { useId } from "react";
 import { useLocale } from "@nestyk/i18n";
 import { MobileIcon, tokens, useMobileTheme } from "@nestyk/ui/native";
@@ -17,12 +18,15 @@ import "./self-owner-overview.css";
 
 const TODO_ORDER: SelfOwnerWorkKind[] = ["overdue_rent", "new_interest", "awaiting_signature", "renewal"];
 
-function Section({ title, aside, className = "", children }: { title: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) {
+function Section({ title, tag, aside, className = "", children }: { title: string; tag?: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) {
   const id = useId();
   return (
     <section className={`sov-section ${className}`} aria-labelledby={id}>
       <div className="sov-section-head">
-        <h2 id={id}>{title}</h2>
+        <h2 id={id}>
+          {title}
+          {tag ? <span className="sov-sample">{tag}</span> : null}
+        </h2>
         {aside}
       </div>
       {children}
@@ -35,7 +39,7 @@ function Section({ title, aside, className = "", children }: { title: string; as
  * (--aw-* tokens, Mitr headings), laid out around the owner's own rooms. Pages it would link to do not exist yet,
  * so it has no navigation; the one action is shown disabled as "coming soon".
  */
-export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts }: SelfOwnerOverviewProps) {
+export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms, onAddListing, onOpenIncome, onOpenContracts, onOpenOverdue, onOpenViewings }: SelfOwnerOverviewProps) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const copy = t.selfOwnerDashboard;
@@ -66,6 +70,10 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
   };
 
   const isReady = (status: DashboardSectionStatus) => status === "available" || status === "demo";
+  // QA 4 Dec 2026 (item 11): the rooms can be the owner's real rooms while rent, to-dos and viewings are still demo;
+  // then each demo section carries a tag and the banner says which part is real.
+  const realRooms = snapshot.rooms.status !== "demo";
+  const sampleTag = (status: DashboardSectionStatus) => (realRooms && status === "demo" ? copy.sampleTag : undefined);
   const rooms = summarizeRooms(snapshot.rooms.items);
   const rent = summarizeRent(snapshot.rent.items);
   const receivedShare = rent.total > 0 ? Math.round((rent.received / rent.total) * 100) : 0;
@@ -86,7 +94,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
     );
   // To-dos that have a page (24 Nov 2026): rent → income, contract signing and renewals → contracts.
   const todoLink = (kind: SelfOwnerWorkKind) =>
-    kind === "overdue_rent" ? onOpenIncome : kind === "awaiting_signature" || kind === "renewal" ? onOpenContracts : undefined;
+    kind === "overdue_rent" ? onOpenOverdue ?? onOpenIncome : kind === "awaiting_signature" || kind === "renewal" ? onOpenContracts : undefined;
   const more = (total: number, shown: number) =>
     total > shown ? <p className="sov-more">{interpolate(copy.moreItems, { n: total - shown })}</p> : null;
 
@@ -99,7 +107,8 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
         </>
       );
     }
-    if (room.state === "listed") return <span>{interpolate(copy.interests, { n: room.interestCount ?? 0 })}</span>;
+    // QA 4 Dec 2026 (item 11): the API has no interest count yet, so a real room shows none rather than a made-up 0.
+    if (room.state === "listed" && room.interestCount !== undefined) return <span>{interpolate(copy.interests, { n: room.interestCount })}</span>;
     return null;
   };
 
@@ -152,7 +161,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
           {snapshot.isDemoPreview ? (
             <p className="sov-demo" role="note">
               <MobileIcon name="info" size={16} color="currentColor" />
-              {copy.demoNote}
+              {realRooms ? copy.demoNoteMixed : copy.demoNote}
             </p>
           ) : null}
 
@@ -163,7 +172,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
               <div className="sov-head-aside">
                 {!isReady(snapshot.rooms.status) ? null : (
                   <p className="sov-counts">
-                    <span>{interpolate(copy.roomCount, { n: rooms.total })}</span>
+                    <span>{fillTemplate(copy.roomCount, { n: rooms.total })}</span>
                     <span className="sov-count-occupied">{interpolate(copy.occupiedCount, { n: rooms.occupied })}</span>
                     <span>{interpolate(copy.vacantCount, { n: rooms.vacant })}</span>
                   </p>
@@ -196,7 +205,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
           </Section>
 
           <div className="sov-columns">
-            <Section title={interpolate(copy.rentTitle, { period })} className="sov-panel sov-rent" aside={viewAll(copy.viewAllRent, onOpenIncome)}>
+            <Section title={interpolate(copy.rentTitle, { period })} tag={sampleTag(snapshot.rent.status)} className="sov-panel sov-rent" aside={viewAll(copy.viewAllRent, onOpenIncome)}>
               {ready(
                 snapshot.rent.status,
                 snapshot.rent.items.length === 0 ? (
@@ -225,6 +234,8 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
                           <span className="sov-rent-state">
                             {row.state === "paid"
                               ? copy.rentState.paid
+                              : row.state === "awaiting_review"
+                                ? copy.rentState.awaiting_review
                               : row.state === "overdue"
                                 ? interpolate(copy.rentState.overdue, { days: row.overdueDays ?? 0 })
                                 : interpolate(copy.rentState.due, { date: day(row.dueDate, false) })}
@@ -239,7 +250,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
             </Section>
 
             <div className="sov-side">
-              <Section title={copy.todoTitle} className="sov-panel">
+              <Section title={copy.todoTitle} tag={sampleTag(snapshot.todo.status)} className="sov-panel">
                 {ready(
                   snapshot.todo.status,
                   todo.length === 0 ? (
@@ -265,7 +276,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
                   ),
                 )}
               </Section>
-              <Section title={copy.viewingsTitle} className="sov-panel" aside={viewAll(copy.viewCalendar)}>
+              <Section title={copy.viewingsTitle} tag={sampleTag(snapshot.viewings.status)} className="sov-panel" aside={viewAll(copy.viewCalendar, onOpenViewings)}>
                 {ready(
                   snapshot.viewings.status,
                   viewings.length === 0 ? (

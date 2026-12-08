@@ -7,9 +7,9 @@ import {
 import { STATUS_INTENT_TONES, type StatusIntent } from "./statusIntent";
 
 /** Read-only status capsule — the app's `MobileStatusPill` coloured by intent (v1.2: no border; dark mode via the pill). */
-export function StatusBadge({ label, intent }: { label: string; intent: StatusIntent }) {
+export function StatusBadge({ label, intent, wrap }: { label: string; intent: StatusIntent; wrap?: boolean }) {
   const { bg, fg, dot } = STATUS_INTENT_TONES[intent];
-  return <MobileStatusPill label={label} tone={{ bg, fg, dot }} />;
+  return <MobileStatusPill label={label} tone={{ bg, fg, dot }} wrap={wrap} />;
 }
 
 export type StatusFilterChipProps = Omit<MobileFilterChipProps, "tone"> & {

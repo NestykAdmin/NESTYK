@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useLocale } from '../GuestLocaleProvider';
 import type { GuestSearchCriteria } from '@nestyk/feature-search';
-import { locationLabel, locationPatch, type LocationChoice, type LocationLabelKind } from '../../../lib/guest-location';
+import { keywordLocationPatch, locationLabel, locationPatch, type LocationChoice, type LocationLabelKind } from '../../../lib/guest-location';
 import { shownQuickFilters } from '../../../lib/guest-site';
 import { ChevronRightIcon, CloseIcon, LocateIcon, MapIcon, PinIcon, SearchIcon, TrainIcon } from './GuestIcons';
 import { LocationCombobox, openPlaceBox } from './LocationCombobox';
@@ -64,11 +64,14 @@ export function SearchKeywordBar({
   const [text, setText] = useState(label.text);
   // A new search from elsewhere (a chip, Back) shows its own label.
   useEffect(() => setText(label.text), [label.text]);
-  // A search always keeps a place (Mos 27 Nov 2026): typed text never replaces it, a new pick does.
+  const submitKeyword = (value: string) => {
+    const location = keywordLocationPatch(value);
+    if (!location) openPlaceBox(`${id}-q`);
+    else if (value !== label.text) update({ ...location, stationName: undefined, stationType: undefined });
+  };
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // The label unchanged keeps the current search; other text needs a pick from the list first.
-    if (text !== label.text) openPlaceBox(`${id}-q`);
+    submitKeyword(text);
   };
   // ✕ empties the box and opens the list; the search keeps its place until a new one is picked.
   const clear = () => {
@@ -100,6 +103,7 @@ export function SearchKeywordBar({
             value={text}
             onValueChange={setText}
             onPick={pickLocation}
+            onSubmitKeyword={submitKeyword}
             picked={text === label.text && label.kind !== 'none'}
             placeholder={copy.search.keywordPlaceholder}
             inputClassName="nk-input nk-input--icon nk-input--clearable"
@@ -112,7 +116,7 @@ export function SearchKeywordBar({
           ) : null}
         </div>
         {onMap ? null : (
-          <button type="submit" className="nk-btn nk-btn--primary nk-search-bar__submit" data-testid="searchPage.submit">
+          <button type="submit" className="nk-btn nk-btn--primary nk-search-bar__submit" aria-label={copy.search.submit} data-testid="searchPage.submit">
             <SearchIcon size={18} />
             <span className="nk-search-bar__submit-text">{copy.search.submit}</span>
           </button>

@@ -18,7 +18,7 @@ function load(filename) {
   const localRequire = (name) => {
     if (name === 'react') return { ...React, useMemo: fn => fn(), useState: (v) => [typeof v === 'function' ? v() : v, () => {}], useEffect() {} };
     if (name === 'react-native') return { Animated: { View: 'AnimatedView', Value: class { constructor(v) { this.v = v; } setValue() {} interpolate() { return this; } }, timing: () => ({ start() {}, stop() {} }), loop: () => ({ start() {}, stop() {} }), sequence: () => ({ start() {}, stop() {} }), delay: () => ({ start() {}, stop() {} }) }, Easing: { inOut: (f) => f, out: (f) => f, ease: (x) => x, cubic: (x) => x }, AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(false) }, View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: value => value, hairlineWidth: 1 } };
-    if (name === '@nestyk/i18n') return { useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
+    if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
     if (name === '@nestyk/ui/native') return {
       useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileButton: 'MobileButton', MobileProfileAvatar: 'Avatar',
       AccountDeletionNotice: 'AccountDeletionNotice', tokens: load(`${root}/packages/ui/src/theme/tokens.ts`).tokens, getCardElevation: () => ({}),
@@ -169,4 +169,21 @@ test('phone: rent "view all" and the to-dos link to income and contracts (24 Nov
   }
   assert.deepEqual(calls, ['income', 'income', 'contracts', 'contracts']);
   assert.equal(byTestId(tree, 'so-todo-new_interest')[0].props.onPress, undefined);
+});
+
+test('QA item 11: real rooms with demo rent, to-dos and viewings tag those sections and show no made-up interest count', () => {
+  locale = 'th';
+  const demo = fixture();
+  const rooms = demo.rooms.items.map(({ interestCount, ...room }) => room);
+  const real = load(path.join(__dirname, '../lib/self-owner-dashboard.ts')).createSelfOwnerDashboardDemoFixture({
+    greetingName: 'Jom', localDateLabel: 'x', now: new Date('2026-11-19T04:00:00Z'), rooms, roomsStatus: 'available',
+  });
+  const copy = copyOf();
+  const tree = render(real);
+  const all = texts(tree);
+  assert.equal(byTestId(tree, 'so-sample-tag').length, 3);
+  assert.ok(all.includes(copy.demoNoteMixed));
+  assert.ok(!all.includes(copy.demoNote));
+  assert.ok(!all.some((text) => text.startsWith(copy.interests.split('{n}')[0])), 'no interest line for real rooms');
+  assert.equal(byTestId(render(demo), 'so-sample-tag').length, 0);
 });

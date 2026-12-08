@@ -136,7 +136,9 @@ export function savablePhone(phone: PhoneDraft, initial: PhoneDraft, stored: str
 /** Thai numbers in local format ("081 234 5678"); others with their country code. */
 export function formatPhoneDisplay(raw: string): string {
   const parsed = parsePhoneNumberFromString(raw.trim(), DEFAULT_COUNTRY);
-  if (!parsed) return raw;
+  // S43 (QA SIT 8 Dec 2026): an invalid number (e.g. test data 0000000001) is shown as stored; formatting it
+  // drops the leading 0 as a national prefix.
+  if (!parsed || !parsed.isValid()) return raw.trim();
   return parsed.country === DEFAULT_COUNTRY ? parsed.formatNational() : parsed.formatInternational();
 }
 

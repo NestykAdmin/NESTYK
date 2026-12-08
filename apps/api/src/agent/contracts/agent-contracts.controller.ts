@@ -7,6 +7,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Optional,
@@ -558,14 +559,31 @@ export class AgentContractsController {
   ) {
     return this.contracts.deliverToParty(user.id, id, body);
   }
+  @Post(":id/sign-invites")
+  @Header("Cache-Control", "no-store")
+  createSignInvite(
+    @CurrentUser() user: AuthRequestUser,
+    @Param("id", DatabaseIdPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.contracts.createSignInvite(user.id, id, body);
+  }
   @Get(":id/financial-documents/:kind")
   financialDefaults(@CurrentUser() user: AuthRequestUser, @Param("id", DatabaseIdPipe) id: number, @Param("kind") kind: string) {
     return this.contracts.financialDocumentDefaults(user.id, id, kind);
   }
   @Post(":id/financial-documents/:kind")
   @HttpCode(HttpStatus.OK)
-  generateFinancial(@CurrentUser() user: AuthRequestUser, @Param("id", DatabaseIdPipe) id: number, @Param("kind") kind: string, @Body() body: unknown) {
-    return this.contracts.generateFinancialDocument(user.id, id, kind, body);
+  // S24 (QA SIT 8 Dec 2026): a booking receipt paid by transfer may carry the slip the agent attaches (multipart).
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_CONTRACT_DOCUMENT_BYTES, files: 1 } }))
+  generateFinancial(
+    @CurrentUser() user: AuthRequestUser,
+    @Param("id", DatabaseIdPipe) id: number,
+    @Param("kind") kind: string,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.contracts.generateFinancialDocument(user.id, id, kind, receiptPayload(body), file);
   }
   @Post(":id/documents/:kind")
   @HttpCode(HttpStatus.OK)

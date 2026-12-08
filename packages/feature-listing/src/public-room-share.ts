@@ -6,6 +6,8 @@ export type PublicRoomShare = Pick<AgentRoomDetail,
   'id' | 'promoTitle' | 'description' | 'roomStatusCode' | 'roomTypeCode' | 'layout'
 > & {
   availableFromDate: string | null;
+  /** D8: the day a soon-vacant room is free, from its deals. */
+  vacantFrom?: string | null;
   expiresAt: string;
   shareSections: RoomShareVisibility;
   medias?: AgentRoomDetail['medias'];
@@ -31,6 +33,7 @@ export function toPublicRoomDetail(data: PublicRoomShare): AgentRoomDetail {
     promoTitle: data.promoTitle,
     description: data.description,
     roomStatusCode: data.roomStatusCode,
+    vacantFrom: data.vacantFrom ?? null,
     roomTypeCode: data.roomTypeCode,
     availableFromDate: data.availableFromDate ?? '',
     layout: data.layout ?? [],

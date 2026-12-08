@@ -1,6 +1,6 @@
 import React, { useMemo, useSyncExternalStore } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { Platform, useWindowDimensions } from 'react-native';
+import { Alert, Platform, useWindowDimensions } from 'react-native';
 import {
   MobileCreateListingWizardBody,
   defaultOwnerListingConfig,
@@ -81,6 +81,8 @@ export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef,
       sourceSection: copy.contactSection,
       contactStepTitle: copy.contactSection,
       visibilityPrivateHint: copy.privateHint,
+      setupHubHint: copy.createHubHint,
+      editSections: copy.editHubHint,
     }),
     [copy],
   );
@@ -94,6 +96,22 @@ export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef,
   const options = () => {
     const live = selfOwnerRoomStore.backend();
     return live ? live.options() : Promise.resolve(SELF_OWNER_DEMO_OPTIONS);
+  };
+
+  // Mirror self-owner-room-input.ts and room-input.ts for the fields sent by this form.
+  const validateListingField = (field: 'sizeSqm' | 'floor' | 'rent', value: string): string | undefined => {
+    const text = value.trim();
+    switch (field) {
+      case 'sizeSqm':
+        return text && (text.length > 64 || !/^\d+(\.\d{1,2})?$/.test(text) || Number(text) <= 0 || Number(text) >= 1e6)
+          ? copy.invalidArea : undefined;
+      case 'floor':
+        return text.length > 20 ? copy.invalidFloor : undefined;
+      case 'rent': {
+        const amount = Number(text.replace(/,/g, ''));
+        return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) && amount > 0 && amount < 1e10 ? undefined : copy.invalidRent;
+      }
+    }
   };
 
   const save = async (submitted: CreateRoomWizardSubmitData) => {
@@ -129,6 +147,8 @@ export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef,
     if (previous) selfOwnerRoomStore.update(id, saved);
     else selfOwnerRoomStore.add(saved);
     if (backend) void selfOwnerRoomStore.refresh();
+    // The web notifier lives at the root, so the toast stays visible when either editor closes.
+    if (Platform.OS === 'web') Alert.alert(backend ? copy.saved : copy.savedDemo);
     onDone(saved);
   };
 
@@ -139,6 +159,7 @@ export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef,
       config={defaultOwnerListingConfig}
       presetListingSource="owner"
       copyOverrides={copyOverrides}
+      validateListingField={validateListingField}
       listingTitleOptional
       ownerContact={ownerContact}
       desktopLayout={desktopLayout}

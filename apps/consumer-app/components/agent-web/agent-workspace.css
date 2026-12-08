@@ -567,6 +567,17 @@
 .aw-page-fixed {
   overflow: hidden;
 }
+/* QA 4 Dec 2026: the room form scrolls in its centred column; its scroll area reaches over the grey margins on both
+   sides (content stays in the column), so a wheel there scrolls and bounces at the ends like inside. */
+.aw-page-fixed,
+.ard-editor {
+  container-type: inline-size;
+}
+.aw-page-fixed #listing-form-scroll,
+.ard-editor #listing-form-scroll {
+  margin-inline: calc((100% - 100cqw) / 2);
+  padding-inline: calc((100cqw - 100%) / 2);
+}
 /* W1 (Mos 5 Nov 2026): create forms (room, lead, tenant) in a centred column; the page header, body, bottom bar and
    footer all follow the same width. Lists and the Dashboard keep the full content width. */
 /* W17 (Mos 6 Nov 2026): add/edit lead = form 720 + gap 24 + panel 320. */

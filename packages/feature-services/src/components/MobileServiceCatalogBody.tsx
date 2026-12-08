@@ -20,6 +20,7 @@ export interface MobileServiceCatalogBodyProps {
   currentRole: UserRole;
   onRequestService?: (category: ServiceCategory) => void;
   onHubAction?: (id: ServiceHubActionId) => void;
+  sampleTickets?: boolean;
   activeTickets?: MobileServiceTicketItem[];
 }
 
@@ -69,6 +70,7 @@ export const MobileServiceCatalogBody: React.FC<MobileServiceCatalogBodyProps> =
   onRequestService,
   onHubAction,
   activeTickets = [],
+  sampleTickets = false,
 }) => {
   const { t } = useLocale();
   const { theme } = useMobileTheme();
@@ -128,7 +130,7 @@ export const MobileServiceCatalogBody: React.FC<MobileServiceCatalogBodyProps> =
       {openTickets.length > 0 ? (
         <View style={styles.ticketsSection}>
           <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            {t.services.activeTickets}
+            {t.services.activeTickets}{sampleTickets ? ` · ${t.selfOwnerDashboard.sampleTag}` : null}
           </Text>
           {openTickets.map((ticket) => {
             const statusLabel = t.services.status[ticket.status];

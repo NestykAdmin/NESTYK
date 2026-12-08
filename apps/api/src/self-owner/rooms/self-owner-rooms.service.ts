@@ -14,6 +14,7 @@ import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
 import { SelfOwnerRoomPriceEntity } from '../../entities/self-owner-room-price.entity';
 import { SelfOwnerRoomMediaEntity } from '../../entities/self-owner-room-media.entity';
 import { SelfOwnerRoomFacilityEntity } from '../../entities/self-owner-room-facility.entity';
+import { dropPropertyIfUnused } from '../../common/unused-properties';
 import { MIN_PUBLISHED_PHOTOS, SelfOwnerRoomBody, validateSelfOwnerRoomBody } from './self-owner-room-input';
 
 /** The agent's photo storage, injected by token so this module (and its tests) need not load sharp. */
@@ -92,6 +93,7 @@ export class SelfOwnerRoomsService {
         bedrooms: room.bedrooms,
         sizeSqm: num(room.size_sqm),
         coverUrl: covers.find((c) => c.room_id === room.id)?.media_url ?? null,
+        createdAt: new Date(room.created_at).toISOString(),
         updatedAt: new Date(room.updated_at).toISOString(),
       };
     });
@@ -266,6 +268,8 @@ export class SelfOwnerRoomsService {
         // Set here: TypeORM bumps updated_at only when a room column changes, not for a price- or photo-only edit.
         updated_at: new Date(),
       });
+      // QA addendum 3: a changed address leaves the old building row unused; it goes unless another room still uses it.
+      if (existing && existing.properties_id !== propertyId) await dropPropertyIfUnused(m, existing.properties_id);
 
       if (existing) {
         for (const entity of [SelfOwnerRoomPriceEntity, SelfOwnerRoomMediaEntity, SelfOwnerRoomFacilityEntity]) {

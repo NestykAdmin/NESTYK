@@ -224,7 +224,9 @@ export function TenantPaymentsBody({
               </View>
               <View style={ps.grow}>
                 <Text style={[ps.value, { color: theme.textHeading }]} numberOfLines={1}>
-                  {payment.kind === "reservation" || !payment.period
+                  {payment.kind === "deposit"
+                    ? d.depositPaid
+                    : payment.kind === "reservation" || !payment.period
                     ? d.reservationFee
                     : d.billRent.replace("{month}", fmt.month(payment.period))}
                 </Text>

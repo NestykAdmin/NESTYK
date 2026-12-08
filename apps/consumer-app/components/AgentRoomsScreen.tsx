@@ -32,7 +32,7 @@ import {
   tokens,
   useMobileTheme,
 } from '@nestyk/ui/native';
-import { localizedError, useLocale } from '@nestyk/i18n';
+import { fillTemplate, localizedError, useLocale } from '@nestyk/i18n';
 import { fetchMyAgentListings } from '../lib/agent-listings-api';
 
 type VisibilityFilter = '' | 'private' | 'published';
@@ -646,7 +646,7 @@ export function AgentRoomsScreen({
         </View>
       ) : null}
 
-      <MobileListToolbar countLabel={copy.results.replace('{count}', String(total))}>
+      <MobileListToolbar countLabel={fillTemplate(copy.results, { count: total })}>
           <Pressable
             onPress={() => setSortOpen(true)}
             accessibilityRole="button"
@@ -722,7 +722,7 @@ export function AgentRoomsScreen({
             <ActivityIndicator color={theme.spinner} />
           ) : total > PAGE_SIZE ? (
             <Text style={[styles.listFooterText, { color: theme.textSecondary }]}>
-              {copy.allLoaded.replace('{count}', String(total))}
+              {fillTemplate(copy.allLoaded, { count: total })}
             </Text>
           ) : null}
         </View>

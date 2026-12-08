@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
+import { onGutterWheel } from "../agent-web/page-gutter-wheel";
 import { WebSkeleton } from "../agent-web/ui/WebState";
 import { Modal } from "react-native";
 import { WebContentContainer } from "@nestyk/ui/web-content";
@@ -172,7 +173,7 @@ export function SelfOwnerRoomDetailModal({ roomId, onClose, ownerContact }: Self
               <p>{room && status === "error" ? so.detailLoadError : so.noMatch}</p>
             </div>
           ) : editing ? (
-            <div className="ard-editor">
+            <div className="ard-editor" onWheel={onGutterWheel}>
               <WebContentContainer fill>
                 <SelfOwnerListingEditor
                   room={room}

@@ -9,4 +9,6 @@ export interface AgentLeadsPageProps {
   onOpenLead: (lead: AgentLead) => void;
   /** The empty state's "Add lead" button. */
   onAddLead?: () => void;
+  /** Admin's deal list: tenant, room and next viewing columns, no area filter or budget sorts. */
+  adminDeals?: boolean;
 }

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource, IsNull, Not } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import type {
   AgentContractStatus,
   LeadStatus,
@@ -10,6 +10,7 @@ import type {
   SelfOwnerDealStep,
   SelfOwnerDealStepKey,
 } from '@nestyk/types';
+import { isDatabaseId } from '../../common/database-id.pipe';
 import { DealOfferEntity } from '../../entities/deal-offer.entity';
 import { LeadEntity } from '../../entities/lead.entity';
 import { LeadViewingEntity } from '../../entities/lead-viewing.entity';
@@ -19,7 +20,9 @@ import { SelfOwnerRoomEntity } from '../../entities/self-owner-room.entity';
 import { SelfOwnerRoomMediaEntity } from '../../entities/self-owner-room-media.entity';
 import { SelfOwnerRoomPriceEntity } from '../../entities/self-owner-room-price.entity';
 import { TenantEntity } from '../../entities/tenant.entity';
+import { UserEntity } from '../../entities/user.entity';
 import { ViewingRequestEntity } from '../../entities/viewing-request.entity';
+import { isRequestViewingNote, requestViewingNote } from '../../viewing-requests/request-deal-sync';
 
 /**
  * C2 (admin web, Jom 1 Dec 2026): the admin's page of one self owner deal. The steps follow the self owner flow
@@ -157,7 +160,7 @@ export class SelfOwnerDealOverviewService {
       m.find(SelfOwnerRoomPriceEntity, { where: { room_id: room.id }, order: { id: 'ASC' } }),
       m.findOne(SelfOwnerRoomMediaEntity, { where: { room_id: room.id, is_cover: true } }),
       m.find(MasterContractTypeEntity, { where: { term_months: 12 } }),
-      // QA Aof 2 Dec 2026: the person's latest request on the room (how createFromViewingRequest finds their deal).
+      // QA Aof 2 Dec 2026: the latest request supplies the requested time, independently of the deal's origin.
       lead.phone
         ? m.findOne(ViewingRequestEntity, { where: { self_owner_room_id: room.id, contact_phone: lead.phone }, order: { id: 'DESC' } })
         : Promise.resolve(null),
@@ -170,6 +173,22 @@ export class SelfOwnerDealOverviewService {
       const kind = c.template?.form_kind ?? c.agreement_type?.form_kind;
       if (kind && DOCUMENT_KINDS.includes(kind) && !latest.has(kind)) latest.set(kind, c);
     }
+    const requestHandlerId = await this.requestHandlerId(lead, room.id, viewings, request);
+    const offerRecorderId = offer?.confirmation_channel === 'agent_recorded' ? offer.confirmed_by_user_id : null;
+    const bookingCreatorId = tenant?.lead_id === lead.id ? tenant.created_by_user_id : null;
+    const actorIds = [...new Set([
+      requestHandlerId, lead.created_by_user_id, offer?.created_by_user_id, offerRecorderId, bookingCreatorId,
+      ...[...latest.values()].map((contract) => contract.created_by_user_id),
+    ].filter(isDatabaseId))];
+    const users = actorIds.length ? await m.find(UserEntity, {
+      where: { id: In(actorIds) },
+      select: { id: true, first_name: true, last_name: true },
+    }) : [];
+    const names = new Map(users.map((user) => [user.id, fullName(user.first_name, user.last_name)]));
+    const nameOf = (id: number | null | undefined) => {
+      const name = id == null ? undefined : names.get(id);
+      return name && !name.includes('@') ? name : null;
+    };
     const documents: SelfOwnerDealDocument[] = DOCUMENT_KINDS.map((kind) => {
       const c = latest.get(kind);
       return {
@@ -196,6 +215,19 @@ export class SelfOwnerDealOverviewService {
     });
 
     return {
+      actors: {
+        requestHandler: nameOf(requestHandlerId),
+        dealCreator: nameOf(lead.created_by_user_id),
+        offerCreator: nameOf(offer?.created_by_user_id),
+        offerConfirmationRecorder: nameOf(offerRecorderId),
+        bookingCreator: nameOf(bookingCreatorId),
+        documentCreators: {
+          broker_appointment: nameOf(latest.get('broker_appointment')?.created_by_user_id),
+          reservation: nameOf(latest.get('reservation')?.created_by_user_id),
+          lease: nameOf(latest.get('lease')?.created_by_user_id),
+          renewal: nameOf(latest.get('renewal')?.created_by_user_id),
+        },
+      },
       lead: {
         id: lead.id,
         status: lead.status as LeadStatus,
@@ -260,5 +292,22 @@ export class SelfOwnerDealOverviewService {
       steps,
       next,
     };
+  }
+
+  private async requestHandlerId(
+    lead: LeadEntity, roomId: number, viewings: LeadViewingEntity[], latest: ViewingRequestEntity | null,
+  ): Promise<number | null> {
+    // createFromViewingRequest writes the origin to the lead even when it has no scheduled viewing yet.
+    // A later viewing or a latest same-phone request alone cannot identify the origin of this deal.
+    const note = lead.notes?.split(' · ', 1)[0];
+    if (!lead.phone || !note || !isRequestViewingNote(note)) return null;
+    const id = Number(note.slice(note.lastIndexOf('#') + 1));
+    if (!isDatabaseId(id) || viewings.some((v) => isRequestViewingNote(v.note) && v.note !== note)) return null;
+    const request = latest?.id === id ? latest : await this.db.manager.findOne(ViewingRequestEntity, {
+      where: { id, self_owner_room_id: roomId, contact_phone: lead.phone },
+    });
+    if (request?.handled_by !== 'admin' || request.created_at > lead.created_at) return null;
+    const originNotes = [requestViewingNote(id), request.message?.trim()].filter(Boolean).join(' · ').slice(0, 500).trim();
+    return lead.notes === originNotes ? request.handled_by_user_id : null;
   }
 }

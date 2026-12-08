@@ -110,7 +110,7 @@ test('a lost deal has no next step and its open steps say the deal is closed', (
   assert.ok(r.steps.filter((s) => s.key !== 'viewing').every((s) => s.state === 'blocked' && s.reason === 'deal_closed'));
 });
 
-/** Just enough of an EntityManager: rows per entity, filtered by plain equality and Not(). */
+/** Just enough of an EntityManager for the filters and selected fields this service uses. */
 function fakeDb(tables) {
   const ok = (row, where) => Object.entries(where).every(([k, want]) => {
     if (want && typeof want === 'object' && '_type' in want) {
@@ -119,6 +119,7 @@ function fakeDb(tables) {
         if (inner && typeof inner === 'object' && inner._type === 'isNull') return row[k] != null;
         return row[k] !== inner;
       }
+      if (want._type === 'in') return want._value.includes(row[k]);
       throw new Error('operator ' + want._type);
     }
     return row[k] === want;
@@ -129,7 +130,7 @@ function fakeDb(tables) {
       const [[key, dir]] = Object.entries(opts.order);
       list = [...list].sort((a, b) => (a[key] > b[key] ? 1 : -1) * (dir === 'DESC' ? -1 : 1));
     }
-    return list;
+    return opts.select ? list.map((row) => Object.fromEntries(Object.keys(opts.select).map((key) => [key, row[key]]))) : list;
   };
   return { manager: { find: async (e, o) => rows(e, o), findOne: async (e, o) => rows(e, o)[0] ?? null } };
 }
@@ -186,6 +187,69 @@ test('the service reads one self owner deal: room, owner, tenant, documents and 
   await assert.rejects(service.overview(99), /Lead not found/);
 });
 
+test('overview attributes each recorded action, including a request older than the latest request on the room', async () => {
+  const E = (p) => require(`../src/entities/${p}.entity.ts`);
+  const beforeDeal = new Date('2026-12-01T08:00:00Z');
+  const created = new Date('2026-12-01T09:00:00Z');
+  const lead = { id: 21, self_owner_room_id: 15, tenant_id: 30, created_by_user_id: 2,
+    created_at: created, status: 'booked', phone: '099', notes: 'จากคำร้องนัดดูห้อง #7 · นัดเช้า' };
+  const offer = { id: 8, lead_id: 21, self_owner_room_id: 15, status: 'confirmed', created_by_user_id: 3,
+    confirmed_at: created, confirmed_by_user_id: 4, confirmation_channel: 'agent_recorded' };
+  const request = { id: 7, self_owner_room_id: 15, contact_phone: '099', status: 'closed', handled_by: 'admin',
+    handled_by_user_id: 1, message: ' นัดเช้า ', created_at: beforeDeal, preferred_at: beforeDeal };
+  const when = new Date('2026-12-02T08:00:00Z');
+  const viewings = [{ id: 61, lead_id: 21, self_owner_room_id: 15, scheduled_at: when,
+    status: 'done', note: 'จากคำร้องนัดดูห้อง #7' }];
+  const doc = (id, formKind, actor, status = 'draft') => ({ id, lead_id: 21, self_owner_room_id: 15,
+    created_by_user_id: actor, status, template: { form_kind: formKind }, created_at: created });
+  const tables = new Map([
+    [E('lead').LeadEntity, [lead]],
+    [E('self-owner-room').SelfOwnerRoomEntity, [{ id: 15 }]],
+    [E('tenant').TenantEntity, [{ id: 30, lead_id: 21, created_by_user_id: 5 }]],
+    [E('deal-offer').DealOfferEntity, [offer]],
+    [E('lead-viewing').LeadViewingEntity, viewings],
+    [E('lease-contract').LeaseContractEntity, [
+      doc(40, 'broker_appointment', 6), doc(41, 'reservation', 1), doc(42, 'lease', 7), doc(43, 'renewal', 8),
+      doc(44, 'reservation', 4, 'cancelled'), doc(39, 'lease', 2),
+    ]],
+    [E('viewing-request').ViewingRequestEntity, [
+      request,
+      { ...request, id: 9, handled_by_user_id: 2, created_at: when },
+    ]],
+    [E('user').UserEntity, [
+      ...['Intake', 'Lead', 'Offer', 'Confirm', 'Booking', 'Draft'].map((first_name, i) => ({
+        id: i + 1, first_name, last_name: 'Admin', email: 'private@example.invalid',
+      })),
+      { id: 7, first_name: 'private@example.invalid', last_name: '', email: 'private@example.invalid' },
+    ]],
+  ]);
+  const service = new O.SelfOwnerDealOverviewService(fakeDb(tables));
+  const overview = await service.overview(21);
+  assert.equal(overview.request.id, 9, 'the latest request still supplies the requested-time panel');
+  assert.deepEqual(overview.actors, {
+    requestHandler: 'Intake Admin', dealCreator: 'Lead Admin', offerCreator: 'Offer Admin',
+    offerConfirmationRecorder: 'Confirm Admin', bookingCreator: 'Booking Admin',
+    documentCreators: { broker_appointment: 'Draft Admin', reservation: 'Intake Admin', lease: null, renewal: null },
+  });
+  assert.doesNotMatch(JSON.stringify(overview.actors), /@/);
+
+  offer.confirmation_channel = 'app';
+  viewings.push({ ...viewings[0], id: 62, note: 'จากคำร้องนัดดูห้อง #9' });
+  const ambiguous = (await service.overview(21)).actors;
+  assert.equal(ambiguous.requestHandler, null, 'conflicting linked requests do not identify the source');
+  assert.equal(ambiguous.offerConfirmationRecorder, null, 'an old in-app confirmation is not an admin recording');
+
+  viewings.length = 0;
+  assert.equal((await service.overview(21)).actors.requestHandler, 'Intake Admin', 'a taken request can create a lead before any time is scheduled');
+  lead.notes = 'ข้อมูลที่แก้ไขภายหลัง';
+  assert.equal((await service.overview(21)).actors.requestHandler, null, 'same room and phone alone do not identify the source');
+  lead.notes = 'จากคำร้องนัดดูห้อง #9 · นัดเช้า';
+  assert.equal((await service.overview(21)).actors.requestHandler, null, 'a request created after the deal cannot be its source');
+  lead.notes = 'จากคำร้องนัดดูห้อง #7 · นัดเช้า';
+  request.contact_phone = '098';
+  assert.equal((await service.overview(21)).actors.requestHandler, null, 'the original request must match the lead phone and room');
+});
+
 test('GET /admin/self-owner/leads/:id/overview: admins only', async (t) => {
   const previous = process.env.ALLOW_DEV_AUTH; process.env.ALLOW_DEV_AUTH = 'true';
   t.after(() => { if (previous === undefined) delete process.env.ALLOW_DEV_AUTH; else process.env.ALLOW_DEV_AUTH = previous; });
@@ -195,9 +259,14 @@ test('GET /admin/self-owner/leads/:id/overview: admins only', async (t) => {
     controllers: [admin.AdminSelfOwnerLeadsController],
     providers: [
       { provide: AgentLeadsService, useValue: {} },
-      { provide: O.SelfOwnerDealOverviewService, useValue: { overview: async (id) => { seen.push(id); return { ok: id }; } } },
+      { provide: O.SelfOwnerDealOverviewService, useValue: { overview: async (id) => {
+        seen.push(id);
+        return { ok: id, actors: { dealCreator: 'Admin Example' } };
+      } } },
       { provide: AuthService, useValue: { findBySupabaseUserId: async (id) => ({ id: Number(id) }),
-        loadUserWithRoles: async (id) => ({ id, roleNames: id === 900 ? ['admin'] : id === 7 ? ['agent'] : ['self_owner'] }) } },
+        loadUserWithRoles: async (id) => ({ id, roleNames: [{
+          900: 'admin', 7: 'agent', 60: 'self_owner', 61: 'landlord', 62: 'tenant', 63: 'guest',
+        }[id]] }) } },
     ],
   })(TestModule);
   const app = await NestFactory.create(TestModule, { logger: false }); await app.listen(0, '127.0.0.1'); t.after(() => app.close());
@@ -205,9 +274,12 @@ test('GET /admin/self-owner/leads/:id/overview: admins only', async (t) => {
   const get = (who, id = 21) => fetch(`${base}/admin/self-owner/leads/${id}/overview`, { headers: { Authorization: `Bearer dev|${who}|u@example.invalid` } });
   const ok = await get(900);
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { ok: 21 });
-  assert.equal((await get(7)).status, 403);
-  assert.equal((await get(60)).status, 403);
+  assert.deepEqual(await ok.json(), { ok: 21, actors: { dealCreator: 'Admin Example' } });
+  for (const nonAdmin of [7, 60, 61, 62, 63]) {
+    const denied = await get(nonAdmin);
+    assert.equal(denied.status, 403);
+    assert.doesNotMatch(await denied.text(), /Admin Example|dealCreator/);
+  }
   assert.equal((await get(900, 'abc')).status, 400);
   assert.deepEqual(seen, [21]);
 });

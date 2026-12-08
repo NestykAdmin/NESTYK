@@ -48,7 +48,7 @@ test('the notice shows the count, each document with its reason, and says signin
   const markup = renderToStaticMarkup(React.createElement(RejectedAttachmentsNotice, { items: [
     { name: 'สำเนาบัตรประชาชน', note: 'ภาพไม่ชัด' }, { name: 'other.pdf', note: null },
   ] }));
-  assert.match(markup, /เอกสารแนบที่ถูกตีกลับ 2 รายการ/);
+  assert.match(markup, /เอกสารแนบที่ส่งคืนเพื่อแก้ไข 2 รายการ/);
   assert.match(markup, /• (<!-- -->)?สำเนาบัตรประชาชน: ภาพไม่ชัด/);
   assert.match(markup, /• (<!-- -->)?other\.pdf</);
   assert.match(markup, /ยังลงนามได้ แต่ควรอ่านเหตุผลก่อนลงนาม/);

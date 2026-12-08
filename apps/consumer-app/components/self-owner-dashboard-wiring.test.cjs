@@ -19,8 +19,11 @@ test('wide web uses SelfOwnerOverview, everything else the phone body', () => {
   assert.match(branch, /<MobileSelfOwnerDashboardBody\b[^>]*snapshot=\{selfOwnerDashboardSnapshot\}/);
 });
 
-test('the snapshot comes from the demo hook and the agent dashboard stays agent-only', () => {
-  assert.match(code, /const selfOwnerDashboardSnapshot = useSelfOwnerDashboard\(\{\s*greetingName: dashboardGreetingName,\s*locale,?\s*\}\)/);
+test('the snapshot comes from the dashboard hook (live when signed in) and the agent dashboard stays agent-only', () => {
+  // QA 4 Dec 2026: the signed-in owner's account and the viewings list make the Dashboard live.
+  assert.match(code, /const selfOwnerDashboardSnapshot = useSelfOwnerDashboard\(\{\s*greetingName: dashboardGreetingName,\s*locale,\s*accountKey: selfOwnerAccount == null \? undefined : String\(selfOwnerAccount\),\s*viewings: selfOwnerViewings,\s*\}\)/);
+  assert.ok(code.indexOf('const selfOwnerViewings = useSelfOwnerViewings(') < code.indexOf('const selfOwnerDashboardSnapshot = useSelfOwnerDashboard('));
+  assert.match(code, /enabled: activeRole === 'self_owner' && \(activeTab === 'calendar' \|\| activeTab === 'dashboard'\) && isAuthenticated,/);
   assert.match(code, /useAgentDashboard\(\{\s*enabled: activeRole === 'agent' && activeTab === 'dashboard' && isAuthenticated,/);
 });
 
@@ -130,12 +133,15 @@ test('self owner: page refresh reloads the rooms from the API and then stops spi
     ts.forEachChild(node, visit);
   })(ast);
   for (const activeTab of ['dashboard', 'listingRoom']) {
-    const refreshed = [], finished = [], reloads = [];
+    const refreshed = [], finished = [], reloads = [], viewings = [];
     const env = {
       useCallback: (fn) => fn, activeRole: 'self_owner', activeTab, partyInbox: false,
       pendingRefresh: { current: null }, refreshSequence: { current: 0 },
       setPageRefreshing() {}, setRoomsReloadToken: (t) => reloads.push(t), finishPageRefresh: (t) => finished.push(t),
-      selfOwnerRoomStore: { refresh: async () => { refreshed.push(activeTab); } },
+      setCalendarReloadToken: (t) => viewings.push(t),
+      selfOwnerRoomStore: { refresh: async () => { refreshed.push('rooms'); } },
+      selfOwnerContractStore: { refresh: async () => { refreshed.push('contracts'); } },
+      selfOwnerIncomeStore: { refresh: async () => { refreshed.push('bills'); } },
       isTenantWorkspace: false, isWizardTab: false, isLandlordWeb: false, isTenantWeb: false,
     };
     const compile = (code) => new Function(...Object.keys(env), `return (${code});`)(...Object.values(env));
@@ -144,7 +150,9 @@ test('self owner: page refresh reloads the rooms from the API and then stops spi
     assert.equal(callback, env.handlePageRefresh, activeTab);
     callback();
     await new Promise((r) => setImmediate(r));
-    assert.deepEqual(refreshed, [activeTab]);
+    // QA 4 Dec 2026: the Dashboard reloads its live contracts, bills and viewings too; the rooms page only rooms.
+    assert.deepEqual(refreshed, activeTab === 'dashboard' ? ['rooms', 'contracts', 'bills'] : ['rooms']);
+    assert.deepEqual(viewings, activeTab === 'dashboard' ? [1] : []);
     assert.deepEqual(finished, [1]);
     assert.deepEqual(reloads, [], 'not the agent rooms');
   }
@@ -188,7 +196,8 @@ test('the contracts and income tabs of the self owner open their pages (web) or 
     assert.ok(start < code.indexOf("if (activeRole === 'agent'", start) || code.indexOf("if (activeRole === 'agent'", start) < 0);
   }
   assert.match(code, /const selfOwnerContracts = useSelfOwnerContracts\(\)/);
-  assert.match(code, /const selfOwnerIncome = useSelfOwnerIncome\(\)/);
+  assert.match(code, /useSelfOwnerIncome\(selfOwnerAccount == null \? undefined : String\(selfOwnerAccount\)\)/);
+  assert.equal((code.match(/unissuedRoomsFor=\{selfOwnerIncome\.unissuedRoomsFor\}/g) ?? []).length, 2);
 });
 
 test('the contracts and income pages are titled with the self owner words', () => {
@@ -228,4 +237,12 @@ test('the self owner contracts and income branches come before the shared income
     assert.ok(ours > 0 && shared > 0, tab);
     assert.ok(ours < shared, `${tab}: self owner branch first`);
   }
+});
+
+// QA 4 Dec 2026: the overdue to-do opens income on the overdue month, filtered; "view calendar" opens the viewings.
+test('the dashboard opens overdue rent and the viewings page', () => {
+  assert.equal((body.match(/onOpenOverdue=\{openSelfOwnerOverdue\}/g) ?? []).length, 2);
+  assert.equal((body.match(/onOpenViewings=\{\(\) => handleTabPress\('calendar'\)\}/g) ?? []).length, 2);
+  assert.match(code, /const month = selfOwnerDashboardSnapshot\.todo\.overdueMonth;/);
+  assert.equal((code.match(/initialFilter=\{selfOwnerIncomeFocus \? 'overdue' : 'all'\} initialMonth=\{selfOwnerIncomeFocus\?\.month\}/g) ?? []).length, 2);
 });

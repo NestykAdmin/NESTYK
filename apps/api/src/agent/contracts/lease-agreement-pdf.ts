@@ -15,12 +15,15 @@ import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LeaseAgreementInput } from "@nestyk/types";
+import { leaseInitialPaymentTotal } from "./lease-agreement";
+import { bahtText } from "./financial-document";
+import { appendContractTerms, bahtInEnglish, wrapContractText } from "./contract-pdf-text";
 
 export const LEASE_AGREEMENT_VERSION = "v1";
 
 type LeaseTextField = Exclude<
   keyof LeaseAgreementInput,
-  "landlordSignaturePng" | "tenantSignaturePng"
+  "landlordSignaturePng" | "tenantSignaturePng" | "additionalTerms"
 >;
 
 type Blank = {
@@ -36,7 +39,7 @@ type Blank = {
  * Blank slots measured from pdf.js text runs on lease-agreement.pdf
  * (Letter 612×792). Coordinates are PDF space (origin bottom-left).
  */
-const SLOTS: Partial<Record<LeaseTextField, Blank | Blank[]>> = {
+const SLOTS: Partial<Record<LeaseTextField, Blank>> = {
   documentNo: { page: 0, x: 470.0, w: 100.0, y: 672.0 },
   issueDate: { page: 0, x: 480.0, w: 90.0, y: 686.0 },
   landlordName: { page: 0, x: 285.0, w: 250.0, y: 557.0 },
@@ -75,29 +78,22 @@ const SLOTS: Partial<Record<LeaseTextField, Blank | Blank[]>> = {
   advanceAmount: { page: 1, x: 430.0, w: 90.0, y: 254.0, align: "center" },
   depositMonths: { page: 1, x: 224.0, w: 20.0, y: 231.0, align: "center" },
   depositAmount: { page: 1, x: 430.0, w: 90.0, y: 231.0, align: "center" },
-  otherInitialPayment: { page: 1, x: 120.0, w: 400.0, y: 208.0 },
-  additionalTerms: [
-    { page: 6, x: 78.0, w: 450.0, y: 593.0, size: 8 },
-    { page: 6, x: 78.0, w: 450.0, y: 566.0, size: 8 },
-    { page: 6, x: 78.0, w: 450.0, y: 540.0, size: 8 },
-    { page: 6, x: 78.0, w: 450.0, y: 513.0, size: 8 },
-  ],
-  agentContact: { page: 6, x: 78.0, w: 450.0, y: 455.0, size: 8 },
+  otherInitialPayment: { page: 1, x: 120.0, w: 279.0, y: 208.0 },
+  otherInitialPaymentAmount: { page: 1, x: 413, w: 112, y: 202, align: "center" },
+  agentContact: { page: 6, x: 78.0, w: 450.0, y: 459.0, size: 8 },
   landlordSignName: {
     page: 6,
     x: 78.0,
-    w: 124.0,
+    w: 196.0,
     y: 205.0,
     size: 8,
-    align: "center",
   },
   tenantSignName: {
     page: 6,
     x: 319.0,
-    w: 124.0,
+    w: 211.0,
     y: 205.0,
     size: 8,
-    align: "center",
   },
   witnessSignName: {
     page: 6,
@@ -161,6 +157,14 @@ function formatDate(iso: string) {
   return `${d}/${m}/${y}`;
 }
 
+function amountWords(value: string | undefined) {
+  const clean = (value ?? "").replace(/[,\s]/g, "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return "";
+  const amount = Number(clean);
+  // The blank is already followed by "บาทถ้วน" on the form, so a whole amount gives the number only.
+  return amount > 0 ? bahtText(amount).replace(/บาทถ้วน$/, "") : "";
+}
+
 function formatMoney(value: string) {
   const clean = value.replace(/[,\s]/g, "").trim();
   if (!clean) return "";
@@ -196,36 +200,12 @@ async function transparentSignaturePng(dataUrl: string): Promise<Buffer> {
     .toBuffer();
 }
 
-function wrapLines(
-  text: string,
-  maxWidth: number,
-  size: number,
-  widthOf: (value: string, size: number) => number,
-  maxLines: number,
-) {
-  const words = text.replace(/[\r\n\t]+/g, " ").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (widthOf(next, size) <= maxWidth) {
-      current = next;
-      continue;
-    }
-    if (current) lines.push(current);
-    current = word;
-    if (lines.length >= maxLines) break;
-  }
-  if (current && lines.length < maxLines) lines.push(current);
-  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
-    const last = lines[maxLines - 1]!;
-    let clipped = last;
-    while (clipped.length && widthOf(`${clipped}…`, size) > maxWidth)
-      clipped = clipped.slice(0, -1);
-    lines[maxLines - 1] = clipped ? `${clipped}…` : "…";
-  }
-  return lines;
+function signatureSlots(pageCount: number) {
+  const continuation = Array.from({ length: Math.max(0, pageCount - 7) }, (_, offset) => [
+    { ...SIGNATURE_SLOTS[0]!, page: 7 + offset },
+    { ...SIGNATURE_SLOTS[1]!, page: 7 + offset },
+  ]).flat();
+  return [...SIGNATURE_SLOTS, ...continuation];
 }
 
 /** Prefer dist assets; fall back to src when nest watch missed a new file. */
@@ -241,8 +221,30 @@ async function readAsset(name: string): Promise<Buffer> {
   }
 }
 
+/** S36.5 (QA SIT 8 Dec 2026): the attachment boxes on page 7, ticked for the files attached to the deal. */
+export type LeaseAttachmentMarks = Partial<Record<"inventory" | "handover" | "rightToLet" | "signer" | "buildingRules" | "other", boolean>>;
+const ATTACHMENT_BOXES: Record<keyof LeaseAttachmentMarks, { x: number; y: number }> = {
+  inventory: { x: 147, y: 432 },
+  handover: { x: 282.5, y: 432 },
+  rightToLet: { x: 384, y: 432 },
+  signer: { x: 147, y: 391 },
+  buildingRules: { x: 282.5, y: 391 },
+  other: { x: 384, y: 391 },
+};
+/** The master document types that each box on page 7 stands for. */
+export const LEASE_ATTACHMENT_TYPES: Record<string, keyof LeaseAttachmentMarks> = {
+  lease_annex_1: "inventory",
+  lease_annex_2: "handover",
+  ownership_proof: "rightToLet",
+  national_id: "signer",
+  passport: "signer",
+  power_of_attorney: "signer",
+  other: "other",
+};
+
 export async function createLeaseAgreementPdf(
   data: LeaseAgreementInput,
+  attachments: LeaseAttachmentMarks = {},
 ): Promise<Buffer> {
   const template = await readAsset("lease-agreement.pdf");
   const pdf = await PDFDocument.load(template);
@@ -331,39 +333,91 @@ export async function createLeaseAgreementPdf(
     termFrom: formatDate(data.termFrom),
     termTo: formatDate(data.termTo),
     monthlyRent: formatMoney(data.monthlyRent),
+    // S36.3 (QA SIT 8 Dec 2026): the amounts in Thai words, when the form left them empty.
+    monthlyRentWords: data.monthlyRentWords?.trim() || amountWords(data.monthlyRent),
+    latePenaltyWords: data.latePenaltyWords?.trim() || amountWords(data.latePenalty),
     advanceAmount: formatMoney(data.advanceAmount),
     depositAmount: formatMoney(data.depositAmount),
     latePenalty: formatMoney(data.latePenalty),
+    landlordSignName: data.landlordName || data.landlordSignName || "",
+    tenantSignName: data.tenantName || data.tenantSignName || "",
+    otherInitialPaymentAmount: formatMoney(data.otherInitialPaymentAmount ?? ""),
   };
 
-  (Object.keys(SLOTS) as LeaseTextField[]).forEach((key) => {
-    const slot = SLOTS[key];
-    if (!slot) return;
-    const value = values[key];
-    if (key === "additionalTerms" && Array.isArray(slot)) {
-      const size = slot[0]?.size ?? 8;
-      const lines = wrapLines(
-        String(value ?? ""),
-        (slot[0]?.w ?? 450) - 2,
-        size,
-        widthOf,
-        slot.length,
-      );
-      slot.forEach((row, i) => write(lines[i] ?? "", row));
-      return;
+  // Keep the printed role labels adjacent to the signature lines and give each name its own full column.
+  pages[6]?.drawRectangle({ x: 75, y: 197, width: 458, height: 21, color: rgb(1, 1, 1) });
+  (Object.entries(SLOTS) as [LeaseTextField, Blank][]).forEach(([key, slot]) =>
+    write(String(values[key] ?? ""), slot),
+  );
+  const englishPayments = [
+    { text: values.monthlyRent, x: 161, w: 100, y: 571 },
+    { text: bahtInEnglish(values.monthlyRent), x: 295, w: 232, y: 571 },
+    { text: values.rentDueDay, x: 126, w: 56, y: 559 },
+    { text: values.graceDay, x: 423, w: 107, y: 559 },
+    { text: values.latePenalty, x: 205, w: 52, y: 546 },
+    { text: bahtInEnglish(values.latePenalty), x: 282, w: 160, y: 546 },
+  ];
+  for (const { text, ...slot } of englishPayments) {
+    write(text ?? "", { ...slot, page: 1, size: 8, align: "center" });
+  }
+  const terms = wrapContractText(data.additionalTerms ?? "", (line) => widthOf(line, 9) <= 450);
+  const termsPage = pages[6];
+  if (termsPage) {
+    termsPage.drawRectangle({ x: 526, y: 757, width: 17, height: 17, color: rgb(1, 1, 1) });
+    write("7", { page: 6, x: 529, w: 12, y: 762, size: 8 });
+    if (terms.length) {
+      termsPage.drawRectangle({ x: 76, y: 505, width: 460, height: 104, color: rgb(1, 1, 1) });
+      const mainPageLines = terms.length > 7
+        ? ["ดูข้อตกลงเพิ่มเติมหน้า 8 / See additional terms on page 8"]
+        : terms;
+      mainPageLines.forEach((line, index) => write(line, { page: 6, x: 76, w: 454, y: 595 - index * 14 }));
     }
-    if (Array.isArray(slot)) slot.forEach((s) => write(String(value ?? ""), s));
-    else write(String(value ?? ""), slot);
+  }
+  if (terms.length > 7) {
+    appendContractTerms(pdf, "ข้อ 18 ข้อตกลงเพิ่มเติม / Clause 18 - Additional terms", values.documentNo, terms,
+      (page, value, x, y, size) => {
+        let key = fontKeys[pdf.getPages().indexOf(page)];
+        if (!key) {
+          key = page.node.newFontDictionary(font.name, font.ref);
+          fontKeys.push(key);
+        }
+        drawShaped(page, key, value, x, y, size);
+      });
+  }
+  write(formatMoney(leaseInitialPaymentTotal(data).replace(/\.00$/, "")), {
+    page: 1, x: 413, w: 112, y: 172, align: "center",
   });
+  const policyMarks = [
+    [data.petPolicy, 181, 350, 568],
+    [data.smokingPolicy, 181, 350, 540],
+  ] as const;
+  for (const [policy, prohibitedX, allowedX, y] of policyMarks) {
+    if (policy !== "prohibited" && policy !== "as_specified") continue;
+    const page = pages[3];
+    if (!page) continue;
+    const x = policy === "prohibited" ? prohibitedX : allowedX;
+    const join = { x: x + 1.6, y: y - 1.9 };
+    page.drawLine({ start: { x, y }, end: join, thickness: 0.8, color: ink });
+    page.drawLine({ start: join, end: { x: x + 4.4, y: y + 2.8 }, thickness: 0.8, color: ink });
+  }
+
+  const attachmentPage = pages[6];
+  for (const [key, box] of Object.entries(ATTACHMENT_BOXES) as [keyof LeaseAttachmentMarks, { x: number; y: number }][]) {
+    if (!attachments[key] || !attachmentPage) continue;
+    const join = { x: box.x + 1.6, y: box.y - 1.9 };
+    attachmentPage.drawLine({ start: box, end: join, thickness: 0.8, color: ink });
+    attachmentPage.drawLine({ start: join, end: { x: box.x + 4.4, y: box.y + 2.8 }, thickness: 0.8, color: ink });
+  }
 
   const signatureImages = new Map<
     "landlordSignaturePng" | "tenantSignaturePng",
     Awaited<ReturnType<PDFDocument["embedPng"]>>
   >();
-  for (const slot of SIGNATURE_SLOTS) {
+  const filledPages = pdf.getPages();
+  for (const slot of signatureSlots(filledPages.length)) {
     const raw = values[slot.key];
     if (!raw) continue;
-    const page = pages[slot.page];
+    const page = filledPages[slot.page];
     if (!page) continue;
     let image = signatureImages.get(slot.key);
     if (!image) {
@@ -411,7 +465,7 @@ export async function stampLeaseAgreementSignatures(
       height: size.height,
     });
   }
-  for (const slot of SIGNATURE_SLOTS) {
+  for (const slot of signatureSlots(pages.length)) {
     const page = pages[slot.page];
     if (!page) continue;
     let image = embedded.get(slot.key);

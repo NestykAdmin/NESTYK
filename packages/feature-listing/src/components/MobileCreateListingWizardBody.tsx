@@ -70,6 +70,9 @@ function storedMoveInDate(value: string | null | undefined): string {
 
 export type { ListingSourceCode };
 
+/** QA (Dec 2026): hide AI photo enhance + AI promo draft. Flip to true to bring both back. */
+const AI_ASSIST_ENABLED = false;
+
 const CREATE_STEPS = [1, 2, 5, 8, 6];
 const EDIT_STEPS = [1, 2, 5, 8, 6, 3, 4, 7];
 /** Required before save on create hub (photos optional). Promo copy is edit-only. */
@@ -264,7 +267,9 @@ export interface MobileCreateListingWizardBodyProps {
    * Self owner (Jom 20 Nov 2026): replace a few create-room texts, e.g. the agent's "listing name" becomes the owner's
    * "room name" and "listing source" becomes "contact". Omit for the agent texts.
    */
-  copyOverrides?: Partial<Record<'listingTitle' | 'listingTitleHint' | 'listingTitlePlaceholder' | 'sourceSection' | 'contactStepTitle' | 'visibilityPrivateHint', string>>;
+  copyOverrides?: Partial<Record<'listingTitle' | 'listingTitleHint' | 'listingTitlePlaceholder' | 'sourceSection' | 'contactStepTitle' | 'visibilityPrivateHint' | 'setupHubHint' | 'editSections', string>>;
+  /** Optional host rules for area, floor and whole-baht rent. Return the localized inline error, if any. */
+  validateListingField?: (field: 'sizeSqm' | 'floor' | 'rent', value: string) => string | undefined;
   /** Self owner: the room name may be left blank (the host names the room). Omit: required, as for the agent. */
   listingTitleOptional?: boolean;
   /**
@@ -346,6 +351,7 @@ export const MobileCreateListingWizardBody: React.FC<
   config,
   presetListingSource,
   copyOverrides,
+  validateListingField,
   listingTitleOptional,
   ownerContact,
   desktopLayout,
@@ -359,7 +365,7 @@ export const MobileCreateListingWizardBody: React.FC<
   onHeaderTitleChange,
   pickPhotos,
   uploadPhoto,
-  enhancePhoto,
+  enhancePhoto: enhancePhotoProp,
   onSubmitListing,
   searchPlaces,
   getPlaceDetails,
@@ -371,8 +377,10 @@ export const MobileCreateListingWizardBody: React.FC<
   listFacilities,
   searchNearby,
   mapsApiKey,
-  generateListingPromo,
+  generateListingPromo: generateListingPromoProp,
 }) => {
+  const enhancePhoto = AI_ASSIST_ENABLED ? enhancePhotoProp : undefined;
+  const generateListingPromo = AI_ASSIST_ENABLED ? generateListingPromoProp : undefined;
   const { t, locale } = useLocale();
   const cr = useMemo(() => {
     const base = t.agent.createRoom;
@@ -825,6 +833,7 @@ export const MobileCreateListingWizardBody: React.FC<
       monthlyRent: cr.monthlyRent,
       contractTerm: cr.contractTerm,
       sizeSqm: cr.sizeSqm,
+      floor: cr.floor,
       ownerName: cr.ownerName,
       ownerPhone: cr.ownerPhone,
       photos: cr.steps.photos,
@@ -954,8 +963,11 @@ export const MobileCreateListingWizardBody: React.FC<
       return;
     }
     const rent = draftRent.trim();
-    if (!rent || !(Number(rent) > 0)) {
-      setLeaseSheetError(cr.rentAmountRequired);
+    const error = validateListingField
+      ? validateListingField('rent', rent)
+      : (!rent || !(Number(rent) > 0) ? cr.rentAmountRequired : undefined);
+    if (error) {
+      setLeaseSheetError(error);
       return;
     }
     if (leaseSheet?.mode === 'add' && !selectedContractTypeIds.includes(draftTermId)) {
@@ -963,7 +975,7 @@ export const MobileCreateListingWizardBody: React.FC<
         contractTypes.map((opt) => opt.id).filter((id) => prev.includes(id) || id === draftTermId),
       );
     }
-    setRentsByTypeId((prev) => ({ ...prev, [String(draftTermId)]: rent }));
+    setRentsByTypeId((prev) => ({ ...prev, [String(draftTermId)]: validateListingField ? rent.replace(/,/g, '') : rent }));
     setTermsByTypeId((prev) => ({ ...prev, [String(draftTermId)]: {
       advanceRentMonths: draftAdvance, depositMonths: draftDeposit,
     } }));
@@ -1405,7 +1417,14 @@ export const MobileCreateListingWizardBody: React.FC<
       }
       if (!isFilledCount(bedroom)) nextErrors.bedroom = cr.required;
       if (!isFilledCount(bathroom)) nextErrors.bathroom = cr.required;
-      if (sizeSqm.trim() && (!Number.isFinite(Number(sizeSqm)) || Number(sizeSqm) <= 0)) nextErrors.sizeSqm = cr.required;
+      if (validateListingField) {
+        const areaError = validateListingField('sizeSqm', sizeSqm);
+        const floorError = validateListingField('floor', floor);
+        if (areaError) nextErrors.sizeSqm = areaError;
+        if (floorError) nextErrors.floor = floorError;
+      } else if (sizeSqm.trim() && (!Number.isFinite(Number(sizeSqm)) || Number(sizeSqm) <= 0)) {
+        nextErrors.sizeSqm = cr.required;
+      }
       if (
         !availableFrom ||
         !/^\d{4}-\d{2}-\d{2}$/.test(availableFrom) ||
@@ -1419,12 +1438,15 @@ export const MobileCreateListingWizardBody: React.FC<
 
     if (current === 5) {
       if (selectedContractTypeIds.length === 0) nextErrors.contractTerm = cr.contractTermRequired;
-      for (const opt of contractTypes) {
-        if (!selectedContractTypeIds.includes(opt.id)) continue;
-        const value = rentsByTypeId[String(opt.id)] ?? '';
-        if (!value.trim() || Number(value) <= 0) {
-          nextErrors[`rent_${opt.id}`] = cr.required;
-        }
+      const rentIds = validateListingField
+        ? selectedContractTypeIds
+        : contractTypes.filter((opt) => selectedContractTypeIds.includes(opt.id)).map((opt) => opt.id);
+      for (const id of rentIds) {
+        const value = rentsByTypeId[String(id)] ?? '';
+        const error = validateListingField
+          ? validateListingField('rent', value)
+          : (!value.trim() || Number(value) <= 0 ? cr.required : undefined);
+        if (error) nextErrors[`rent_${id}`] = error;
       }
     }
 
@@ -1473,7 +1495,7 @@ export const MobileCreateListingWizardBody: React.FC<
   const showSection = !!listingSourceCode && editView === 'section';
 
   const openSection = (target: number) => {
-    setErrors({});
+    setErrors(validateListingField && hubSaveHighlight.includes(target) ? collectStepErrors(target) : {});
     setStep(target);
     setEditView('section');
   };
@@ -1512,7 +1534,7 @@ export const MobileCreateListingWizardBody: React.FC<
       setEditView('overview');
       return true;
     }
-    if (listingSourceCode && editView === 'overview' && initialData && hubDirtyRef.current) {
+    if (editView === 'overview' && hubDirtyRef.current && (initialData || onAbandonUnsaved)) {
       if (confirmLeave) {
         confirmLeave(() => onAbandonUnsaved?.());
         return true;
@@ -1708,7 +1730,9 @@ export const MobileCreateListingWizardBody: React.FC<
   const finishSection = () => {
     const invalid = validateStep(step);
     if (invalid) {
-      setRequiredPrompt(requiredMessage(invalid));
+      if (!validateListingField || (invalid !== 'sizeSqm' && invalid !== 'floor' && !invalid.startsWith('rent_'))) {
+        setRequiredPrompt(requiredMessage(invalid));
+      }
       return;
     }
     const applyDone = () => {
@@ -2096,7 +2120,12 @@ export const MobileCreateListingWizardBody: React.FC<
       Boolean(promoStale) !== Boolean(initialData.promoCopyStale)
     );
   })();
-  hubDirtyRef.current = hubDirty;
+  hubDirtyRef.current = hubDirty || (!initialData && Boolean(
+    roomContacts.length || propertyName.trim() || listingTitle.trim() || roomId.trim() ||
+    isFilledCount(bedroom) || isFilledCount(bathroom) || sizeSqm.trim() || floor.trim() || building.trim() ||
+    selectedContractTypeIds.length || availableFromTouched || photoCount || facilities.length ||
+    customFacilities.trim() || nearbyPlaces.length || promoTitle.trim() || description.trim()
+  ));
   const currentSection = editSections.find((s) => s.step === step);
 
   const confirmSource = () => {
@@ -2367,6 +2396,8 @@ export const MobileCreateListingWizardBody: React.FC<
       {showOverview ? (
         <Animated.View key="overview" entering={FadeIn.duration(150)} style={styles.formPane}>
           <ScrollView
+            // Web: the page CSS widens this scroll area over the grey margins (agent-workspace.css, QA 4 Dec 2026).
+            nativeID="listing-form-scroll"
             style={styles.formScroll}
             contentContainerStyle={styles.formScrollContent}
             showsVerticalScrollIndicator={false}
@@ -2519,6 +2550,26 @@ export const MobileCreateListingWizardBody: React.FC<
               );
             })}
           </View>
+          {sourceDraft === 'owner' && listContacts ? (
+            <View style={{ gap: 8 }}>
+              {roomContacts.map((contact) => (
+                <SelectedContactCard
+                  key={contact.key}
+                  name={contact.name}
+                  phone={contact.phone}
+                  roomsLabel={roomsLinkedLabel(contact.roomCount)}
+                  accentColor={accent}
+                  removeLabel={cr.roomContactRemove}
+                  onRemove={() => removeRoomContact(contact.key)}
+                />
+              ))}
+              {roomContacts.length < MAX_ROOM_CONTACTS ? (
+                <MobileButton variant="outline" onPress={openPickContactSheet}>
+                  {cr.chooseContactTitle}
+                </MobileButton>
+              ) : null}
+            </View>
+          ) : null}
           <View style={styles.sourceNoteRow}>
             <Text style={styles.sourceNote}>ⓘ  {cr.sourceNote}</Text>
           </View>
@@ -2549,6 +2600,7 @@ export const MobileCreateListingWizardBody: React.FC<
         >
       <ScrollView
         ref={formScrollRef}
+        nativeID="listing-form-scroll"
         style={styles.formScroll}
         contentContainerStyle={styles.formScrollContent}
         keyboardShouldPersistTaps="handled"
@@ -2924,16 +2976,20 @@ export const MobileCreateListingWizardBody: React.FC<
                   <MobileInput
                     label={cr.floor}
                     placeholder={cr.floorPlaceholder}
-                    keyboardType="numeric"
+                    keyboardType={validateListingField ? 'default' : 'numeric'}
                     value={floor}
                     leadingIcon="stairs"
-                    onChangeText={setFloor}
+                    onChangeText={(value) => {
+                      setFloor(value);
+                      clearFieldError('floor');
+                    }}
+                    error={errors.floor}
                   />
                 </View>
                 <View style={styles.fieldGridItem}>
                   <MobileInput
                     label={cr.sizeSqm}
-                    keyboardType="numeric"
+                    keyboardType={validateListingField ? 'decimal-pad' : 'numeric'}
                     placeholder="35"
                     value={sizeSqm}
                     leadingIcon="room-size"
@@ -3041,6 +3097,7 @@ export const MobileCreateListingWizardBody: React.FC<
                   .map((opt) => {
                     const rent = rentsByTypeId[String(opt.id)] ?? '';
                     const rentNum = Number(rent);
+                    const rentError = validateListingField && errors[`rent_${opt.id}`];
                     return (
                       <Pressable
                         key={opt.id}
@@ -3059,7 +3116,9 @@ export const MobileCreateListingWizardBody: React.FC<
                           <Text style={styles.leaseCardTitle}>
                             {interpolate(cr.leaseCardTitle, { months: opt.termMonths })}
                           </Text>
-                          {rentNum > 0 ? (
+                          {rentError ? (
+                            <Text style={styles.errorText}>{rentError}</Text>
+                          ) : rentNum > 0 ? (
                             <Text style={styles.leaseCardPrice}>
                               {interpolate(cr.leaseCardRent, {
                                 amount: formatBaht(rentNum),
@@ -3099,7 +3158,7 @@ export const MobileCreateListingWizardBody: React.FC<
                 <Text style={styles.errorText}>{errors.contractTerm}</Text>
               ) : null}
               {Object.keys(errors)
-                .filter((key) => key.startsWith('rent_'))
+                .filter((key) => key.startsWith('rent_') && (!validateListingField || !contractTypes.some((opt) => key === `rent_${opt.id}`)))
                 .map((key) => (
                   <Text key={key} style={styles.errorText}>
                     {errors[key]}
@@ -3800,6 +3859,8 @@ export const MobileCreateListingWizardBody: React.FC<
             editing && leaseSheet
               ? contractTypes.find((opt) => opt.id === leaseSheet.contractTypeId)
               : null;
+          const rentAmount = validateListingField && validateListingField('rent', draftRent)
+            ? 0 : Number(draftRent.replace(/,/g, ''));
           return (
             <>
               <WizardSheetChrome
@@ -3860,10 +3921,10 @@ export const MobileCreateListingWizardBody: React.FC<
                   placeholder="16000"
                   keyboardType="numeric"
                   value={draftRent}
-                  error={leaseSheetError === cr.rentAmountRequired ? leaseSheetError : undefined}
+                  error={leaseSheetError && leaseSheetError !== cr.leaseLengthRequired ? leaseSheetError : undefined}
                   trailingText={cr.monthlyRentSuffix}
                   onChangeText={(v) => {
-                    setDraftRent(digitsOnly(v));
+                    setDraftRent(validateListingField ? v : digitsOnly(v));
                     setLeaseSheetError('');
                   }}
                 />
@@ -3879,7 +3940,7 @@ export const MobileCreateListingWizardBody: React.FC<
                     draftAdvance,
                     setDraftAdvance,
                   )}
-                  {Number(draftRent) > 0 && <Text style={styles.hint}>{interpolate(cr.thbAmount, { amount: formatBaht(Number(draftRent) * draftAdvance) })}</Text>}
+                  {rentAmount > 0 && <Text style={styles.hint}>{interpolate(cr.thbAmount, { amount: formatBaht(rentAmount * draftAdvance) })}</Text>}
                 </View>
 
                 <View style={styles.leaseSheetSection}>
@@ -3893,7 +3954,7 @@ export const MobileCreateListingWizardBody: React.FC<
                     draftDeposit,
                     setDraftDeposit,
                   )}
-                  {Number(draftRent) > 0 && <Text style={styles.hint}>{interpolate(cr.thbAmount, { amount: formatBaht(Number(draftRent) * draftDeposit) })}</Text>}
+                  {rentAmount > 0 && <Text style={styles.hint}>{interpolate(cr.thbAmount, { amount: formatBaht(rentAmount * draftDeposit) })}</Text>}
                 </View>
 
               </ScrollView>

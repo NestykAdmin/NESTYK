@@ -2,6 +2,7 @@
 // (apps/api/src/agent/contracts/*-pdf.ts) fill the four forms from the demo contracts, then every page gets a large
 // "ตัวอย่าง" watermark. Run from the repo root: node apps/consumer-app/scripts/build-self-owner-demo-pdfs.cjs
 // The demo dates move with the clock, so rerun when the demo month changes. No API, database or network.
+// Pass a single PDF filename to regenerate only that sample.
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
@@ -90,13 +91,13 @@ function reservation(c) {
     documentNo: docNo(c.id), issueDate: c.startDate,
     tenantName: c.tenantName, tenantFirstName: tf, tenantLastName: tl, tenantPhone: c.tenantPhone, tenantEmail: 'tenant@example.com', tenantId: '2-2222-22222-22-2', tenantNationality: 'ไทย',
     landlordName: owner.name, landlordFirstName: of, landlordLastName: ol, landlordPhone: owner.phone, landlordEmail: owner.email, landlordId: owner.id, landlordNationality: 'ไทย',
-    agentName: '', companyName: '', agentPhone: '',
+    agentName: 'NESTYK', companyName: 'NESTYK', agentPhone: '',
     project: c.project, address: `${c.project} กรุงเทพฯ`, unitNo: c.roomTitle.replace('ห้อง ', ''), floor: c.roomTitle.replace(/\D/g, '').slice(0, -2) || '-', area: String(room.sizeSqm), beds: String(room.bedrooms), baths: String(Math.max(1, room.bedrooms)),
     termMonths: '12', termFrom: c.reservation.moveInDate, termTo: byId('c-r5')?.endDate ?? '', monthlyRent: amount(c.monthlyRent),
     advanceMonths: String(c.advanceRentMonths), advanceAmount: amount(c.monthlyRent * c.advanceRentMonths), depositMonths: String(c.depositMonths), depositAmount: amount(c.monthlyRent * c.depositMonths),
     reservationPayment: amount(c.reservation.bookingFee), reservationWords: '', applyToAdvance: true, applyToDeposit: false,
     balanceDue: amount(c.monthlyRent * (c.advanceRentMonths + c.depositMonths) - c.reservation.bookingFee), payee: owner.name, paymentMethod: 'transfer', bankAccount: `${bank.name} ${bank.account}`,
-    tenantSignName: c.tenantName, landlordSignName: owner.name, agentSignName: '',
+    tenantSignName: c.tenantName, landlordSignName: owner.name, agentSignName: 'NESTYK',
   };
 }
 
@@ -143,7 +144,10 @@ async function watermark(bytes) {
     ['broker-1204.pdf', () => load(path.join(api, 'broker-appointment-pdf.ts')).createBrokerAppointmentPdf(broker(byId('c-r1-broker')))],
     ['reservation-2101.pdf', () => load(path.join(api, 'reservation-pdf.ts')).createReservationLetterPdf(reservation(byId('c-r5-reservation')))],
   ];
-  for (const [file, make] of jobs) {
+  const requested = process.argv[2];
+  const selected = requested ? jobs.filter(([file]) => file === requested) : jobs;
+  if (selected.length === 0) throw new Error(`Unknown sample PDF: ${requested}`);
+  for (const [file, make] of selected) {
     const pdf = await watermark(await make());
     fs.writeFileSync(path.join(out, file), pdf);
     console.log(`${file} ${pdf.length} bytes`);
