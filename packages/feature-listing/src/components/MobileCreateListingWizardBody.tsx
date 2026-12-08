@@ -70,6 +70,9 @@ function storedMoveInDate(value: string | null | undefined): string {
 
 export type { ListingSourceCode };
 
+/** QA (Dec 2026): hide AI photo enhance + AI promo draft. Flip to true to bring both back. */
+const AI_ASSIST_ENABLED = false;
+
 const CREATE_STEPS = [1, 2, 5, 8, 6];
 const EDIT_STEPS = [1, 2, 5, 8, 6, 3, 4, 7];
 /** Required before save on create hub (photos optional). Promo copy is edit-only. */
@@ -362,7 +365,7 @@ export const MobileCreateListingWizardBody: React.FC<
   onHeaderTitleChange,
   pickPhotos,
   uploadPhoto,
-  enhancePhoto,
+  enhancePhoto: enhancePhotoProp,
   onSubmitListing,
   searchPlaces,
   getPlaceDetails,
@@ -374,8 +377,10 @@ export const MobileCreateListingWizardBody: React.FC<
   listFacilities,
   searchNearby,
   mapsApiKey,
-  generateListingPromo,
+  generateListingPromo: generateListingPromoProp,
 }) => {
+  const enhancePhoto = AI_ASSIST_ENABLED ? enhancePhotoProp : undefined;
+  const generateListingPromo = AI_ASSIST_ENABLED ? generateListingPromoProp : undefined;
   const { t, locale } = useLocale();
   const cr = useMemo(() => {
     const base = t.agent.createRoom;
