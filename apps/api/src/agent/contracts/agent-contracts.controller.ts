@@ -7,6 +7,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Optional,
@@ -557,6 +558,15 @@ export class AgentContractsController {
     @Body() body: unknown,
   ) {
     return this.contracts.deliverToParty(user.id, id, body);
+  }
+  @Post(":id/sign-invites")
+  @Header("Cache-Control", "no-store")
+  createSignInvite(
+    @CurrentUser() user: AuthRequestUser,
+    @Param("id", DatabaseIdPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.contracts.createSignInvite(user.id, id, body);
   }
   @Get(":id/financial-documents/:kind")
   financialDefaults(@CurrentUser() user: AuthRequestUser, @Param("id", DatabaseIdPipe) id: number, @Param("kind") kind: string) {

@@ -31,6 +31,7 @@ function harness(rows, options = {}) {
   const dependencies={
     react:hookedReact,
     'react-native':{View:'section',Text:'span',Pressable:'button',StyleSheet:{create:s=>s},ActivityIndicator:'progress',Modal:'aside',Platform:{OS:'ios'},Linking:{},Alert:{alert:(...args)=>options.alerts?.push(args)},Share:{dismissedAction:'dismissedAction',share:async()=>assert.fail('Share is not used: there is no sign link to share')}},
+    'expo-clipboard':{setStringAsync:async(url)=>{options.clipboard?.push(url);return !options.clipboardDenied;}},
     'react-native-safe-area-context':{SafeAreaProvider:'section',SafeAreaView:'section'},
     '@nestyk/ui/native':{tokens:{colors:{brand:{500:'#ff0'},roles:{agent:'#ff0'},onBrand:'#000'},typography:{native:{}}},useMobileTheme:()=>({theme:{}}),useDesktopLayout:()=>false,roleOnDark:(c)=>c,MobileThemeProvider:'light-theme',MobileIcon:'i',MobileButton:'button',MobileInput:'input',MobileBottomSheet:'aside'},
     '@nestyk/i18n':i18nMock({agent:thai.th.agent,common:thai.th.common,mobile:thai.th.mobile}), '../lib/lead-format':leadFormat,
@@ -42,7 +43,8 @@ function harness(rows, options = {}) {
       getAgentContract:async id=>rows.find(row=>row.id===id),
       listAgreementTypes:async()=>[{code:'lease_renewal',formKind:'renewal'}],
       listAgreementTemplates:async()=>[{id:2,dataSchema:{type:'object'}}],
-      deliverAgentContract:async(id,party)=>{options.deliveries?.push([id,party]);return {party,deliveredAt:'2026-10-12T05:00:00Z'};},
+      deliverAgentContract:async()=>assert.fail('copying the link must not deliver the contract to the app'),
+      createAgentContractSignInvite:async(id,party,locale)=>{options.invites?.push([id,party,locale]);return {url:'https://web.example/sign/example',expiresAt:'2026-10-19T05:00:00Z'};},
       // D1: booked tenants for the type picker and the create form (an Error is thrown as a failed load).
       listContractCandidates:async()=>{options.candidateCalls?.push('called');const value=typeof options.candidates==='function'?options.candidates():options.candidates??[];options.candidateCalls?.push('returned');if (value instanceof Error) throw value;return value;},
       // D17: how each party signed (the detail view loads it).
@@ -411,30 +413,32 @@ test('D9: the generate button waits for the witness, unless the log could not be
   assert.ok(nodes(refused.h.render()).filter(n=>n.type==='span').map(n=>n.props.children).includes(agent.witnessRequired));
 }));
 
-test('share: the contract goes to the party\'s app once, with no sign link (removed on 21 Oct 2026)', async () => atBangkokOctober12(async()=>{
+test('copy a sign link for an unsigned party even if the contract was already sent to the app', async () => {
   const agent=thai.th.agent.contracts;
-  for (const k of ['shareSign','shareSignSend','shareSignSent','shareSignMessage','shareSignDelivered']) assert.ok(agent[k],k);
-  const alerts=[],deliveries=[];
-  const signing=row({id:5,formKind:'renewal',status:'awaiting_signatures',contractNo:'RN005',ownerSignedAt:null,tenantSignedAt:null,ownerDeliveredAt:'2026-10-11T03:00:00Z',tenantDeliveredAt:null});
-  const h=harness([signing], {props:{startCreate:null,initialContract:signing},alerts,deliveries});
+  const invites=[],clipboard=[];
+  const signing=row({id:5,formKind:'lease',status:'awaiting_signatures',ownerSignedAt:null,tenantSignedAt:'2026-10-11T03:00:00Z',ownerDeliveredAt:'2026-10-11T03:00:00Z'});
+  const h=harness([signing], {props:{startCreate:null,initialContract:signing},invites,clipboard});
   h.render(); h.resolve(); await h.tick(); h.render(); await h.tick();
   const tree=()=>nodes(h.render());
-  assert.equal(tree().some(n=>n.type==='button' && n.props.children===agent.shareSignLink),false,'no sign link button');
-  // The owner already has it: the button says so and cannot send again.
-  const owner=tree().find(n=>n.type==='button' && n.props.children===agent.shareSignSent);
-  assert.equal(owner.props.disabled,true);
-  assert.ok(tree().some(n=>n.type==='span' && n.props.children===agent.shareSignDelivered),'the row says it is in their app');
-  owner.props.onPress();
-  assert.deepEqual(alerts,[],'nothing to choose once delivered');
-  // The tenant: sending to the app is the only choice.
-  const tenant=tree().find(n=>n.type==='button' && n.props.children===agent.shareSign);
-  tenant.props.onPress();
-  assert.deepEqual(alerts[0][2].map(b=>b.text),[thai.th.common.cancel,agent.shareSignSend]);
-  assert.equal(alerts[0][1],agent.shareSignMessage.replace('{party}',agent.tenant));
-  alerts[0][2][1].onPress(); await h.tick();
-  assert.deepEqual(deliveries,[[5,'tenant']]);
-  assert.equal(tree().filter(n=>n.type==='button' && n.props.children===agent.shareSignSent).length,2,'both parties now show as sent');
-}));
+  const buttons=tree().filter(n=>n.type==='button' && n.props.children===agent.shareSignLink);
+  assert.equal(buttons.length,1,'signed tenant has no copy button');
+  assert.equal(buttons[0].props.disabled,false);
+  await buttons[0].props.onPress();
+  await h.tick();
+  assert.deepEqual(invites,[[5,'owner','th']]);
+  assert.deepEqual(clipboard,['https://web.example/sign/example']);
+  assert.ok(tree().some(n=>n.type==='span' && String(n.props.children).startsWith('คัดลอกลิงก์แล้ว')));
+});
+
+test('a clipboard failure shows the already created sign link as selectable text', async () => {
+  const signing=row({id:5,formKind:'lease',status:'awaiting_signatures',ownerSignedAt:null,tenantSignedAt:null});
+  const h=harness([signing], {props:{startCreate:null,initialContract:signing},clipboardDenied:true});
+  h.render(); h.resolve(); await h.tick(); h.render(); await h.tick();
+  const tree=()=>nodes(h.render());
+  await tree().find(n=>n.type==='button' && n.props.children===thai.th.agent.contracts.shareSignLink).props.onPress();
+  await h.tick();
+  assert.ok(tree().some(n=>n.props.selectable && String(n.props.children).includes('https://web.example/sign/example')));
+});
 
 test('close contract: only an active lease or renewal gets the close card, and closing updates the screen', async () => atBangkokOctober12(async()=>{
   let changed=0;

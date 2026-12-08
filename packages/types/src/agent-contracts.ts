@@ -287,6 +287,32 @@ export interface ContractDelivery {
   userId: number;
   deliveredAt: string;
 }
+export interface ContractSignInvite {
+  url: string;
+  expiresAt: string;
+}
+export interface ContractSignDocument {
+  id: string;
+  name: string | null;
+  type: string;
+  url: string;
+}
+export type ContractSignBlockedReason = "closed" | "appointment" | "booking_payment" | "attachments";
+export interface ContractSignPending {
+  status: "pending";
+  contractNo: string | null;
+  formKind: AgentContract["formKind"];
+  party: ContractParty;
+  documents: ContractSignDocument[];
+  signingBlockedReason: ContractSignBlockedReason | null;
+  expiresAt: string;
+}
+export interface ContractSignCompleted {
+  status: "signed";
+  contractNo: string | null;
+  signedAt: string;
+}
+export type ContractSignPreview = ContractSignPending | ContractSignCompleted;
 export interface PartyContract extends AgentContract {
   myParties: Array<ContractParty>;
   /** Next scheduled rent round, independently of any outstanding bills. */

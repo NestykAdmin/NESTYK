@@ -4,6 +4,7 @@ import type {
   AgentContract,
   AgentContractDocumentKind,
   ContractCandidate,
+  ContractSignInvite,
   CreateAgentContract,
   SignAgentContract,
 } from "@nestyk/types";
@@ -202,6 +203,11 @@ export async function deliverAgentContract(
 ): Promise<import("@nestyk/types").ContractDelivery> {
   await ensureAgentSession();
   return apiPost(`/agent/contracts/${id}/deliveries`, { party });
+}
+
+export async function createAgentContractSignInvite(id: number, party: ContractParty, locale: string): Promise<ContractSignInvite> {
+  await ensureAgentSession();
+  return apiPost(`/agent/contracts/${id}/sign-invites`, { party, locale });
 }
 
 export async function uploadAgentContractDocument(

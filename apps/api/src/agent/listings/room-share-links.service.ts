@@ -11,6 +11,7 @@ import {
   hashShareLinkToken,
   isPlausibleShareLinkToken,
   isShareLinkExpired,
+  publicWebBase,
   shareLinkExpiresAt,
 } from '../../common/share-link-token';
 import {
@@ -66,14 +67,6 @@ export class RoomShareLinksService {
     @InjectRepository(RentRoomContactEntity)
     private readonly roomContactsRepo: Repository<RentRoomContactEntity>,
   ) {}
-
-  private publicWebBase() {
-    return (
-      process.env.PUBLIC_WEB_URL ||
-      process.env.NEXT_PUBLIC_WEB_URL ||
-      'http://localhost:3000'
-    ).replace(/\/$/, '');
-  }
 
   private async assertOwnedScoutRoom(agentId: number, roomId: number) {
     const room = await this.roomsRepo.findOne({
@@ -144,7 +137,7 @@ export class RoomShareLinksService {
       }),
     );
 
-    const url = `${this.publicWebBase()}/s/${token}`;
+    const url = `${publicWebBase()}/s/${token}`;
     // Dev aid: Device Hub clipboard cannot leave the sandbox — copy URL from this log.
     console.log(
       `[room-share-link] created roomId=${roomId} linkId=${saved.id} expiresAt=${expiresAt.toISOString()} url=${url}`,

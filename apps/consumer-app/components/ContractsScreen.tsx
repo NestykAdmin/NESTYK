@@ -45,6 +45,7 @@ import {
   Platform,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import * as Clipboard from "expo-clipboard";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import {
@@ -105,7 +106,7 @@ import {
   returnDepositSlip,
   moveHandoverDue,
   returnReservationSlip,
-  deliverAgentContract,
+  createAgentContractSignInvite,
   previewAgentReservation,
   generateAgentReservation,
   previewAgentBrokerAppointment,
@@ -565,6 +566,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const picking = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const creatingSignLink = useRef(false);
   const [candidates, setCandidates] = useState<ContractCandidate[]>([]);
   // D1: on the global screen, the booked tenants that could start a reservation letter (null until loaded, or if loading fails).
   const [pickerCandidates, setPickerCandidates] = useState<ContractCandidate[] | null>(null);
@@ -1073,43 +1075,26 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       ? contract.ownerDeliveredAt
       : contract.tenantDeliveredAt;
   }
-  function confirmShare(party: ContractParty) {
-    if (!selected || busy || documentLocked || !attachmentsReady) return;
-    // The contract goes to the party's account once, and they sign in the app (signing by link was removed, 21 Oct 2026).
-    if (partyDeliveredAt(selected, party)) return;
-    const label = party === "owner" ? docs.owner : docs.tenant;
-    Alert.alert(docs.shareSign, docs.shareSignMessage.replace("{party}", label), [
-      { text: t.common.cancel, style: "cancel" },
-      { text: docs.shareSignSend, onPress: () => void shareSignInvite(party) },
-    ]);
-  }
-  async function shareSignInvite(party: ContractParty) {
-    if (!selected || busy || documentLocked || !attachmentsReady) return;
-    if (partyDeliveredAt(selected, party)) return;
-    const contractId = selected.id;
+  async function copySignInvite(party: ContractParty) {
+    if (!selected || busy || documentLocked || signingLocked(selected.status) || creatingSignLink.current) return;
+    if (party === "owner" ? selected.ownerSignedAt : selected.tenantSignedAt) return;
+    creatingSignLink.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const sent = await deliverAgentContract(contractId, party);
-      const stamp = (contract: AgentContract): AgentContract =>
-        contract.id !== contractId
-          ? contract
-          : {
-              ...contract,
-              ownerDeliveredAt:
-                party === "owner" ? sent.deliveredAt : contract.ownerDeliveredAt,
-              tenantDeliveredAt:
-                party === "tenant"
-                  ? sent.deliveredAt
-                  : contract.tenantDeliveredAt,
-            };
-      setSelected((current) => (current ? stamp(current) : current));
-      setContracts((rows) => rows.map(stamp));
-      setNotice(party === "owner" ? cn.sharedOwner : cn.sharedTenant);
+      const { url, expiresAt } = await createAgentContractSignInvite(selected.id, party, locale);
+      const copied = await Clipboard.setStringAsync(url).catch(() => false);
+      const values = {
+        party: party === "owner" ? docs.owner : docs.tenant,
+        time: new Date(expiresAt).toLocaleString(localeTag(locale), { dateStyle: "medium", timeStyle: "short" }),
+        url,
+      };
+      setNotice(fillTemplate(copied ? docs.shareSignLinkReady : docs.shareSignLinkCopy, values));
     } catch (e) {
-      setError(localizedError(e, docs.shareSignError, locale));
+      setError(localizedError(e, docs.shareSignLinkError, locale));
     } finally {
+      creatingSignLink.current = false;
       setBusy(false);
     }
   }
@@ -2579,7 +2564,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         ) : button(sc.backToContracts, back)}
         {errorView}
         {!!notice && (
-          <Text accessibilityRole="alert" style={[s.body, { color: accentText }]}>
+          <Text accessibilityRole="alert" selectable style={[s.body, { color: accentText }]}>
             {notice}
           </Text>
         )}
@@ -3116,16 +3101,10 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                     <MobileButton
                       variant="outline"
                       style={s.shareButton}
-                      disabled={
-                        busy ||
-                        !attachmentsReady ||
-                        !!partyDeliveredAt(selected, party.key)
-                      }
-                      onPress={() => confirmShare(party.key === "owner" ? "owner" : "tenant")}
+                      disabled={busy}
+                      onPress={() => copySignInvite(party.key === "owner" ? "owner" : "tenant")}
                     >
-                      {partyDeliveredAt(selected, party.key)
-                        ? docs.shareSignSent
-                        : docs.shareSign}
+                      {docs.shareSignLink}
                     </MobileButton>
                   )}
                   <MobileButton

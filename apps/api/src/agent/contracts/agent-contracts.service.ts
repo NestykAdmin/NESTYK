@@ -27,14 +27,18 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   Injectable,
   Logger,
   Optional,
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { randomBytes } from "crypto";
-import { DataSource, EntityManager, In, IsNull, Raw } from "typeorm";
+import { createHash, randomBytes } from "crypto";
+import { DataSource, EntityManager, In, IsNull, MoreThan, Raw } from "typeorm";
+import {
+  createShareLinkToken, hashShareLinkToken, isPlausibleShareLinkToken, isShareLinkExpired, publicWebBase, shareLinkExpiresAt,
+} from "../../common/share-link-token";
 import type { QueryDeepPartialEntity } from "typeorm/query-builder/QueryPartialEntity";
 import {
   MOCK_RESERVATION_VERSION,
@@ -96,6 +100,10 @@ import type {
   CreateAgentContract,
   CommissionConfirmation,
   CommissionConfirmationInput,
+  ContractSignBlockedReason,
+  ContractSignCompleted,
+  ContractSignInvite,
+  ContractSignPreview,
   DepositPayment,
   FinancialDocumentInput,
   LeaseAgreementInput,
@@ -131,6 +139,13 @@ export const brokerAppointmentKey = (roomId: number, tenantId: number) => `${roo
 export const BROKER_APPOINTMENT_REQUIRED =
   "ยังไม่มีสัญญาแต่งตั้งนายหน้าที่มีผลสำหรับห้องและผู้เช่านี้ (สัญญาแต่งตั้งมีอายุ 1 ปี) ให้ผู้ให้เช่าและนายหน้าลงนามในสัญญาแต่งตั้งนายหน้าและออกเอกสารก่อน จึงจะทำหนังสือจองต่อได้";
 const SHAREABLE_SIGN_PARTIES = ["owner", "tenant"] as const;
+const SIGN_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SIGN_DOCUMENT_TTL_SECONDS = 5 * 60;
+const SIGN_LINK_NOT_FOUND = "ไม่พบลิงก์ลงนาม";
+
+type PartySigningSource =
+  | { channel: "app"; userId: number }
+  | { channel: "link"; token: string; inviteId: number; readIds: unknown };
 
 const DOCUMENT_COLUMNS: Record<
   AgentContractDocumentKind,
@@ -487,8 +502,8 @@ export class AgentContractsService {
     private readonly documents?: ContractDocumentStorageService,
     @Optional() private readonly attachments?: AgreementAttachmentsService,
   ) {}
-  private query(agentId: DealActor | number) {
-    const qb = this.db
+  private query(agentId: DealActor | number, manager: EntityManager | DataSource = this.db) {
+    const qb = manager
       .getRepository(LeaseContractEntity)
       .createQueryBuilder("c")
       .leftJoinAndSelect("c.rent_room", "room")
@@ -570,6 +585,15 @@ export class AgentContractsService {
   /** D17: log signatures in the same transaction as the signature columns (still written until the cleanup migration). */
   private async recordSignatures(manager: EntityManager, rows: QueryDeepPartialEntity<AgreementSignatureEntity>[]) {
     if (rows.length) await manager.insert(AgreementSignatureEntity, rows);
+  }
+
+  private unsignedPartyColumns(c: LeaseContractEntity) {
+    // A different party may sign while the status stays awaiting_signatures. Recalculate on retry.
+    return {
+      ...(!c.owner_signed_at && { owner_signed_at: IsNull() }),
+      ...(!c.tenant_signed_at && { tenant_signed_at: IsNull() }),
+      ...(!c.agent_signed_at && { agent_signed_at: IsNull() }),
+    };
   }
 
   /** D17: the live signatures of one of this agent's contracts, oldest first, with who pressed sign. */
@@ -695,8 +719,8 @@ export class AgentContractsService {
   }
 
   /** `withCancelled` only for the parties' list (B3): every action on one contract still refuses a cancelled one. */
-  private inboxQuery(withCancelled = false) {
-    const query = this.db
+  private inboxQuery(withCancelled = false, manager: EntityManager | DataSource = this.db) {
+    const query = manager
       .getRepository(LeaseContractEntity)
       .createQueryBuilder("c")
       .leftJoinAndSelect("c.rent_room", "room")
@@ -2707,6 +2731,7 @@ export class AgentContractsService {
       await this.db.transaction(async (manager) => {
         const result = await manager.update(LeaseContractEntity, { id: c.id, ...roomRowScope(agentId), status: c.status,
           receipt_url: c.receipt_url ?? IsNull(),
+          ...this.unsignedPartyColumns(c),
           data: Raw(alias => `${alias} = :expectedData`, { expectedData: JSON.stringify(c.data ?? {}) }),
         }, patch);
         if (result.affected !== 1) throw new ConflictException("สัญญาถูกเปลี่ยนแล้ว กรุณาเปิดใหม่ก่อนลงนาม");
@@ -2786,6 +2811,126 @@ export class AgentContractsService {
     if (result.affected !== 1)
       throw new ConflictException("สัญญาถูกเปลี่ยนแล้ว กรุณาเปิดใหม่");
     return { party, userId, deliveredAt: now.toISOString() };
+  }
+  async createSignInvite(actor: DealActor | number, id: number, input: unknown): Promise<ContractSignInvite> {
+    const party = this.shareParty(input);
+    const locale = (input as { locale?: unknown }).locale;
+    const prefix = locale === "en" || locale === "zh" || locale === "ja" ? `/${locale}` : "";
+    const token = createShareLinkToken();
+    const expiresAt = await this.db.transaction(async (manager) => {
+      const c = await this.query(actor, manager).andWhere("c.id = :id", { id })
+        .setLock("pessimistic_write", undefined, ["c"]).getOne();
+      if (!c) throw new NotFoundException("ไม่พบสัญญา");
+      this.assertPartySigningOpen(c, party);
+      const now = new Date();
+      const expiry = shareLinkExpiresAt(SIGN_INVITE_TTL_MS, now);
+      await manager.update(AgreementSignInviteEntity, {
+        agreement_id: id, party, used_at: IsNull(), revoked_at: IsNull(),
+      }, { revoked_at: now });
+      await manager.insert(AgreementSignInviteEntity, {
+        agreement_id: id, party, token_hash: hashShareLinkToken(token),
+        created_by_user_id: userIdOf(actor), expires_at: expiry, used_at: null, revoked_at: null,
+      });
+      return expiry;
+    });
+    return { url: `${publicWebBase()}${prefix}/sign/${token}`, expiresAt: expiresAt.toISOString() };
+  }
+
+  private async loadSignInvite(token: string, manager: EntityManager | DataSource = this.db) {
+    if (!isPlausibleShareLinkToken(token)) throw new NotFoundException(SIGN_LINK_NOT_FOUND);
+    const invite = await manager.getRepository(AgreementSignInviteEntity)
+      .findOneBy({ token_hash: hashShareLinkToken(token) });
+    if (!invite || invite.revoked_at) throw new NotFoundException(SIGN_LINK_NOT_FOUND);
+    if (isShareLinkExpired(invite.expires_at)) throw new GoneException("ลิงก์ลงนามหมดอายุแล้ว");
+    return invite;
+  }
+
+  private async publicSigningContext(token: string) {
+    const invite = await this.loadSignInvite(token);
+    const contract = await this.inboxQuery(true).andWhere("c.id = :id", { id: invite.agreement_id }).getOne();
+    if (!contract) throw new NotFoundException(SIGN_LINK_NOT_FOUND);
+    return { invite, contract, signedAt: invite.used_at ?? contract[SIGN_COLUMNS[invite.party].at] };
+  }
+
+  private signedLink(c: LeaseContractEntity, signedAt: Date): ContractSignCompleted {
+    return { status: "signed", contractNo: c.contract_no, signedAt: signedAt.toISOString() };
+  }
+
+  private async signingBlockedReason(c: LeaseContractEntity, party: ContractParty): Promise<ContractSignBlockedReason | null> {
+    try {
+      this.assertPartySigningOpen(c, party);
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      return "closed";
+    }
+    try {
+      await this.assertReservationAppointment(c);
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      return "appointment";
+    }
+    if (this.reservationSigningBlockedReason(c, [party])) return "booking_payment";
+    try {
+      await this.attachments?.assertReadyForSubject(c, party);
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      return "attachments";
+    }
+    return null;
+  }
+
+  private signDocumentId(c: LeaseContractEntity) {
+    // An acknowledgement from an earlier version of the contract cannot be reused.
+    const version = createHash("sha256").update(JSON.stringify([
+      c.id, c.updated_at, c.contract_no, c.template_id, c.data, c.party_snapshot,
+      c.rent_room?.property?.name, c.rent_room?.listing_title, c.rent_room?.room_id,
+      c.self_owner_room?.property?.name, c.self_owner_room?.room_name, c.self_owner_room?.room_number, c.tenant?.name,
+    ])).digest("hex");
+    return `contract-${version}`;
+  }
+
+  async publicSignPreview(token: string): Promise<ContractSignPreview> {
+    const { invite, contract, signedAt } = await this.publicSigningContext(token);
+    if (signedAt) return this.signedLink(contract, signedAt);
+    const signingBlockedReason = await this.signingBlockedReason(contract, invite.party);
+    const files = signingBlockedReason === "closed" ? [] : [
+      { id: this.signDocumentId(contract), name: null, type: "contract" },
+      ...(await this.attachments?.currentForSigning(contract) ?? []).map(d => ({
+        id: String(d.id), name: d.file_name, type: d.document_type_code,
+      })),
+    ];
+    return {
+      status: "pending", contractNo: contract.contract_no, party: invite.party,
+      formKind: contract.template?.form_kind ?? contract.agreement_type?.form_kind ?? "lease",
+      expiresAt: invite.expires_at.toISOString(), signingBlockedReason,
+      documents: files.map(file => ({
+        ...file, url: `/api/public/contract-sign/${token}/documents/${file.id}`,
+      })),
+    };
+  }
+
+  async publicSignDocument(token: string, documentId: string) {
+    const { invite, contract, signedAt } = await this.publicSigningContext(token);
+    if (signedAt) throw new NotFoundException("ไม่พบเอกสาร");
+    this.assertPartySigningOpen(contract, invite.party);
+    if (documentId === this.signDocumentId(contract))
+      return { pdf: await this.renderPartyPreview(contract) };
+    const document = (await this.attachments?.currentForSigning(contract))?.find(row => String(row.id) === documentId);
+    if (!document || !document.file_path.startsWith(`${contract.created_by_user_id}/${contract.id}/attachments/`))
+      throw new NotFoundException("ไม่พบเอกสาร");
+    const signed = await this.documents?.signPaths([document.file_path], SIGN_DOCUMENT_TTL_SECONDS);
+    const url = signed?.get(document.file_path);
+    if (!url) throw new ServiceUnavailableException("ไม่สามารถเปิดเอกสารได้ กรุณาลองอีกครั้ง");
+    return { url };
+  }
+
+  async publicSign(token: string, input: unknown): Promise<ContractSignCompleted> {
+    const { invite, contract, signedAt } = await this.publicSigningContext(token);
+    if (signedAt) throw new ConflictException("ฝ่ายนี้ลงนามแล้ว");
+    const now = await this.persistPartySignature(contract, invite.party, input, {
+      channel: "link", token, inviteId: invite.id, readIds: (input as { readDocumentIds?: unknown } | null)?.readDocumentIds,
+    });
+    return this.signedLink(contract, now);
   }
   async contractForParty(userId: number, id: number) {
     const c = await this.inboxQuery().andWhere("c.id = :id", { id }).getOne();
@@ -2935,22 +3080,21 @@ export class AgentContractsService {
       null
     );
   }
-  private async storePartyPreview(c: LeaseContractEntity) {
+  private renderPartyPreview(c: LeaseContractEntity) {
     const formKind =
       c.template?.form_kind ?? c.agreement_type?.form_kind ?? "lease";
-    const pdf =
-      formKind === "reservation"
-        ? await createReservationMock(this.reservationPreviewContract(c))
-        : formKind === "broker_appointment"
-          ? await createBrokerAppointmentPdf(this.brokerPreviewInput(c))
-          : formKind === "renewal"
-            ? await createLeaseRenewalPdf(this.renewalPreviewInput(c))
-            : await createLeaseAgreementPdf(this.leasePreviewInput(c));
+    if (formKind === "reservation") return createReservationMock(this.reservationPreviewContract(c));
+    if (formKind === "broker_appointment") return createBrokerAppointmentPdf(this.brokerPreviewInput(c));
+    if (formKind === "renewal") return createLeaseRenewalPdf(this.renewalPreviewInput(c));
+    return createLeaseAgreementPdf(this.leasePreviewInput(c));
+  }
+  private async storePartyPreview(c: LeaseContractEntity) {
+    const formKind = c.template?.form_kind ?? c.agreement_type?.form_kind ?? "lease";
     return this.documents!.uploadPartyPreview(
       c.created_by_user_id,
       c.id,
       formKind,
-      pdf,
+      await this.renderPartyPreview(c),
     );
   }
   private reservationPreviewContract(c: LeaseContractEntity): AgentContract {
@@ -3067,15 +3211,37 @@ export class AgentContractsService {
     const party = this.shareParty(input);
     if (!this.partiesFor(userId, c).includes(party))
       throw new BadRequestException("ลงนามได้เฉพาะฝ่ายของคุณ");
+    await this.persistPartySignature(c, party, input, { channel: "app", userId });
+    const latest = await this.inboxQuery().andWhere("c.id = :id", { id }).getOne();
+    return {
+      ...this.forParty(this.serialize(latest ?? c, await this.signedFor([latest ?? c])), this.partiesFor(userId, latest ?? c)),
+      myParties: this.partiesFor(userId, latest ?? c),
+    };
+  }
+
+  private assertPartySigningOpen(c: LeaseContractEntity, party: ContractParty) {
+    if ((c.template?.form_kind ?? c.agreement_type?.form_kind) === "broker_appointment" && party === "tenant")
+      throw new BadRequestException("หนังสือแต่งตั้งนายหน้าลงนามได้เฉพาะผู้ให้เช่าและนายหน้า");
     this.assertDocumentMutable(c);
-    await this.assertReservationAppointment(c);
     if (CLOSED_STATUSES.includes(c.status as (typeof CLOSED_STATUSES)[number]))
       throw new BadRequestException("สัญญานี้ไม่สามารถลงนามได้");
     if (c[SIGN_COLUMNS[party].at])
       throw new BadRequestException("ฝ่ายนี้ลงนามแล้ว");
+  }
+
+  private async assertReadSignDocuments(c: LeaseContractEntity, ids: unknown, manager?: EntityManager) {
+    const attachments = await this.attachments?.currentForSigning(c, manager) ?? [];
+    const expectedIds = [this.signDocumentId(c), ...attachments.map(d => String(d.id))];
+    if (!Array.isArray(ids) || ids.length !== expectedIds.length || !expectedIds.every(id => ids.includes(id)))
+      throw new BadRequestException({ code: "SIGN_DOCUMENTS_UNREAD", message: "กรุณาเปิดอ่านเอกสารฉบับปัจจุบันทุกฉบับก่อนลงนาม" });
+  }
+
+  private async persistPartySignature(c: LeaseContractEntity, party: ContractParty, input: unknown, source: PartySigningSource) {
+    this.assertPartySigningOpen(c, party);
+    await this.assertReservationAppointment(c);
     this.assertReservationPaidForSigning(c, [party]);
-    if (this.attachments)
-      await this.attachments.assertReadyForSubject(c, party);
+    await this.attachments?.assertReadyForSubject(c, party);
+    if (source.channel === "link") await this.assertReadSignDocuments(c, source.readIds);
     const { png } = await validateSign({
       parties: [party],
       signaturePng:
@@ -3120,12 +3286,31 @@ export class AgentContractsService {
     }
     try {
       await this.db.transaction(async (manager) => {
+        if (source.channel === "link") {
+          // Lock the contract before the invite, as invite creation and draft edits do.
+          // Attachment changes take the same contract lock, so check the exact set at submission.
+          const current = await this.inboxQuery(true, manager).andWhere("c.id = :id", { id: c.id })
+            .setLock("pessimistic_write", undefined, ["c"]).getOne();
+          if (!current) throw new NotFoundException(SIGN_LINK_NOT_FOUND);
+          const invite = await this.loadSignInvite(source.token, manager);
+          if (invite.used_at || current[SIGN_COLUMNS[party].at])
+            throw new ConflictException("ฝ่ายนี้ลงนามแล้ว");
+          this.assertPartySigningOpen(current, party);
+          this.assertReservationPaidForSigning(current, [party]);
+          await this.attachments?.assertReadyForSubject(current, party, manager);
+          await this.assertReadSignDocuments(current, source.readIds, manager);
+          const claimed = await manager.update(AgreementSignInviteEntity, {
+            id: source.inviteId, used_at: IsNull(), revoked_at: IsNull(), expires_at: MoreThan(new Date()),
+          }, { used_at: now });
+          if (claimed.affected !== 1) throw new GoneException("ลิงก์ลงนามหมดอายุแล้ว");
+        }
         const result = await manager.update(
           LeaseContractEntity,
           {
             id: c.id,
             status: c.status,
             receipt_url: c.receipt_url ?? IsNull(),
+            ...this.unsignedPartyColumns(c),
             data: Raw((alias) => `${alias} = :expectedData`, {
               expectedData: JSON.stringify(c.data ?? {}),
             }),
@@ -3134,9 +3319,11 @@ export class AgentContractsService {
         );
         if (result.affected !== 1)
           throw new ConflictException("สัญญาถูกเปลี่ยนแล้ว กรุณาเปิดใหม่ก่อนลงนาม");
-        // D17: the party signed in their own app.
         await this.recordSignatures(manager, [{
-          agreement_id: c.id, party, channel: "app", signed_by_user_id: userId, signature_url: stored.path, signed_at: now,
+          agreement_id: c.id, party, channel: source.channel, signature_url: stored.path, signed_at: now,
+          ...(source.channel === "app"
+            ? { signed_by_user_id: source.userId }
+            : { signed_by_user_id: null, sign_invite_id: source.inviteId }),
         }]);
       });
     } catch (error) {
@@ -3147,11 +3334,7 @@ export class AgentContractsService {
         throw new BadRequestException("กรุณาแนบเอกสารของคุณให้ครบก่อนลงนาม");
       throw error;
     }
-    const latest = await this.inboxQuery().andWhere("c.id = :id", { id }).getOne();
-    return {
-      ...this.forParty(this.serialize(latest ?? c, await this.signedFor([latest ?? c])), this.partiesFor(userId, latest ?? c)),
-      myParties: this.partiesFor(userId, latest ?? c),
-    };
+    return now;
   }
   async candidates(agentId: DealActor | number) {
     const leads = await this.db

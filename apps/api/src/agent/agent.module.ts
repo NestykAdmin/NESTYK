@@ -5,6 +5,7 @@ import { AgreementAttachmentsController } from './contracts/agreement-attachment
 import { AgentTenantsController } from './tenants/agent-tenants.controller';
 import { AgentTenantsService } from './tenants/agent-tenants.service';
 import { AgentContractsController } from './contracts/agent-contracts.controller';
+import { PublicContractSignController } from './contracts/public-contract-sign.controller';
 import { PartyContractsController } from './contracts/party-contracts.controller';
 import { AgentContractsService } from './contracts/agent-contracts.service';
 import { ContractDocumentStorageService } from './contracts/contract-document-storage.service';
@@ -98,7 +99,7 @@ import { SelfOwnerDealOverviewService } from './leads/self-owner-deal-overview';
       RoomShareLinkEntity,
     ]),
   ],
-  controllers: [AgentDashboardController, AgreementAttachmentsController, AgentTenantsController, AgentContractsController, DealOffersController, AgentRemindersController, PartyContractsController, AgentLeadsController, LeadMatchingController, LeadViewingsController, AgentRoomsController, AgentRoomShareLinksController, PublicRoomShareController, AgentListingsController, AgentPlacesController, ...ADMIN_SELF_OWNER_CONTROLLERS],
+  controllers: [AgentDashboardController, AgreementAttachmentsController, AgentTenantsController, AgentContractsController, PublicContractSignController, DealOffersController, AgentRemindersController, PartyContractsController, AgentLeadsController, LeadMatchingController, LeadViewingsController, AgentRoomsController, AgentRoomShareLinksController, PublicRoomShareController, AgentListingsController, AgentPlacesController, ...ADMIN_SELF_OWNER_CONTROLLERS],
   providers: [AgentDashboardService, AgreementAttachmentsService, AgentTenantsService, AgentContractsService, ContractDocumentStorageService, HandoverService, DepositSettlementService, DealOffersService, ContractRemindersService, ContractRemindersScheduler, AgentLeadsService, LeadMatchingService, LeadViewingsService, RoomPhotoStorageService, ListingPromoService, AgentRoomsService, AgentListingsService, RoomShareLinksService, AgentPlacesService, SelfOwnerDealOverviewService],
   exports: [AgentRoomsService, AgentListingsService, AgentPlacesService, RoomShareLinksService],
 })

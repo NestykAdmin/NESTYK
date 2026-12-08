@@ -425,14 +425,14 @@ export class ContractDocumentStorageService {
     return { path };
   }
 
-  async signPaths(paths: Array<string | null | undefined>) {
+  async signPaths(paths: Array<string | null | undefined>, expiresIn = SIGNED_URL_SECONDS) {
     const unique = [...new Set(paths.filter((path): path is string => !!path))];
     const signed = new Map<string, string>();
     if (!unique.length) return signed;
     await this.ensureBucket();
     const { data, error } = await this.storage().createSignedUrls(
       unique,
-      SIGNED_URL_SECONDS,
+      expiresIn,
     );
     if (error)
       throw new ServiceUnavailableException(

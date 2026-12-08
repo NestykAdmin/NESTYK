@@ -154,6 +154,11 @@ export class AgreementAttachmentsService {
   async checklistForContract(c: LeaseContractEntity) {
     return this.checklist(c);
   }
+  async currentForSigning(c: LeaseContractEntity, manager = this.db.manager) {
+    const docs = await this.rows(c.id, manager);
+    const replaced = new Set(docs.map(d => d.supersedes_document_id));
+    return docs.filter(d => !d.removed_at && !replaced.has(d.id));
+  }
   async uploadForParty(
     c: LeaseContractEntity,
     uploaderId: number,
@@ -255,18 +260,19 @@ export class AgreementAttachmentsService {
   async assertReadyForSubject(
     c: LeaseContractEntity,
     subject: ContractParty,
+    manager = this.db.manager,
   ) {
     if (
-      (await this.groups(c)).some((g) => g.subject === subject && !g.complete)
+      (await this.groups(c, manager)).some((g) => g.subject === subject && !g.complete)
     )
       throw new BadRequestException("กรุณาแนบเอกสารของคุณให้ครบก่อนลงนาม");
   }
-  private async groups(c: LeaseContractEntity) {
+  private async groups(c: LeaseContractEntity, manager = this.db.manager) {
     return attachmentChecklist(
-      await this.db.manager.find(AgreementDocumentRequirementEntity, {
+      await manager.find(AgreementDocumentRequirementEntity, {
         where: { template_id: c.template_id },
       }),
-      await this.rows(c.id),
+      await this.rows(c.id, manager),
     );
   }
   async url(agentId: DealActor | number, id: number, documentId: number) {

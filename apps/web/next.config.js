@@ -50,9 +50,15 @@ const nextConfig = {
   async headers() {
     const headers = [{ key: 'Content-Security-Policy', value: GUEST_CSP }];
     const roomHeaders = [{ key: 'Content-Security-Policy', value: GUEST_ROOM_CSP }];
+    const signingHeaders = [
+      { key: 'Cache-Control', value: 'private, no-store' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+    ];
     return [
       { source: '/', headers },
       { source: GUEST_CSP_SOURCE, headers },
+      { source: '/sign/:token', headers: [...headers, ...signingHeaders] },
+      { source: '/:locale(en|ja|zh)/sign/:token', headers: signingHeaders },
       ...GUEST_ROOM_CSP_SOURCES.map((source) => ({ source, headers: roomHeaders })),
       ...GUEST_SEARCH_CSP_SOURCES.map((source) => ({ source, headers: roomHeaders })),
     ];
