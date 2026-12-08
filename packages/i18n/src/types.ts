@@ -1186,9 +1186,9 @@ export interface TranslationSchema {
         placeholderNote: string;
         roomSummary: string;
         roomNoLease: string;
-        contractsCount: CountTemplate;
-        contractsUntil: CountTemplate;
-        contractsNone: string;
+        documentsCount: CountTemplate;
+        documentsUntil: CountTemplate;
+        documentsNone: string;
         pillContractActive: string;
         pillContractPending: string;
         billsClear: string;

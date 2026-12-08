@@ -51,6 +51,18 @@ export function contractLibraryEntries(contracts: AgentContract[], invoices: Sta
   return entries.sort((a, b) => b.date.localeCompare(a.date) || b.value.id - a.value.id || a.key.localeCompare(b.key));
 }
 
+/**
+ * S11 (QA SIT 8 Dec 2026, Jom: count everything as documents): the tenant page counts the same documents as the
+ * tenant's document library (contracts, booking invoice/receipt, commission confirmations, invoices and receipts).
+ */
+export function tenantDocumentCount(tenantId: number, contracts: AgentContract[], invoices: StandaloneInvoice[], commissions: CommissionConfirmation[]) {
+  return contractLibraryEntries(
+    contracts.filter(row => row.tenantId === tenantId),
+    invoices.filter(row => row.tenantId === tenantId),
+    commissions.filter(row => row.tenantId === tenantId),
+  ).length;
+}
+
 export function filterContractLibrary(entries: ContractLibraryEntry[], view: LibraryView) {
   const query = view.query.trim().toLocaleLowerCase();
   return entries.filter(entry => entry.folder === view.folder && (view.type === 'all' || entry.type === view.type)

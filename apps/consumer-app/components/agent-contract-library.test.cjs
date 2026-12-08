@@ -141,3 +141,15 @@ test('S40 (QA SIT 8 Dec 2026): a reservation\'s own commission confirmation (CCM
   button.props.onPress();
   assert.equal(card.opened.kind, 'reservation_commission');
 });
+test('S11 (QA SIT 8 Dec 2026): the tenant page counts the same documents as that tenant\'s library, other tenants left out', () => {
+  const mine = { tenantId: 3 };
+  const theirs = { tenantId: 9 };
+  const contracts = [{ ...booking, ...mine }, { ...lease, ...mine }, { ...lease, id: 9, contractNo: 'LS009', ...theirs }];
+  const invoices = [{ ...invoice, ...mine }, { ...invoice, id: 8, documentNo: 'INV008', ...theirs }];
+  const commissions = [{ ...commission, ...mine }, { ...commission, id: 8, tenantId: null }];
+  const count = lib.tenantDocumentCount(3, contracts, invoices, commissions);
+  // booking letter + its invoice + its receipt, lease, invoice + its receipt, commission confirmation.
+  assert.equal(count, 7);
+  assert.equal(count, lib.contractLibraryEntries(contracts.slice(0, 2), invoices.slice(0, 1), commissions.slice(0, 1)).length);
+  assert.equal(lib.tenantDocumentCount(3, [], [], []), 0);
+});

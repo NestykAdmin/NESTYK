@@ -35,6 +35,7 @@ export const initials = (name: string) =>
 /** Tenant landing page: who they are, the one thing to do now, and a menu into each section. */
 export function TenantDetailHub({
   tenant,
+  documentCount,
   billing,
   demo,
   nextAction,
@@ -49,6 +50,8 @@ export function TenantDetailHub({
   onReturnEarlyEndSlip,
 }: {
   tenant: AgentTenant;
+  /** S11: every document in the tenant's library (contracts, invoices, receipts, commission confirmations). */
+  documentCount: number;
   billing: AgentTenantBilling | null;
   demo: boolean;
   nextAction: TenantNextAction | null;
@@ -246,10 +249,10 @@ export function TenantDetailHub({
           icon="file-text"
           title={d.sectionContracts}
           summary={
-            !tenant.contracts.length
-              ? d.contractsNone
-              : fillTemplate(lease?.endDate ? d.contractsUntil : d.contractsCount, {
-                  count: tenant.contracts.length,
+            !documentCount
+              ? d.documentsNone
+              : fillTemplate(lease?.endDate ? d.documentsUntil : d.documentsCount, {
+                  count: documentCount,
                   date: lease?.endDate ? fmt.date(lease.endDate) : "",
                 })
           }

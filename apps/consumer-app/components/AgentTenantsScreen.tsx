@@ -14,14 +14,15 @@ import {
   roleOnDark,
   useMobileTheme,
 } from "@nestyk/ui/native";
-import type { AgentContract, AgentTenant, AgentTenantBill, AgentTenantBilling, TenantBill } from "@nestyk/types";
+import type { AgentContract, AgentTenant, AgentTenantBill, AgentTenantBilling, CommissionConfirmation, StandaloneInvoice, TenantBill } from "@nestyk/types";
+import { tenantDocumentCount } from "../lib/agent-contract-library";
 import { localizedError, useLocale } from "@nestyk/i18n";
 import { getAgentTenant, listAgentTenants, updateAgentTenant } from "../lib/agent-tenants-api";
 import { nextIdentityNumberDraft } from "../lib/identity-number";
 import { fullNameTooLong } from "../lib/tenant-profile";
 import { billFormatters } from "../lib/bill-format";
 import { formatPhoneDisplay } from "../lib/phone";
-import { confirmEarlyEndSlip, openAgentEarlyEndFile, recordEarlyEndMoney, returnEarlyEndSlip, setEarlyEnd, setNotRenewing, uploadEarlyEndProof } from "../lib/agent-contracts-api";
+import { confirmEarlyEndSlip, listCommissionConfirmations, listStandaloneInvoices, openAgentEarlyEndFile, recordEarlyEndMoney, returnEarlyEndSlip, setEarlyEnd, setNotRenewing, uploadEarlyEndProof } from "../lib/agent-contracts-api";
 import { confirmAgentRentSlip, createAgentLateFee, getAgentTenantBilling, listAgentRentSlips, openAgentLateFee, openAgentRentSlip, returnAgentLateFeeSlip, returnAgentRentSlip } from "../lib/tenant-bills-api";
 import {
   tenantLease,
@@ -179,6 +180,8 @@ export function AgentTenantsScreen({
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingReload, setBillingReload] = useState(0);
   const [paymentNotice, setPaymentNotice] = useState("");
+  /** S11: invoices and commission confirmations, so the tenant page counts the same documents as its library. */
+  const [libraryExtras, setLibraryExtras] = useState<{ invoices: StandaloneInvoice[]; commissions: CommissionConfirmation[] } | null>(null);
   const [lateFeeReceipt, setLateFeeReceipt] = useState<{ invoiceId: number; slipOnFile: boolean } | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [slipPreview, setSlipPreview] = useState<{ url: string; title: string } | null>(null);
@@ -198,6 +201,21 @@ export function AgentTenantsScreen({
     });
     return () => { cancelled = true; };
   }, [selected, billingReload, reloadToken]);
+  const hubOpen = section === null;
+  useEffect(() => {
+    let cancelled = false;
+    setLibraryExtras(null);
+    if (!selected || !hubOpen) return;
+    // A list that fails to load counts as empty: the contracts the tenant record carries are still counted.
+    void Promise.allSettled([listStandaloneInvoices(), listCommissionConfirmations()]).then(([invoices, commissions]) => {
+      if (cancelled) return;
+      setLibraryExtras({
+        invoices: invoices.status === "fulfilled" ? invoices.value : [],
+        commissions: commissions.status === "fulfilled" ? commissions.value : [],
+      });
+    });
+    return () => { cancelled = true; };
+  }, [selected, hubOpen, reloadToken]);
   useEffect(() => setPaymentNotice(""), [section, selected?.id]);
   /** Null until the agent picks a tab: then it follows whether there is open work. */
   const [view, setView] = useState<TenantListView | null>(null);
@@ -624,11 +642,12 @@ export function AgentTenantsScreen({
           entering={FadeIn.duration(150)}
           style={s.section}
         >
-        {(section === null || section === 'bills' || section === 'payments') && billingLoading ? (
+        {((section === null || section === 'bills' || section === 'payments') && billingLoading) || (section === null && !libraryExtras) ? (
           <ActivityIndicator size="small" color={theme.spinner} />
         ) : section === null ? (
           <TenantDetailHub
             tenant={selected}
+            documentCount={tenantDocumentCount(selected.id, selected.contracts, libraryExtras?.invoices ?? [], libraryExtras?.commissions ?? [])}
             billing={billing}
             demo={false}
             nextAction={tenantNextAction(selected, billing)}
