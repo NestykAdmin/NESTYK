@@ -389,3 +389,114 @@ test('leads: under the C4 palette the page uses the web badges and chips; otherw
 test('leads: admin deals keep the shared app chip with the app tones and a slate "All"', () => {
   assert.match(leadsTsx, /<MobileFilterChip[\s\S]{0,300}tone=\{value \? leadStatusTone\(value\) : "slate"\}/);
 });
+
+// ---- Create tenant /agent/clients/new (W4, Mos 8 Dec 2026): C4 look + summary, one list card and "next step" side panel.
+// Agent only: admin books from a deal on the same page and keeps its v1.2 look (no c4 palette → no summary, no side panel).
+
+const createTsx = read(path.join(web, 'AgentTenantCreatePage.web.tsx'));
+const createCss = read(path.join(web, 'agent-tenant-create.css'));
+
+test('create tenant: rail progress is emerald; current step grey with the yellow bar; done steps emerald with a white tick', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awtc-bar > span`), 'background'), 'var(--aw-primary)');
+  const cur = rule(css, `${AGENT} .awtc-step.is-current`);
+  assert.equal(prop(cur, 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(cur, 'box-shadow'), 'inset 3px 0 0 #f8b615');
+  const curN = rule(css, `${AGENT} .awtc-step.is-current .awtc-step-n`);
+  assert.equal(prop(curN, 'border-color'), '#f8b615');
+  assert.equal(prop(curN, 'background'), 'var(--aw-brand-soft)');
+  assert.equal(prop(curN, 'color'), 'var(--aw-ink)');
+  const done = rule(css, `${AGENT} .awtc-step-done .awtc-step-n`);
+  assert.equal(prop(done, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(done, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(done, 'color'), 'var(--aw-on-primary)');
+  assert.equal(prop(rule(css, `${AGENT} .awtc-step-change`), 'color'), 'var(--aw-link)');
+});
+
+test('create tenant: fields use the field line and an emerald focus; a bad field and a bad card stay red', () => {
+  const field = rule(css, `${AGENT} .awtc-input, ${AGENT} .awtc-search`);
+  assert.equal(prop(field, 'border-color'), 'var(--aw-field-line)');
+  assert.equal(prop(field, 'background'), 'var(--aw-field-bg)');
+  const focus = rule(css, `${AGENT} .awtc-input:focus-visible, ${AGENT} .awtc-search:focus-within`);
+  assert.equal(prop(focus, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(focus, 'box-shadow'), '0 0 0 3px var(--aw-focus-ring)');
+  // transparent, not none: forced-colors mode drops the shadow but still draws the outline
+  assert.equal(prop(focus, 'outline'), '2px solid transparent');
+  // the input inside the search box draws no second ring
+  assert.equal(prop(rule(css, `${AGENT} .awtc-search .awtc-input, ${AGENT} .awtc-search .awtc-input:focus-visible`), 'box-shadow'), 'none');
+  const bad = rule(css, `${AGENT} .awtc-input.is-bad, ${AGENT} .awtc-input.is-bad:focus-visible`);
+  assert.equal(prop(bad, 'border-color'), 'var(--aw-danger)');
+  assert.ok(css.indexOf('.awtc-input.is-bad, ') > css.indexOf('.awtc-input:focus-visible, '));
+  // round 1 card rule outranks .awtc-card.is-bad in agent-tenant-create.css: restate it
+  assert.equal(prop(rule(css, `${AGENT} .awtc-card.is-bad`), 'border-color'), 'var(--aw-danger)');
+  assert.ok(css.indexOf(`${AGENT} .awtc-card.is-bad`) > css.indexOf(`${AGENT} .awtc-card,`));
+});
+
+test('create tenant: "book when the landlord confirms" reads amber; the booked dialog floats with the pop-over shadow', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awtc-wait`), 'color'), '#92400e');
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awtc-wait`), 'color'), '#fcd34d');
+  // the hint sits in the bar row on the grey page, not on a card
+  assert.ok(contrast('#92400e', '#f1f5f9') >= 4.5);
+  assert.match(createTsx, /className="awtc-hint awtc-wait" id="awtc-why"/);
+  assert.equal(prop(rule(css, `${AGENT} .awtc-dialog`), 'box-shadow'), 'var(--aw-pop-shadow)');
+});
+
+test('create tenant: lead and room lists sit in one card with lines between rows; the picked row is grey with the yellow bar', () => {
+  // all roles get the wrapper; its base keeps the old gap so admin looks the same
+  assert.equal(prop(rule(createCss, '.awtc-rows'), 'gap'), 'var(--aw-s2)');
+  assert.equal((createTsx.match(/\?\? \(\s*<div className="awtc-rows">/g) || []).length, 2);
+  const card = rule(css, `${AGENT} .awtc-list`);
+  assert.equal(prop(card, 'border'), '1px solid var(--aw-card-line)');
+  assert.equal(prop(card, 'border-radius'), '12px');
+  assert.equal(prop(card, 'box-shadow'), 'var(--aw-card-shadow)');
+  assert.equal(prop(rule(css, `${AGENT} .awtc-rows`), 'gap'), '0');
+  const row = rule(css, `${AGENT} .awtc-rows .awtc-pick`);
+  assert.equal(prop(row, 'border'), '0');
+  assert.equal(prop(row, 'border-bottom'), '1px solid var(--aw-card-line)');
+  assert.equal(prop(row, 'border-radius'), '0');
+  const on = rule(css, `${AGENT} .awtc-rows .awtc-pick.is-on, ${AGENT} .awtc-rows .awtc-pick.is-on:hover:not(:disabled)`);
+  assert.equal(prop(on, 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(on, 'box-shadow'), 'inset 3px 0 0 #f8b615');
+  // review R3: hovering the picked row keeps it picked (same specificity, so it must come after the hover rule)
+  assert.ok(css.indexOf('.awtc-pick.is-on, ') > css.indexOf('.awtc-rows .awtc-pick:hover:not(:disabled) {'));
+  // review R4: a row's keyboard focus uses the role colour (the old ring is near black in dark mode)
+  assert.equal(prop(rule(css, `${AGENT} .awtc-rows .awtc-pick:focus-visible`), 'outline-color'), 'var(--aw-link)');
+  // the card names its step (agent only)
+  assert.match(createTsx, /\{c4 \? \(\s*<header className="awtc-list-head">\s*<h2 id=\{`\$\{uid\}-lead-h`\}>\{c\.stepLead\}<\/h2>\s*<small>\{web\.leadSub\}<\/small>/);
+  assert.match(createTsx, /\{c4 && lead \? \(\s*<header className="awtc-list-head">\s*<h2 id=\{`\$\{uid\}-room-h`\}>\{c\.stepRoom\}<\/h2>\s*<small>\{c\.roomFor\.replace\("\{name\}", lead\.name\)\}<\/small>/);
+  // review R5: with a heading the section takes its name from it (no name read twice); admin keeps aria-label
+  assert.match(createTsx, /aria-label=\{c4 \? undefined : c\.stepLead\}\s*aria-labelledby=\{c4 \? `\$\{uid\}-lead-h` : undefined\}/);
+  assert.match(createTsx, /aria-label=\{c4 && lead \? undefined : c\.stepRoom\}\s*aria-labelledby=\{c4 && lead \? `\$\{uid\}-room-h` : undefined\}/);
+});
+
+test('create tenant: C4 badges: a viewed room is ink (appt), a lead shows its nationality; admin keeps the amber viewed badge', () => {
+  assert.match(createTsx, /const c4 = useStatusPalette\(\) === "c4";/);
+  assert.match(createTsx, /\{r\.viewed \? <StatusBadge label=\{c\.roomViewed\} intent=\{c4 \? "appt" : "attn"\} \/> : null\}/);
+  // review R7: nationality is free text (up to 120 characters): the badge is capped so the lead name keeps its room
+  assert.match(createTsx, /\{c4 && l\.nationality \? \(\s*<span className="awtc-nat" title=\{l\.nationality\}>\s*<StatusBadge label=\{l\.nationality\} intent="neutral" \/>\s*<\/span>\s*\) : null\}/);
+  assert.equal(prop(rule(css, `${AGENT} .awtc-nat`), 'max-width'), '140px');
+});
+
+test('create tenant: step 3 opens with a customer + room summary; the lower card only edits (agent only)', () => {
+  assert.match(createTsx, /\{c4 \? \(\s*<div className="awtc-card awtc-summary" data-testid="reserve\.summary">/);
+  assert.match(createTsx, /<small>\{c\.reserveCustomer\}<\/small>/);
+  assert.match(createTsx, /<small>\{c\.reserveRoom\}<\/small>/);
+  assert.match(createTsx, /\{room\.viewed \? <StatusBadge label=\{c\.roomViewed\} intent="appt" \/> : null\}/);
+  // summary first in the step, before the offer
+  assert.ok(createTsx.indexOf('reserve.summary') < createTsx.indexOf('<DealOfferSection'));
+  assert.match(createTsx, /<h2>\{c4 \? c\.reserveProfileTitle : web\.customerTitle\}<\/h2>/);
+  assert.match(createTsx, /: c4\s*\? c\.reserveProfileHint\s*: customerLine \|\| web\.customerHint/);
+  assert.equal(prop(rule(css, `${AGENT} .awtc-summary`), 'display'), 'grid');
+});
+
+test('create tenant: from 1280px step 3 has a "next step" side panel with existing words; narrower it hides', () => {
+  assert.match(createTsx, /c4 \? \(\s*<div className="awtc-step3">\s*\{confirmSection\}\s*<aside className="awtc-after" aria-labelledby=\{`\$\{uid\}-after-h`\}/);
+  // review R1: "ready" only when email and ID are there (same rule as TenantDetailHub); the doc hint is not repeated
+  assert.match(createTsx, /\{!form\.email\.trim\(\)\s*\? c\.reservedNeedsEmail\s*: !form\.identityNumber\.trim\(\)\s*\? c\.reservedNeedsIdentity\s*: c\.nextStepBody\}/);
+  const aside = createTsx.slice(createTsx.indexOf('<aside className="awtc-after"'), createTsx.indexOf('</aside>'));
+  assert.doesNotMatch(aside, /web\.docHint/);
+  // review R2: the form column stops at 720px so the panel sits next to it on wide screens
+  assert.equal(prop(rule(css, `${AGENT} .awtc-step3`), 'grid-template-columns'), 'minmax(0, 720px) 280px');
+  // review R2: with the main menu opened on the create page (narrower than 1440px) the panel hides so the form keeps its width
+  assert.match(css, /@media \(max-width: 1439px\) \{\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-after \{\s*display: none;/);
+  assert.match(css, /@media \(max-width: 1279px\) \{\s*\.aw-shell\[data-role="agent"\] \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\] \.awtc-after \{\s*display: none;/);
+});

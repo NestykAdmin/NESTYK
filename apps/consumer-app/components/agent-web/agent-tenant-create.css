@@ -143,6 +143,12 @@
   flex-direction: column;
   gap: var(--aw-s2);
 }
+/* Rows of a list (agent web draws them as one card; other roles keep separate rows with the same gap). */
+.awtc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s2);
+}
 .awtc-confirm {
   display: flex;
   max-width: 720px;

@@ -459,3 +459,190 @@
     padding: 0 var(--aw-s2) 0 var(--aw-s3);
   }
 }
+
+/* ===== C4 (Mos, 8 Dec 2026): create tenant /agent/clients/new (W4) =====
+   Emerald progress and done steps, the current step like a selected row (grey + yellow bar), firmer fields with an
+   emerald focus, lists in one card with lines between rows. Admin books from a deal on the same page and keeps v1.2. */
+.aw-shell[data-role="agent"] .awtc-bar > span {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .awtc-step.is-current {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+.aw-shell[data-role="agent"] .awtc-step.is-current .awtc-step-n {
+  border-color: #f8b615;
+  background: var(--aw-brand-soft);
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awtc-step-done .awtc-step-n {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awtc-step-change {
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .awtc-input, .aw-shell[data-role="agent"] .awtc-search {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awtc-input:focus-visible, .aw-shell[data-role="agent"] .awtc-search:focus-within {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+  outline: 2px solid transparent;
+}
+.aw-shell[data-role="agent"] .awtc-search .awtc-input, .aw-shell[data-role="agent"] .awtc-search .awtc-input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+}
+/* Keep errors visible: the field rules above and the round 1 card rule outrank agent-tenant-create.css. */
+.aw-shell[data-role="agent"] .awtc-input.is-bad, .aw-shell[data-role="agent"] .awtc-input.is-bad:focus-visible {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awtc-card.is-bad {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awtc-wait {
+  color: #92400e;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awtc-wait {
+  color: #fcd34d;
+}
+.aw-shell[data-role="agent"] .awtc-dialog {
+  box-shadow: var(--aw-pop-shadow);
+}
+/* Lists: one card; the rows run edge to edge with a line between them. */
+.aw-shell[data-role="agent"] .awtc-list {
+  padding: var(--aw-s4);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  background: var(--aw-surface);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awtc-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--aw-s2);
+}
+.aw-shell[data-role="agent"] .awtc-list-head h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-size: var(--aw-t-title);
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awtc-list-head small {
+  color: var(--aw-muted);
+  font-size: var(--aw-t-small);
+}
+.aw-shell[data-role="agent"] .awtc-rows {
+  gap: 0;
+  margin: var(--aw-s2) calc(-1 * var(--aw-s4)) 0;
+  border-top: 1px solid var(--aw-card-line);
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick {
+  border: 0;
+  border-bottom: 1px solid var(--aw-card-line);
+  border-radius: 0;
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick:hover:not(:disabled) {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick:focus-visible {
+  outline-color: var(--aw-link);
+  outline-offset: -2px;
+}
+/* After the hover rule: hovering the picked row keeps it picked. */
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick.is-on, .aw-shell[data-role="agent"] .awtc-rows .awtc-pick.is-on:hover:not(:disabled) {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+/* Step 3: customer + room summary on top; "next step" panel on the right from 1280px. */
+.aw-shell[data-role="agent"] .awtc-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--aw-s3);
+}
+.aw-shell[data-role="agent"] .awtc-summary-tile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--aw-s3);
+  padding: var(--aw-s3);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 10px;
+}
+.aw-shell[data-role="agent"] .awtc-summary-v {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: var(--aw-t-body);
+}
+.aw-shell[data-role="agent"] .awtc-summary-v small {
+  color: var(--aw-muted);
+  font-size: var(--aw-t-caption);
+}
+.aw-shell[data-role="agent"] .awtc-summary-v b {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aw-shell[data-role="agent"] .awtc-nat {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 140px;
+  flex: 0 1 auto;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.aw-shell[data-role="agent"] .awtc-step3 {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) 280px;
+  gap: var(--aw-s6);
+  align-items: start;
+}
+.aw-shell[data-role="agent"] .awtc-after {
+  position: sticky;
+  top: var(--aw-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s2);
+  padding: var(--aw-s4);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  background: var(--aw-surface);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awtc-after h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-size: var(--aw-t-title);
+  font-weight: 600;
+}
+/* With the main menu opened on this page (it starts folded) the form would get too narrow: drop the panel under 1440px. */
+@media (max-width: 1439px) {
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-step3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-after {
+    display: none;
+  }
+}
+@media (max-width: 1279px) {
+  .aw-shell[data-role="agent"] .awtc-step3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aw-shell[data-role="agent"] .awtc-after {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .aw-shell[data-role="agent"] .awtc-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -14,7 +14,7 @@ import {
 } from "../../lib/tenant-profile";
 import { nextIdentityNumberDraft } from "../../lib/identity-number";
 import { DealOfferSection } from "../DealOfferSection";
-import { StatusBadge, WebState } from "./ui";
+import { StatusBadge, WebState, useStatusPalette } from "./ui";
 import type { AgentTenantCreatePageProps } from "./AgentTenantCreatePage.types";
 import "./agent-tenant-create.css";
 
@@ -46,6 +46,8 @@ export function AgentTenantCreatePage({
   const c = t.agent.tenants;
   const web = c.webCreate;
   const viewing = t.agent.leads.viewing;
+  // C4 (Mos 8 Dec 2026): agent web only. Admin books from a deal on this page and keeps the v1.2 look.
+  const c4 = useStatusPalette() === "c4";
   const hasInitialSelection = !!initialLead && !!initialRoom;
   const selectionLocked = hasInitialSelection && lockSelection;
   const [step, setStep] = useState<1 | 2 | 3>(hasInitialSelection ? 3 : 1);
@@ -219,8 +221,9 @@ export function AgentTenantCreatePage({
   const roomLabel = (r: TenantRoomOption) => (r.room ? viewing.roomNumber.replace("{number}", r.room) : c.roomNoNumber);
   const roomLine = room ? [room.property, roomLabel(room)].filter(Boolean).join(" · ") : "";
   const takenBy = room?.bookedBy ?? null;
+  const customerName = [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(" ") || lead?.name || "";
   const customerLine = [
-    [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(" ") || lead?.name || "",
+    customerName,
     form.phone.trim(),
     form.nationality.trim(),
   ]
@@ -253,6 +256,211 @@ export function AgentTenantCreatePage({
       setBusy(false);
     }
   };
+
+  const confirmSection =
+    lead && room ? (
+      <section className="awtc-confirm" aria-label={c.reserveTitle}>
+        {c4 ? (
+          <div className="awtc-card awtc-summary" data-testid="reserve.summary">
+            <span className="awtc-summary-tile">
+              <span className="awtc-avatar" aria-hidden="true">
+                {customerName.slice(0, 2)}
+              </span>
+              <span className="awtc-summary-v">
+                <small>{c.reserveCustomer}</small>
+                <b>{customerName}</b>
+                <small>{[form.phone.trim(), form.nationality.trim()].filter(Boolean).join(" · ")}</small>
+              </span>
+            </span>
+            <span className="awtc-summary-tile">
+              <span className="awtc-thumb" aria-hidden="true">
+                <MobileIcon name="buildings" size={22} color="currentColor" />
+              </span>
+              <span className="awtc-summary-v">
+                <small>{c.reserveRoom}</small>
+                <b>{roomLine}</b>
+                {room.viewed ? <StatusBadge label={c.roomViewed} intent="appt" /> : null}
+              </span>
+            </span>
+          </div>
+        ) : null}
+        {takenBy ? (
+          <p className="awtc-notice is-danger" role="alert">
+            {c.reserveTaken.replace("{name}", takenBy)}
+          </p>
+        ) : (
+          <div className="awtc-card awtc-offer">
+            {/* D2: the terms the landlord confirms before the room can be booked (same section as the app sheet). */}
+            <DealOfferSection key={`${lead.id}:${room.id}`} leadId={lead.id} roomId={room.id} disabled={busy} onConfirmedChange={setOfferConfirmed} />
+          </div>
+        )}
+
+        <div className="awtc-card">
+          <div className="awtc-card-head">
+            <span className="awtc-icon" aria-hidden="true">
+              <MobileIcon name="file-text" size={18} color="currentColor" />
+            </span>
+            <span className="awtc-card-titles">
+              <h2>{web.docTitle}</h2>
+              <small>{web.docHint}</small>
+            </span>
+          </div>
+          <div className="awtc-grid">
+            <div className="awtc-field">
+              <label htmlFor={`${uid}-email`}>{c.reserveEmail}</label>
+              <input
+                id={`${uid}-email`}
+                className={`awtc-input${fieldError("email") ? " is-bad" : ""}`}
+                type="email"
+                autoComplete="email"
+                value={form.email}
+                maxLength={TENANT_PROFILE_MAX.email}
+                disabled={busy}
+                placeholder="name@example.com"
+                aria-invalid={!!fieldError("email")}
+                aria-describedby={`${uid}-email-help`}
+                onChange={(e) => setField("email", e.target.value)}
+                data-testid="reserve.email"
+              />
+              <small id={`${uid}-email-help`} className={fieldError("email") ? "awtc-err" : "awtc-hint"}>
+                {fieldError("email") ?? (form.email.trim() ? c.reserveEmailHint : c.reserveEmailMissing)}
+              </small>
+            </div>
+            <div className="awtc-field">
+              <label htmlFor={`${uid}-identity`}>{c.reserveIdentity}</label>
+              <input
+                id={`${uid}-identity`}
+                className={`awtc-input${fieldError("identityNumber") ? " is-bad" : ""}`}
+                value={form.identityNumber}
+                maxLength={TENANT_PROFILE_MAX.identityNumber}
+                disabled={busy}
+                placeholder={c.reserveIdentityPlaceholder}
+                autoCapitalize="characters"
+                aria-invalid={!!fieldError("identityNumber")}
+                aria-describedby={fieldError("identityNumber") ? `${uid}-identity-help` : undefined}
+                onChange={(e) => setField("identityNumber", nextIdentityNumberDraft(e.target.value))}
+                data-testid="reserve.identity"
+              />
+              {fieldError("identityNumber") ? (
+                <small id={`${uid}-identity-help`} className="awtc-err">
+                  {fieldError("identityNumber")}
+                </small>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className={`awtc-card${fieldError("firstName") || fieldError("phone") ? " is-bad" : ""}`}>
+          <div className="awtc-card-head">
+            <span className="awtc-icon" aria-hidden="true">
+              <MobileIcon name="user" size={18} color="currentColor" />
+            </span>
+            <span className="awtc-card-titles">
+              <h2>{c4 ? c.reserveProfileTitle : web.customerTitle}</h2>
+              <small>
+                {fieldError("firstName") || fieldError("phone")
+                  ? c.reserveProfileIssue
+                  : c4
+                    ? c.reserveProfileHint
+                    : customerLine || web.customerHint}
+              </small>
+            </span>
+            <button
+              type="button"
+              className="awu-btn awtc-edit"
+              aria-expanded={editing}
+              disabled={busy}
+              onClick={() => setEditing((open) => !open)}
+              data-testid="reserve.editProfile"
+            >
+              {editing ? web.hideCustomer : web.editCustomer}
+            </button>
+          </div>
+          {editing ? (
+            <div className="awtc-grid awtc-grid-sep">
+              {(
+                [
+                  ["firstName", c.fieldFirstName, true, "given-name"],
+                  ["lastName", c.fieldLastName, false, "family-name"],
+                  ["phone", c.fieldPhone, true, "tel"],
+                  ["nationality", c.fieldNationality, false, undefined],
+                ] as const
+              ).map(([key, label, required, auto]) => (
+                <div className="awtc-field" key={key}>
+                  <label htmlFor={`${uid}-${key}`}>
+                    {label}
+                    {required ? <span className="awtc-req"> *</span> : null}
+                  </label>
+                  <input
+                    id={`${uid}-${key}`}
+                    className={`awtc-input${fieldError(key) ? " is-bad" : ""}`}
+                    value={form[key]}
+                    maxLength={TENANT_PROFILE_MAX[key]}
+                    disabled={busy}
+                    autoComplete={auto}
+                    inputMode={key === "phone" ? "tel" : undefined}
+                    aria-invalid={!!fieldError(key)}
+                    aria-describedby={fieldError(key) ? `${uid}-${key}-help` : undefined}
+                    onChange={(e) => setField(key, e.target.value)}
+                    data-testid={`reserve.${key}`}
+                  />
+                  {fieldError(key) ? (
+                    <small id={`${uid}-${key}-help`} className="awtc-err">
+                      {fieldError(key)}
+                    </small>
+                  ) : null}
+                </div>
+              ))}
+              <div className="awtc-field awtc-span2">
+                <label htmlFor={`${uid}-note`}>{c.fieldNote}</label>
+                <textarea
+                  id={`${uid}-note`}
+                  className="awtc-input"
+                  value={form.note}
+                  maxLength={TENANT_PROFILE_MAX.note}
+                  disabled={busy}
+                  onChange={(e) => setField("note", e.target.value)}
+                  data-testid="reserve.note"
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {!takenBy ? (
+          <p className="awtc-notice" data-testid="reserve.info">
+            {c.reserveInfo}
+          </p>
+        ) : null}
+
+        <div className="awtc-bar-row">
+          <button type="button" className="awu-btn" disabled={busy} onClick={() => setStep(2)}>
+            {c.back}
+          </button>
+          <span className="awtc-confirm-side">
+            {error ? (
+              <span className="awtc-err" role="alert">
+                {error}
+              </span>
+            ) : !takenBy && !offerConfirmed ? (
+              <span className="awtc-hint awtc-wait" id="awtc-why">
+                {t.contracts.offer.needConfirmed}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="awu-btn awu-btn-primary awtc-cta"
+              disabled={busy || !!takenBy || !offerConfirmed}
+              aria-describedby={!takenBy && !offerConfirmed ? "awtc-why" : undefined}
+              onClick={() => void confirm()}
+              data-testid="reserve.confirm"
+            >
+              {busy ? t.common.loading : c.reserveConfirm}
+            </button>
+          </span>
+        </div>
+      </section>
+    ) : null;
 
   const CompletedStep = selectionLocked ? "span" : "button";
   const stepItem = (n: 1 | 2 | 3, label: string, sub: string, value: string | null, go: () => void) => {
@@ -326,7 +534,17 @@ export function AgentTenantCreatePage({
 
         <div className="awtc-main">
           {step === 1 ? (
-            <section className="awtc-list" aria-label={c.stepLead}>
+            <section
+              className="awtc-list"
+              aria-label={c4 ? undefined : c.stepLead}
+              aria-labelledby={c4 ? `${uid}-lead-h` : undefined}
+            >
+              {c4 ? (
+                <header className="awtc-list-head">
+                  <h2 id={`${uid}-lead-h`}>{c.stepLead}</h2>
+                  <small>{web.leadSub}</small>
+                </header>
+              ) : null}
               <label className="awtc-search">
                 <MobileIcon name="search" size={18} color="currentColor" />
                 <input
@@ -339,28 +557,36 @@ export function AgentTenantCreatePage({
                 />
               </label>
               <p className="awtc-hint">{c.leadListHint}</p>
-              {listState(leads, c.leadEmpty, c.leadNoMatch, search) ??
-                leads.map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    className={`awtc-pick${l.id === leadId ? " is-on" : ""}`}
-                    aria-pressed={l.id === leadId}
-                    onClick={() => pickLead(l)}
-                    data-testid={`tenantCreate.lead.${l.id}`}
-                  >
-                    <span className="awtc-avatar" aria-hidden="true">
-                      {l.name.trim().slice(0, 2)}
-                    </span>
-                    <span className="awtc-pick-v">
-                      <b>{l.name}</b>
-                      <small>{[l.phone, l.email].filter(Boolean).join(" · ")}</small>
-                    </span>
-                    <span className="awtc-go" aria-hidden="true">
-                      <MobileIcon name="chevron-right" size={18} color="currentColor" />
-                    </span>
-                  </button>
-                ))}
+              {listState(leads, c.leadEmpty, c.leadNoMatch, search) ?? (
+                <div className="awtc-rows">
+                  {leads.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      className={`awtc-pick${l.id === leadId ? " is-on" : ""}`}
+                      aria-pressed={l.id === leadId}
+                      onClick={() => pickLead(l)}
+                      data-testid={`tenantCreate.lead.${l.id}`}
+                    >
+                      <span className="awtc-avatar" aria-hidden="true">
+                        {l.name.trim().slice(0, 2)}
+                      </span>
+                      <span className="awtc-pick-v">
+                        <b>{l.name}</b>
+                        <small>{[l.phone, l.email].filter(Boolean).join(" · ")}</small>
+                      </span>
+                      {c4 && l.nationality ? (
+                        <span className="awtc-nat" title={l.nationality}>
+                          <StatusBadge label={l.nationality} intent="neutral" />
+                        </span>
+                      ) : null}
+                      <span className="awtc-go" aria-hidden="true">
+                        <MobileIcon name="chevron-right" size={18} color="currentColor" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="awtc-bar-row">
                 <span className="awtc-hint">{web.pickLeadHint}</span>
               </div>
@@ -368,7 +594,17 @@ export function AgentTenantCreatePage({
           ) : null}
 
           {step === 2 ? (
-            <section className="awtc-list" aria-label={c.stepRoom}>
+            <section
+              className="awtc-list"
+              aria-label={c4 && lead ? undefined : c.stepRoom}
+              aria-labelledby={c4 && lead ? `${uid}-room-h` : undefined}
+            >
+              {c4 && lead ? (
+                <header className="awtc-list-head">
+                  <h2 id={`${uid}-room-h`}>{c.stepRoom}</h2>
+                  <small>{c.roomFor.replace("{name}", lead.name)}</small>
+                </header>
+              ) : null}
               <label className="awtc-search">
                 <MobileIcon name="search" size={18} color="currentColor" />
                 <input
@@ -381,33 +617,36 @@ export function AgentTenantCreatePage({
                 />
               </label>
               <p className="awtc-hint">{c.roomListHint}</p>
-              {listState(rooms, c.roomEmpty, c.roomEmpty, roomSearch) ??
-                rooms.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={`awtc-pick${r.id === roomId ? " is-on" : ""}`}
-                    aria-pressed={r.id === roomId}
-                    disabled={!!r.bookedBy}
-                    onClick={() => pickRoom(r)}
-                    data-testid={`tenantCreate.room.${r.id}`}
-                  >
-                    <span className="awtc-thumb" aria-hidden="true">
-                      <MobileIcon name="buildings" size={22} color="currentColor" />
-                    </span>
-                    <span className="awtc-pick-v">
-                      <b>{r.property}</b>
-                      <small>{roomLabel(r)}</small>
-                    </span>
-                    {r.viewed ? <StatusBadge label={c.roomViewed} intent="attn" /> : null}
-                    {r.bookedBy ? <StatusBadge label={c.roomBookedBy.replace("{name}", r.bookedBy)} intent="neutral" /> : null}
-                    {!r.bookedBy ? (
-                      <span className="awtc-go" aria-hidden="true">
-                        <MobileIcon name="chevron-right" size={18} color="currentColor" />
+              {listState(rooms, c.roomEmpty, c.roomEmpty, roomSearch) ?? (
+                <div className="awtc-rows">
+                  {rooms.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`awtc-pick${r.id === roomId ? " is-on" : ""}`}
+                      aria-pressed={r.id === roomId}
+                      disabled={!!r.bookedBy}
+                      onClick={() => pickRoom(r)}
+                      data-testid={`tenantCreate.room.${r.id}`}
+                    >
+                      <span className="awtc-thumb" aria-hidden="true">
+                        <MobileIcon name="buildings" size={22} color="currentColor" />
                       </span>
-                    ) : null}
-                  </button>
-                ))}
+                      <span className="awtc-pick-v">
+                        <b>{r.property}</b>
+                        <small>{roomLabel(r)}</small>
+                      </span>
+                      {r.viewed ? <StatusBadge label={c.roomViewed} intent={c4 ? "appt" : "attn"} /> : null}
+                      {r.bookedBy ? <StatusBadge label={c.roomBookedBy.replace("{name}", r.bookedBy)} intent="neutral" /> : null}
+                      {!r.bookedBy ? (
+                        <span className="awtc-go" aria-hidden="true">
+                          <MobileIcon name="chevron-right" size={18} color="currentColor" />
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="awtc-bar-row">
                 <button type="button" className="awu-btn" onClick={() => setStep(1)}>
                   {c.back}
@@ -417,178 +656,25 @@ export function AgentTenantCreatePage({
             </section>
           ) : null}
 
-          {step === 3 && lead && room ? (
-            <section className="awtc-confirm" aria-label={c.reserveTitle}>
-              {takenBy ? (
-                <p className="awtc-notice is-danger" role="alert">
-                  {c.reserveTaken.replace("{name}", takenBy)}
-                </p>
-              ) : (
-                <div className="awtc-card awtc-offer">
-                  {/* D2: the terms the landlord confirms before the room can be booked (same section as the app sheet). */}
-                  <DealOfferSection key={`${lead.id}:${room.id}`} leadId={lead.id} roomId={room.id} disabled={busy} onConfirmedChange={setOfferConfirmed} />
-                </div>
-              )}
-
-              <div className="awtc-card">
-                <div className="awtc-card-head">
-                  <span className="awtc-icon" aria-hidden="true">
-                    <MobileIcon name="file-text" size={18} color="currentColor" />
-                  </span>
-                  <span className="awtc-card-titles">
-                    <h2>{web.docTitle}</h2>
-                    <small>{web.docHint}</small>
-                  </span>
-                </div>
-                <div className="awtc-grid">
-                  <div className="awtc-field">
-                    <label htmlFor={`${uid}-email`}>{c.reserveEmail}</label>
-                    <input
-                      id={`${uid}-email`}
-                      className={`awtc-input${fieldError("email") ? " is-bad" : ""}`}
-                      type="email"
-                      autoComplete="email"
-                      value={form.email}
-                      maxLength={TENANT_PROFILE_MAX.email}
-                      disabled={busy}
-                      placeholder="name@example.com"
-                      aria-invalid={!!fieldError("email")}
-                      aria-describedby={`${uid}-email-help`}
-                      onChange={(e) => setField("email", e.target.value)}
-                      data-testid="reserve.email"
-                    />
-                    <small id={`${uid}-email-help`} className={fieldError("email") ? "awtc-err" : "awtc-hint"}>
-                      {fieldError("email") ?? (form.email.trim() ? c.reserveEmailHint : c.reserveEmailMissing)}
-                    </small>
-                  </div>
-                  <div className="awtc-field">
-                    <label htmlFor={`${uid}-identity`}>{c.reserveIdentity}</label>
-                    <input
-                      id={`${uid}-identity`}
-                      className={`awtc-input${fieldError("identityNumber") ? " is-bad" : ""}`}
-                      value={form.identityNumber}
-                      maxLength={TENANT_PROFILE_MAX.identityNumber}
-                      disabled={busy}
-                      placeholder={c.reserveIdentityPlaceholder}
-                      autoCapitalize="characters"
-                      aria-invalid={!!fieldError("identityNumber")}
-                      aria-describedby={fieldError("identityNumber") ? `${uid}-identity-help` : undefined}
-                      onChange={(e) => setField("identityNumber", nextIdentityNumberDraft(e.target.value))}
-                      data-testid="reserve.identity"
-                    />
-                    {fieldError("identityNumber") ? (
-                      <small id={`${uid}-identity-help`} className="awtc-err">
-                        {fieldError("identityNumber")}
-                      </small>
-                    ) : null}
-                  </div>
-                </div>
+          {step === 3 && confirmSection ? (
+            c4 ? (
+              <div className="awtc-step3">
+                {confirmSection}
+                <aside className="awtc-after" aria-labelledby={`${uid}-after-h`} data-testid="tenantCreate.after">
+                  <h2 id={`${uid}-after-h`}>{c.nextStepTitle}</h2>
+                  {/* Same rule as TenantDetailHub: "ready" only once email and ID are there. */}
+                  <p className="awtc-muted">
+                    {!form.email.trim()
+                      ? c.reservedNeedsEmail
+                      : !form.identityNumber.trim()
+                        ? c.reservedNeedsIdentity
+                        : c.nextStepBody}
+                  </p>
+                </aside>
               </div>
-
-              <div className={`awtc-card${fieldError("firstName") || fieldError("phone") ? " is-bad" : ""}`}>
-                <div className="awtc-card-head">
-                  <span className="awtc-icon" aria-hidden="true">
-                    <MobileIcon name="user" size={18} color="currentColor" />
-                  </span>
-                  <span className="awtc-card-titles">
-                    <h2>{web.customerTitle}</h2>
-                    <small>{fieldError("firstName") || fieldError("phone") ? c.reserveProfileIssue : customerLine || web.customerHint}</small>
-                  </span>
-                  <button
-                    type="button"
-                    className="awu-btn awtc-edit"
-                    aria-expanded={editing}
-                    disabled={busy}
-                    onClick={() => setEditing((open) => !open)}
-                    data-testid="reserve.editProfile"
-                  >
-                    {editing ? web.hideCustomer : web.editCustomer}
-                  </button>
-                </div>
-                {editing ? (
-                  <div className="awtc-grid awtc-grid-sep">
-                    {(
-                      [
-                        ["firstName", c.fieldFirstName, true, "given-name"],
-                        ["lastName", c.fieldLastName, false, "family-name"],
-                        ["phone", c.fieldPhone, true, "tel"],
-                        ["nationality", c.fieldNationality, false, undefined],
-                      ] as const
-                    ).map(([key, label, required, auto]) => (
-                      <div className="awtc-field" key={key}>
-                        <label htmlFor={`${uid}-${key}`}>
-                          {label}
-                          {required ? <span className="awtc-req"> *</span> : null}
-                        </label>
-                        <input
-                          id={`${uid}-${key}`}
-                          className={`awtc-input${fieldError(key) ? " is-bad" : ""}`}
-                          value={form[key]}
-                          maxLength={TENANT_PROFILE_MAX[key]}
-                          disabled={busy}
-                          autoComplete={auto}
-                          inputMode={key === "phone" ? "tel" : undefined}
-                          aria-invalid={!!fieldError(key)}
-                          aria-describedby={fieldError(key) ? `${uid}-${key}-help` : undefined}
-                          onChange={(e) => setField(key, e.target.value)}
-                          data-testid={`reserve.${key}`}
-                        />
-                        {fieldError(key) ? (
-                          <small id={`${uid}-${key}-help`} className="awtc-err">
-                            {fieldError(key)}
-                          </small>
-                        ) : null}
-                      </div>
-                    ))}
-                    <div className="awtc-field awtc-span2">
-                      <label htmlFor={`${uid}-note`}>{c.fieldNote}</label>
-                      <textarea
-                        id={`${uid}-note`}
-                        className="awtc-input"
-                        value={form.note}
-                        maxLength={TENANT_PROFILE_MAX.note}
-                        disabled={busy}
-                        onChange={(e) => setField("note", e.target.value)}
-                        data-testid="reserve.note"
-                      />
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              {!takenBy ? (
-                <p className="awtc-notice" data-testid="reserve.info">
-                  {c.reserveInfo}
-                </p>
-              ) : null}
-
-              <div className="awtc-bar-row">
-                <button type="button" className="awu-btn" disabled={busy} onClick={() => setStep(2)}>
-                  {c.back}
-                </button>
-                <span className="awtc-confirm-side">
-                  {error ? (
-                    <span className="awtc-err" role="alert">
-                      {error}
-                    </span>
-                  ) : !takenBy && !offerConfirmed ? (
-                    <span className="awtc-hint" id="awtc-why">
-                      {t.contracts.offer.needConfirmed}
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="awu-btn awu-btn-primary awtc-cta"
-                    disabled={busy || !!takenBy || !offerConfirmed}
-                    aria-describedby={!takenBy && !offerConfirmed ? "awtc-why" : undefined}
-                    onClick={() => void confirm()}
-                    data-testid="reserve.confirm"
-                  >
-                    {busy ? t.common.loading : c.reserveConfirm}
-                  </button>
-                </span>
-              </div>
-            </section>
+            ) : (
+              confirmSection
+            )
           ) : null}
         </div>
       </div>
