@@ -1606,6 +1606,7 @@ export function AppHomeScreen() {
             onReloadSettled={finishPageRefresh}
             onOpenLead={openLeadDetail}
             onAddLead={isAdminWeb ? undefined : openCreateLead}
+            adminDeals={isAdminWeb}
           />
         );
       }
@@ -1731,6 +1732,7 @@ export function AppHomeScreen() {
             onEntryBack={handleTenantEntryBack}
             detailActionsRef={tenantDetailActionsRef}
             onDetailStateChange={setTenantDetail}
+            legacyDocuments={isAgentWeb}
           />
         </View>
       );
@@ -2218,8 +2220,9 @@ export function AppHomeScreen() {
   if (guestWebHandOff) return <MobilePreloadScreen />;
 
   return (
-    // Desktop pages for the admin and self owner web (Jom 1 Dec 2026); the agent web keeps the app layout.
-    <DesktopLayoutProvider desktop={isAdminWeb || isSelfOwnerWeb}>
+    // Desktop pages for the admin, self owner and agent web (Jom 1 Dec 2026; agent 8 Dec 2026): sheets open as
+    // centred dialogs and the shared bodies use their desktop layout. The agent's contract documents keep the app layout.
+    <DesktopLayoutProvider desktop={isAdminWeb || isSelfOwnerWeb || isAgentWeb}>
       {/* After its page was shown once, the guest web stays loaded while another role is open (hidden), so switching
           back to Guest shows it at once (Mos 27 Nov 2026). Not before: the first render is Guest (the default role)
           until a signed-in account moves to its workspace, and that must not leave the site loading behind it. */}

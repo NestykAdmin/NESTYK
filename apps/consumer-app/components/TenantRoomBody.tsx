@@ -21,6 +21,7 @@ import { formatPhoneDisplay } from "../lib/phone";
 import { leaseProgress, rentDueDay, tenantLease } from "../lib/tenant-detail";
 import { AgentRoomDetailModal } from "./AgentRoomDetailModal";
 import { CallButton, DetailCard, DetailField, SectionLabel, ps } from "./TenantDetailParts";
+import { DesktopActions } from "./DesktopActions";
 
 type RoomLoad = { status: "loading" } | { status: "ready"; room: AgentRoomDetail } | { status: "missing" | "error" };
 
@@ -191,9 +192,11 @@ export function TenantRoomBody({ tenant }: { tenant: AgentTenant }) {
       ) : null}
 
       {room ? (
-        <MobileButton variant="outline" onPress={() => setListingOpen(true)}>
-          {d.viewListing}
-        </MobileButton>
+        <DesktopActions>
+          <MobileButton variant="outline" onPress={() => setListingOpen(true)}>
+            {d.viewListing}
+          </MobileButton>
+        </DesktopActions>
       ) : null}
 
       <AgentRoomDetailModal roomId={listingOpen && room ? room.id : null} onClose={() => setListingOpen(false)} />

@@ -27,6 +27,7 @@ import {
   MobileAiQuotaAction,
   MobileBottomSheet,
   MobileButton,
+  useDesktopLayout,
   MobileIcon,
   MobileInput,
   MobileScoreRing,
@@ -70,6 +71,7 @@ import {
   viewingDayLabel,
 } from '../lib/lead-format';
 import { formatPhoneDisplay, phoneDialString } from '../lib/phone';
+import { DesktopActions } from './DesktopActions';
 
 export { leadAvatarInitials };
 
@@ -639,17 +641,20 @@ export function AgentLeadDetailBody({
         <>
           <SheetHeader title={c.matchClearConfirm} onClose={closeSheet} />
           <View style={styles.sheetBody}>
-            <MobileButton
-              onPress={() => void clearMatches()}
-              isLoading={clearing}
-              style={styles.dangerBtn}
-              textStyle={styles.dangerLabel}
-            >
-              {c.matchClear}
-            </MobileButton>
-            <MobileButton variant="outline" onPress={() => setSheetMode('settings')} disabled={clearing}>
-              {t.common.cancel}
-            </MobileButton>
+            {/* Desktop: one row on the right, cancel before the action (row-reverse keeps the phone order here). */}
+            <DesktopActions style={styles.desktopFooter}>
+              <MobileButton
+                onPress={() => void clearMatches()}
+                isLoading={clearing}
+                style={styles.dangerBtn}
+                textStyle={styles.dangerLabel}
+              >
+                {c.matchClear}
+              </MobileButton>
+              <MobileButton variant="outline" onPress={() => setSheetMode('settings')} disabled={clearing}>
+                {t.common.cancel}
+              </MobileButton>
+            </DesktopActions>
           </View>
         </>
       );
@@ -804,9 +809,11 @@ export function AgentLeadDetailBody({
             <Text style={[styles.meta, { color: theme.textSecondary, textAlign: 'right' }]}>
               {lostReason.length}/{LOST_REASON_MAX}
             </Text>
-            <MobileButton onPress={() => void changeStatus('lost')} disabled={statusBusy} isLoading={statusBusy}>
-              {c.confirmLost}
-            </MobileButton>
+            <DesktopActions align="end">
+              <MobileButton onPress={() => void changeStatus('lost')} disabled={statusBusy} isLoading={statusBusy}>
+                {c.confirmLost}
+              </MobileButton>
+            </DesktopActions>
           </View>
         </>
       );
@@ -1160,6 +1167,8 @@ export function StateCard({
   action?: React.ReactNode;
 }) {
   const { theme } = useMobileTheme();
+  // Desktop shells: a content-width button under the message, not a full-width bar.
+  const desktop = useDesktopLayout() && Platform.OS === 'web';
   return (
     <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <View style={[styles.stateIcon, { backgroundColor: theme.background }]}>
@@ -1167,7 +1176,7 @@ export function StateCard({
       </View>
       <Text style={[styles.stateTitle, { color: theme.textHeading }]}>{title}</Text>
       {body ? <Text style={[styles.stateBody, { color: theme.textSecondary }]}>{body}</Text> : null}
-      {action ? <View style={styles.stateAction}>{action}</View> : null}
+      {action ? <View style={[styles.stateAction, desktop && styles.stateActionDesktop]}>{action}</View> : null}
     </View>
   );
 }
@@ -1296,6 +1305,8 @@ const styles = StyleSheet.create({
   stateTitle: { fontFamily: tokens.typography.native.headingTh, fontSize: 16, lineHeight: 24, textAlign: 'center' },
   stateBody: { fontFamily: tokens.typography.native.body, fontSize: 14, lineHeight: 21, textAlign: 'center' },
   stateAction: { alignSelf: 'stretch', marginTop: 8 },
+  stateActionDesktop: { alignSelf: 'center', minWidth: 180 },
+  desktopFooter: { flexDirection: 'row-reverse', justifyContent: 'flex-start' },
   sheetAction: { marginTop: 8 },
   clearLink: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 12, borderRadius: 8, overflow: 'hidden' },
   dangerBtn: { backgroundColor: tokens.colors.danger },

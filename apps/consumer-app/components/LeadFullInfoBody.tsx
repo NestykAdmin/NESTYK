@@ -12,6 +12,7 @@ import {
   STATUS_PILL_TONES,
   tokens,
   roleOnDark,
+  useDesktopLayout,
   useMobileTheme,
   type AppIconName,
   type MobileStatusPillTone,
@@ -27,6 +28,7 @@ import {
 } from '../lib/lead-format';
 import { formatPhoneDisplay, phoneDialString } from '../lib/phone';
 import { distanceKm } from '../lib/lead-match-preview';
+import { DesktopColumns } from './DesktopColumns';
 import { LeadNewBadge, LeadNextViewingLine, LeadStatusBadge, SheetHeader, leadCardShadow, leadDisplayStatus } from './AgentLeadDetailBody';
 
 type Accent = 'lead' | 'matching' | 'screening' | 'notes';
@@ -70,6 +72,8 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
   const info = c.info;
   const { theme, isDark } = useMobileTheme();
   const [mapPin, setMapPin] = useState<LeadPin | null>(null);
+  // Desktop shells (agent web, 8 Dec 2026): what the lead wants on the left; contact, notes and status on the right.
+  const desktop = useDesktopLayout() && Platform.OS === 'web';
 
   const nationalityCode = presetCodeFor(LEAD_NATIONALITY_OPTIONS, lead.nationality ?? '');
   const occupationCode = presetCodeFor(LEAD_OCCUPATION_OPTIONS, lead.occupation ?? '');
@@ -141,6 +145,10 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
   return (
     <View style={styles.fill}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <DesktopColumns
+          desktop={desktop}
+          segments={[
+        ['side', (
         <SectionCard accent="lead" icon="user" title={c.sectionLead}>
           <View style={styles.leadBody}>
             <View style={styles.flex1}>
@@ -180,7 +188,9 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
             </View>
           ) : null}
         </SectionCard>
+        )],
 
+        ['main', (
         <SectionCard
           accent="matching"
           icon="home"
@@ -235,7 +245,9 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
           <InfoRow label={info.moveIn} value={moveIn} />
           <MissingLine fields={matchingMissing} />
         </SectionCard>
+        )],
 
+        ['main', (
         <SectionCard
           accent="screening"
           icon="shield"
@@ -263,7 +275,9 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
           <InfoRow label={info.visa} value={visa} />
           <MissingLine fields={screeningMissing} />
         </SectionCard>
+        )],
 
+        ['side', (
         <SectionCard accent="notes" icon="note" title={c.sectionNotes} tint={lead.notes ? NOTE_TINT : undefined}>
           <Text
             selectable={!!lead.notes}
@@ -272,7 +286,10 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
             {lead.notes || c.noNotes}
           </Text>
         </SectionCard>
+        )],
 
+        ['side', (
+        <>
         <View style={styles.footer}>
           <LeadStatusBadge status={leadDisplayStatus(lead)} />
           <LeadNewBadge lead={lead} />
@@ -286,9 +303,13 @@ export function LeadFullInfoBody({ lead }: { lead: AgentLead }) {
             {`${info.lostReason}: ${lead.lostReason}`}
           </Text>
         ) : null}
+        </>
+        )],
+          ]}
+        />
       </ScrollView>
 
-      <MobileBottomSheet visible={mapPin != null} onClose={() => setMapPin(null)} maxHeight="85%">
+      <MobileBottomSheet visible={mapPin != null} onClose={() => setMapPin(null)} maxHeight="85%" dialogWidth={720}>
         {mapPin ? (
           <>
             <SheetHeader title={c.pinMapTitle.replace('{rank}', String(mapPin.rank))} onClose={() => setMapPin(null)} />

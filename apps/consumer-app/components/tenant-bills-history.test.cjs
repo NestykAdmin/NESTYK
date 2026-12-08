@@ -20,6 +20,7 @@ function mockRequire(name) {
   if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'en', t: { agent: { tenants: { detail } } } }) };
   if (name === '@nestyk/ui/native') return { useMobileTheme: () => ({ theme: {} }), tokens: { colors: { danger: 'red', brand: { 700: 'orange' } } }, MobileButton: Box, MobileIcon: () => null, MobileFilterChip: () => null, MobileBottomSheet: Box, MobileInput: () => null, MobileStatusPill: ({ label }) => React.createElement(Text, {}, label) };
   if (name === './TenantDetailParts') return { DetailCard: Box, DemoNotice: ({ text }) => React.createElement(Text, {}, text), ps: {} };
+  if (name === './DesktopActions') return { DesktopActions: ({ children }) => React.createElement(React.Fragment, {}, children) };
   if (name.startsWith('../lib/')) return load(name + '.ts');
   throw new Error(name);
 }

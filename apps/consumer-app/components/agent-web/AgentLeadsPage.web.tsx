@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentLead, AgentLeadsPage as AgentLeadsResult, AgentLeadsSort, LeadDisplayStatus } from "@nestyk/types";
-import { MobileFilterChip, MobileIcon, useDesktopLayout, useMobileTheme } from "@nestyk/ui/native";
+import { MobileFilterChip, MobileIcon, useMobileTheme } from "@nestyk/ui/native";
 import { localizedError, useLocale } from "@nestyk/i18n";
 import { listAgentLeads } from "../../lib/agent-leads-api";
 import { leadMatchReady } from "../../lib/lead-match-preview";
@@ -35,15 +35,14 @@ const memories: Record<"agent" | "admin", Memory | null> = { agent: null, admin:
  * Agent web leads (W2, Mos 5 Nov 2026): a table instead of the phone list. Same API, status chips with counts,
  * area filter, sorts and status badges as `AgentLeadsScreen`; a row opens the same lead detail. The phone screen is untouched.
  */
-export function AgentLeadsPage(props: AgentLeadsPageProps) {
-  // This table is mounted only in the agent and admin shells; the desktop context is on only for admin here.
-  const adminDeals = useDesktopLayout();
+export function AgentLeadsPage({ adminDeals = false, ...props }: AgentLeadsPageProps) {
+  // This table is mounted only in the agent and admin shells; the shell says which one (both use the desktop layout).
   return <AgentLeadsTable key={adminDeals ? "admin" : "agent"} {...props} adminDeals={adminDeals} />;
 }
 
 function AgentLeadsTable({
   workFilter = null, reloadToken, onReloadSettled, onOpenLead, onAddLead, adminDeals,
-}: AgentLeadsPageProps & { adminDeals: boolean }) {
+}: Omit<AgentLeadsPageProps, "adminDeals"> & { adminDeals: boolean }) {
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const c = t.agent.leads;

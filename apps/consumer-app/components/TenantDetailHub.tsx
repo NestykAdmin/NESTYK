@@ -16,6 +16,7 @@ import {
   type TenantSection,
 } from "../lib/tenant-detail";
 import { CallButton, DemoNotice, DetailCard, DetailMenuRow, ps } from "./TenantDetailParts";
+import { DesktopActions } from "./DesktopActions";
 import { HandoverCard } from "./HandoverCard";
 import { DepositSettlementCard } from "./DepositSettlementCard";
 import { earlyEndMoneyOf, earlyEndSlipState } from "../lib/early-end-slip";
@@ -208,9 +209,11 @@ export function TenantDetailHub({
           </View>
           <Text style={[ps.rowTitle, { color: theme.textHeading }]}>{action.title}</Text>
           <Text style={[ps.body, { color: theme.textSecondary }]}>{action.body}</Text>
-          <MobileButton onPress={() => onAction(nextAction)} style={s.actionButton}>
-            {action.cta}
-          </MobileButton>
+          <DesktopActions>
+            <MobileButton onPress={() => onAction(nextAction)} style={s.actionButton}>
+              {action.cta}
+            </MobileButton>
+          </DesktopActions>
         </View>
       ) : null}
 
@@ -258,6 +261,7 @@ export function TenantDetailHub({
           }
           onPress={() => onOpen("contracts")}
         />
+        <DesktopActions style={s.menuActions}>
         {lease && (lease.status === "active" || awaitingDecision(lease)) && onNotRenewing ? (
           <MobileButton
             variant="outline"
@@ -271,19 +275,24 @@ export function TenantDetailHub({
             {d.earlyEnd}
           </MobileButton>
         ) : null}
+        </DesktopActions>
         {lease && onEarlyEndMoney && (lease.data as { endsOn?: { date?: string; money?: { kind?: string; amount?: number; dueOn?: string } } }).endsOn && !(lease.data as { endsOn?: { money?: unknown } }).endsOn?.money ? (
           <View style={s.sheet}>
             <Text style={[ps.body, { color: theme.textHeading }]}>{d.earlyEndAmount}</Text>
-            <MobileButton variant={moneyKind === "refund" ? "primary" : "outline"} onPress={() => setMoneyKind("refund")}>{d.earlyEndRefund}</MobileButton>
-            <MobileButton variant={moneyKind === "collect" ? "primary" : "outline"} onPress={() => setMoneyKind("collect")}>{d.earlyEndCollect}</MobileButton>
+            <DesktopActions>
+              <MobileButton variant={moneyKind === "refund" ? "primary" : "outline"} onPress={() => setMoneyKind("refund")}>{d.earlyEndRefund}</MobileButton>
+              <MobileButton variant={moneyKind === "collect" ? "primary" : "outline"} onPress={() => setMoneyKind("collect")}>{d.earlyEndCollect}</MobileButton>
+            </DesktopActions>
             <MobileInput label={d.earlyEndAmount} value={moneyAmount} onChangeText={setMoneyAmount} keyboardType="decimal-pad" maxLength={12} required />
             <MobileInput label={d.earlyEndReason} value={moneyNote} onChangeText={setMoneyNote} maxLength={500} />
-            <MobileButton
-              disabled={!/^\d+(\.\d{1,2})?$/.test(moneyAmount.replace(/,/g, "")) || Number(moneyAmount.replace(/,/g, "")) <= 0}
-              onPress={() => onEarlyEndMoney(lease.id, moneyKind, Number(moneyAmount.replace(/,/g, "")), moneyNote.trim())}
-            >
-              {d.earlyEndMoneySave}
-            </MobileButton>
+            <DesktopActions>
+              <MobileButton
+                disabled={!/^\d+(\.\d{1,2})?$/.test(moneyAmount.replace(/,/g, "")) || Number(moneyAmount.replace(/,/g, "")) <= 0}
+                onPress={() => onEarlyEndMoney(lease.id, moneyKind, Number(moneyAmount.replace(/,/g, "")), moneyNote.trim())}
+              >
+                {d.earlyEndMoneySave}
+              </MobileButton>
+            </DesktopActions>
           </View>
         ) : null}
         {(lease?.data as { endsOn?: { money?: { kind?: string; amount?: number; dueOn?: string; invoicePath?: string | null; proofPath?: string | null } } } | undefined)?.endsOn?.money ? (
@@ -293,6 +302,7 @@ export function TenantDetailHub({
                 .replace("{amount}", fmt.amount(Number((lease!.data as { endsOn: { money: { amount: number } } }).endsOn.money.amount)))
                 .replace("{due}", fmt.date((lease!.data as { endsOn: { money: { dueOn: string } } }).endsOn.money.dueOn))}
             </Text>
+            <DesktopActions style={s.menuActions}>
             {(lease!.data as { endsOn: { money: { kind?: string; invoicePath?: string | null } } }).endsOn.money.kind === "collect"
               && (lease!.data as { endsOn: { money: { invoicePath?: string | null } } }).endsOn.money.invoicePath ? (
               <MobileButton variant="outline" onPress={() => onOpenEarlyEndFile?.(lease!.id, "invoice")}>{d.earlyEndViewInvoice}</MobileButton>
@@ -301,6 +311,7 @@ export function TenantDetailHub({
               && (lease!.data as { endsOn: { money: { slipPath?: string | null } } }).endsOn.money.slipPath ? (
               <MobileButton variant="outline" onPress={() => onOpenEarlyEndFile?.(lease!.id, "slip")}>{d.earlyEndViewSlip}</MobileButton>
             ) : null}
+            </DesktopActions>
             {(() => {
               const money = earlyEndMoneyOf(lease!.data);
               const state = earlyEndSlipState(money);
@@ -311,23 +322,28 @@ export function TenantDetailHub({
               return (
                 <>
                   {onConfirmEarlyEndSlip ? (
-                    <MobileButton onPress={() => onConfirmEarlyEndSlip(lease!.id, money?.slipSubmittedAt ?? null)}>{d.earlyEndSlipConfirm}</MobileButton>
+                    <DesktopActions style={s.menuActions}>
+                      <MobileButton onPress={() => onConfirmEarlyEndSlip(lease!.id, money?.slipSubmittedAt ?? null)}>{d.earlyEndSlipConfirm}</MobileButton>
+                    </DesktopActions>
                   ) : null}
                   {onReturnEarlyEndSlip ? (
                     <>
                       <MobileInput label={d.earlyEndSlipReturnReason} value={slipReturnReason} onChangeText={setSlipReturnReason} maxLength={500} />
-                      <MobileButton
-                        variant="outline"
-                        disabled={!slipReturnReason.trim()}
-                        onPress={() => { onReturnEarlyEndSlip(lease!.id, slipReturnReason.trim(), money?.slipSubmittedAt ?? null); setSlipReturnReason(""); }}
-                      >
-                        {d.earlyEndSlipReturn}
-                      </MobileButton>
+                      <DesktopActions style={s.menuActions}>
+                        <MobileButton
+                          variant="outline"
+                          disabled={!slipReturnReason.trim()}
+                          onPress={() => { onReturnEarlyEndSlip(lease!.id, slipReturnReason.trim(), money?.slipSubmittedAt ?? null); setSlipReturnReason(""); }}
+                        >
+                          {d.earlyEndSlipReturn}
+                        </MobileButton>
+                      </DesktopActions>
                     </>
                   ) : null}
                 </>
               );
             })()}
+            <DesktopActions style={s.menuActions}>
             {(lease!.data as { endsOn: { money: { kind?: string; proofPath?: string | null } } }).endsOn.money.kind === "refund"
               && !(lease!.data as { endsOn: { money: { proofPath?: string | null } } }).endsOn.money.proofPath ? (
               <MobileButton variant="outline" onPress={() => onAttachEarlyEndProof?.(lease!.id)}>{d.earlyEndAttachProof}</MobileButton>
@@ -336,6 +352,7 @@ export function TenantDetailHub({
               && (lease!.data as { endsOn: { money: { proofPath?: string | null } } }).endsOn.money.proofPath ? (
               <MobileButton variant="outline" onPress={() => onOpenEarlyEndFile?.(lease!.id, "proof")}>{d.earlyEndViewProof}</MobileButton>
             ) : null}
+            </DesktopActions>
           </>
         ) : null}
         {lease && (lease.formKind === "lease" || lease.formKind === "renewal") ? (
@@ -389,12 +406,14 @@ export function TenantDetailHub({
           <Text style={[s.name, { color: theme.textHeading, fontSize: 18, lineHeight: 28 }]}>{d.earlyEnd}</Text>
           <MobileInput label={d.earlyEndDate} value={endDate} onChangeText={setEndDate} maxLength={10} placeholder="2027-01-15" required />
           <MobileInput label={d.earlyEndReason} value={endReason} onChangeText={setEndReason} multiline maxLength={1000} required />
-          <MobileButton
-            disabled={!lease || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || !endReason.trim()}
-            onPress={() => { if (lease) { onEarlyEnd?.(lease.id, endDate, endReason.trim()); setEnding(false); } }}
-          >
-            {d.earlyEndSave}
-          </MobileButton>
+          <DesktopActions align="end">
+            <MobileButton
+              disabled={!lease || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || !endReason.trim()}
+              onPress={() => { if (lease) { onEarlyEnd?.(lease.id, endDate, endReason.trim()); setEnding(false); } }}
+            >
+              {d.earlyEndSave}
+            </MobileButton>
+          </DesktopActions>
         </View>
       </MobileBottomSheet>
     </View>
@@ -430,5 +449,7 @@ const s = StyleSheet.create({
   actionLabel: { fontFamily: tokens.typography.native.bodyBold, fontSize: 12, lineHeight: 18 },
   actionButton: { marginTop: 8, alignSelf: "stretch" },
   menu: { padding: 0, gap: 0 },
+  // Desktop only (DesktopActions): the buttons between the menu rows keep the rows' side padding.
+  menuActions: { paddingHorizontal: 16, paddingVertical: 8 },
   sheet: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
 });

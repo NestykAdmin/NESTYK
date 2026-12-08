@@ -30,6 +30,7 @@ import {
   pillToneFor,
   tokens,
   roleOnDark,
+  useDesktopLayout,
   useMobileTheme,
   type AppIconName,
   type MobileStatusPillTone,
@@ -53,6 +54,7 @@ import {
 import { formatBudgetRange, formatKm, formatMoveIn } from '../lib/lead-format';
 import { leadCardShadow } from './AgentLeadDetailBody';
 import { useMatchCopy } from './lead-match-copy';
+import { DesktopColumns } from './DesktopColumns';
 
 /** Lets the closing sheet's modal unmount before the next one opens (iOS can't stack them mid-animation). */
 const SHEET_HANDOFF_MS = 300;
@@ -95,6 +97,8 @@ export function LeadMatchedRoomBody({
   const { t, locale, m, roomTypeName, months } = useMatchCopy();
   const c = t.agent.leads;
   const { theme, isDark } = useMobileTheme();
+  // Desktop shells (agent web, 8 Dec 2026): the room and its evaluation on the left, the room facts on the right.
+  const desktop = useDesktopLayout() && Platform.OS === 'web';
   const [room, setRoom] = useState<AgentRoomDetail | null>(null);
   const [roomError, setRoomError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -141,7 +145,8 @@ export function LeadMatchedRoomBody({
   const summary = summarizeComparison(comparison);
   const judged = COMPARE_KEYS.filter((key) => comparison[key].score != null).length;
 
-  const heroHeight = Math.round(Math.min(width * 0.5, 180));
+  // `width` is the summary card's width (the whole body on phones); desktop shows a taller photo.
+  const heroHeight = Math.round(desktop ? Math.min(width * 0.56, 340) : Math.min(width * 0.5, 180));
   const title = match.room.property?.name || room?.promoTitle?.trim() || match.room.listingTitle || `#${match.room.id}`;
   const size = room ? roomLayoutValue(room, 'room_size') : match.room.roomSizeSqm ?? null;
   const subtitle = [roomTypeName(comparison.roomType.have), size ? m.factSizeValue.replace('{value}', size) : null]
@@ -223,8 +228,15 @@ export function LeadMatchedRoomBody({
   };
 
   return (
-    <View style={styles.root} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-      <View style={[styles.card, leadCardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={styles.root}>
+      <DesktopColumns
+        desktop={desktop}
+        segments={[
+      ['main', (
+      <View
+        style={[styles.card, leadCardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+      >
         <View style={[styles.hero, { height: heroHeight || 170, backgroundColor: theme.background }]}>
           {photoWidth > 0 && photos.length ? (
             <>
@@ -310,7 +322,9 @@ export function LeadMatchedRoomBody({
           ) : null}
         </View>
       </View>
+      )],
 
+      ['main', (
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: theme.textHeading }]}>{m.evaluationTitle}</Text>
         <View style={[styles.card, leadCardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -431,7 +445,9 @@ export function LeadMatchedRoomBody({
           ) : null}
         </View>
       </View>
+      )],
 
+      ['side', (
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: theme.textHeading }]}>{m.factsTitle}</Text>
         <View style={[styles.card, leadCardShadow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -476,6 +492,9 @@ export function LeadMatchedRoomBody({
           )}
         </View>
       </View>
+      )],
+        ]}
+      />
 
       <MobileBottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
         <MobileActionSheetBody

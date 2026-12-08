@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View, useWindowDimension
 import * as DocumentPicker from "expo-document-picker";
 import Animated, { FadeIn } from "react-native-reanimated";
 import {
+  DesktopLayoutProvider,
   MobileBottomSheet,
   MobileBrandLoader,
   MobileButton,
@@ -118,6 +119,7 @@ export function AgentTenantsScreen({
   onDetailStateChange,
   onWorkFilterHandled,
   onListViewChange,
+  legacyDocuments = false,
 }: {
   /** Controlled by the shell so its header/back/tab bar switch to the create-tenant layout. */
   creating?: boolean;
@@ -143,7 +145,12 @@ export function AgentTenantsScreen({
   onListViewChange?: (view: TenantListView) => void;
   reloadToken?: number;
   onReloadSettled?: (token: number) => void;
+  /** Agent web (8 Dec 2026): the contracts section and its document forms keep the app layout for now. */
+  legacyDocuments?: boolean;
 } = {}) {
+  // Turns the desktop layout off around the contract documents only; the rest of the tenant page stays desktop.
+  const documents = (node: React.ReactNode) =>
+    legacyDocuments ? <DesktopLayoutProvider desktop={false}>{node}</DesktopLayoutProvider> : node;
   const { t, locale } = useLocale();
   const c = t.agent.tenants;
   const d = c.detail;
@@ -691,7 +698,7 @@ export function AgentTenantsScreen({
         ) : section === "room" ? (
           <TenantRoomBody tenant={selected} />
         )         : section === "bills" && lateFeeReceipt ? (
-          <FinancialDocumentForm
+          documents(<FinancialDocumentForm
             kind="receipt"
             fixedInvoiceId={lateFeeReceipt.invoiceId}
             slipOnFile={lateFeeReceipt.slipOnFile}
@@ -702,7 +709,7 @@ export function AgentTenantsScreen({
               setLateFeeReceipt(null);
               setBillingReload((current) => current + 1);
             }}
-          />
+          />)
         ) : section === "bills" ? (
           <TenantBillsBody
             billing={billing}
@@ -752,7 +759,7 @@ export function AgentTenantsScreen({
         ) : section === "attachments" ? (
           <TenantAttachmentsBody tenant={selected} />
         ) : section === "contracts" ? (
-          <ContractsScreen
+          documents(<ContractsScreen
             key={selected.id}
             tenant={selected}
             initialContract={contractFocus}
@@ -762,7 +769,7 @@ export function AgentTenantsScreen({
             onChanged={() => {
               void refreshTenant(selected.id);
             }}
-          />
+          />)
         ) : editing ? (
           <View style={[s.card, panel]}>
             {(
@@ -851,7 +858,7 @@ export function AgentTenantsScreen({
         )}
         </Animated.View>
         </TenantDetailFrame>
-        <MobileBottomSheet visible={slipPreview != null} onClose={() => setSlipPreview(null)} maxHeight="90%">
+        <MobileBottomSheet visible={slipPreview != null} onClose={() => setSlipPreview(null)} maxHeight="90%" dialogWidth={760}>
           <View style={s.previewSheet}>
             <Text style={[s.subtitle, title]} numberOfLines={1}>
               {slipPreview?.title}
