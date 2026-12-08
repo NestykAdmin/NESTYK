@@ -99,22 +99,6 @@
   font-family: "NotoSansThai_600SemiBold", sans-serif;
   font-size: var(--aw-t-small);
 }
-/* CI pair like the guest listing hero (Mos 18 Nov 2026): yellow primary + ink button beside it. Dark mode turns the
-   ink button light, since ink on the dark page would disappear. Still one yellow button per page. */
-.aov-scroll .aw-button-ink {
-  background: #211e1e;
-  color: #ffffff !important;
-}
-.aov-scroll .aw-button-ink:hover {
-  background: #3f3a3a;
-}
-.aov-scroll[data-theme="dark"] .aw-button-ink {
-  background: #f1f5f9;
-  color: #211e1e !important;
-}
-.aov-scroll[data-theme="dark"] .aw-button-ink:hover {
-  background: #ffffff;
-}
 .aov-demo {
   display: flex;
   align-items: center;
@@ -163,8 +147,7 @@ button.aov-kpi:hover {
 .aov-kpi-top > svg {
   flex-shrink: 0;
 }
-/* v1.2 (12 Nov 2026, design B): KPI icons sit on an ink chip with a yellow icon; dark mode (B+C) uses a yellow tint.
-   Kept on 18 Nov 2026 (Mos, option ก): the brand CI pair in page content, like the guest listing pages. */
+/* C4 (Mos, 8 Dec 2026): KPI icons sit on a chip in their meaning's colour (aov-tone-*); replaces v1.2's ink chip. */
 .aov-kpi-icon {
   display: grid;
   place-items: center;
@@ -172,10 +155,6 @@ button.aov-kpi:hover {
   width: 32px;
   height: 32px;
   border-radius: var(--aw-r-sm);
-  background: #211e1e;
-}
-.aov-scroll[data-theme="dark"] .aov-kpi-icon {
-  background: #f8b61533;
 }
 .aov-kpi-value {
   display: block;
@@ -267,7 +246,9 @@ button.aov-kpi:hover {
   gap: var(--aw-s3);
   width: 100%;
   min-height: 61px;
-  padding: var(--aw-s3) 0;
+  padding: var(--aw-s3) 0 var(--aw-s3) var(--aw-s3);
+  /* C4: a 3px urgency bar on the row's left edge (colour from data-tone) */
+  box-shadow: inset 3px 0 0 var(--aov-bar, transparent);
   border: 0;
   border-top: 1px solid var(--aw-border);
   text-align: left;
@@ -376,9 +357,10 @@ button.aov-kpi:hover {
   color: #166534;
   background: var(--aw-success-soft);
 }
+/* C4: amber, the app's yellow pill (was the brand yellow tint) */
 .aov-tone-warning {
-  color: var(--aw-brand-text);
-  background: var(--aw-brand-soft);
+  color: #92400e;
+  background: #fef3c7;
 }
 .aov-tone-danger {
   color: var(--aw-danger);
@@ -388,6 +370,15 @@ button.aov-kpi:hover {
   color: var(--aw-info);
   background: var(--aw-info-soft);
 }
+/* C4: ink chip with the yellow icon (viewings, like a viewing badge) */
+.aov-tone-ink {
+  color: #f8b615;
+  background: #211e1e;
+}
+.aov-work-row[data-tone="danger"] { --aov-bar: #dc2626; }
+.aov-work-row[data-tone="warning"] { --aov-bar: #d97706; }
+.aov-work-row[data-tone="info"] { --aov-bar: #2563eb; }
+.aov-work-row[data-tone="neutral"] { --aov-bar: #94a3b8; }
 .aov-inventory-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -781,9 +772,17 @@ button.aov-kpi:hover {
   background: rgba(34,197,94,0.3);
 }
 .aov-scroll[data-theme="dark"] .aov-tone-warning {
-  color: #fcde96;
-  background: rgba(248,182,21,0.3);
+  color: #fcd34d;
+  background: rgba(245,158,11,0.3);
 }
+.aov-scroll[data-theme="dark"] .aov-tone-ink {
+  color: #f8b615;
+  background: #4a4545;
+}
+.aov-scroll[data-theme="dark"] .aov-work-row[data-tone="danger"] { --aov-bar: #f87171; }
+.aov-scroll[data-theme="dark"] .aov-work-row[data-tone="warning"] { --aov-bar: #fbbf24; }
+.aov-scroll[data-theme="dark"] .aov-work-row[data-tone="info"] { --aov-bar: #60a5fa; }
+.aov-scroll[data-theme="dark"] .aov-work-row[data-tone="neutral"] { --aov-bar: #78716c; }
 .aov-scroll[data-theme="dark"] .aov-tone-danger,
 .aov-scroll[data-theme="dark"] .aov-overdue .aov-row-count {
   color: #fca5a5;

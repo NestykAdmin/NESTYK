@@ -111,16 +111,16 @@ test('web shell: lifted hover uses --aw-lift-hover, sidebar icons are the body s
   assert.ok(contrast('#E2E8F0', '#2F2B2B') >= 4.5);
 });
 
-test('overview: KPI chip is a yellow tint with a yellow icon; tone chips in dark mode use the pill fills and text', () => {
+test('overview: tone chips (KPI chips included, C4 8 Dec 2026) in dark mode use the pill fills and text', () => {
   const css = read(path.join(web, 'agent-overview.css'));
-  assert.match(css, /\[data-theme="dark"\] \.aov-kpi-icon \{\s*background: #f8b61533;/);
-  // the yellow icon still reads as an icon (>= 3:1) on the tinted chip over a card
-  assert.ok(contrast('#F8B615', 'rgba(248,182,21,0.2)', CARD) >= 3);
+  // the ink KPI chip (viewings) keeps its yellow icon on the lifted grey: >= 3:1
+  assert.match(css, /\[data-theme="dark"\] \.aov-tone-ink \{\s*color: #f8b615;\s*background: #4a4545;/);
+  assert.ok(contrast('#F8B615', '#4A4545') >= 3);
   const D = pill.STATUS_PILL_DARK_TONES;
   const rule = (sel) => css.match(new RegExp(`${sel} \\{([^}]*)\\}`))[1];
   const tones = [
     ['\\.aov-tone-success', D.green],
-    ['\\.aov-tone-warning', D.rose],
+    ['\\.aov-tone-warning', D.yellow],
     ['\\.aov-overdue \\.aov-row-count', D.red],
     ['\\.aov-tone-info', D.blue],
     ['\\.aov-work-total', D.rose],

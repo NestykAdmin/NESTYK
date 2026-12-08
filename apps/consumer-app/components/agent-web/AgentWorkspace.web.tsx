@@ -21,7 +21,7 @@ import {
   agentWebParent,
 } from "./navigation";
 import "./agent-workspace.css";
-import { WebDialog, WebMenu } from "./ui";
+import { StatusPaletteProvider, WebDialog, WebMenu } from "./ui";
 import { AgentWorkspaceFooter } from "./AgentWorkspaceFooter";
 import { browserWheelEnv, forwardGutterWheel } from "./page-gutter-wheel";
 import { passwordIsStrong } from "../../lib/auth/password-rules";
@@ -1121,6 +1121,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   return (
       <div
         className={`aw-shell${isCollapsed ? " aw-collapsed" : ""}`}
+        data-role={shellRole}
         data-theme={theme.mode}
         lang={locale}
         style={
@@ -1128,7 +1129,8 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
             "--aw-bg": isDark ? theme.background : "#F1F5F9",
             "--aw-surface": theme.surface,
             "--aw-ink": theme.screenTitle,
-            "--aw-muted": theme.textSecondary,
+            // C4 (8 Dec 2026): agent muted text #5E6E82 reads 4.5:1+ on the grey page; #64748B was 4.34:1.
+            "--aw-muted": !isDark && shellRole === "agent" ? "#5E6E82" : theme.textSecondary,
             "--aw-border": theme.border,
           } as React.CSSProperties
         }
@@ -1456,7 +1458,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
             data-page-width={settingsOpen ? "wide" : agentWebPageWidth(props.activeTab, props.creating)}
             tabIndex={-1}
           >
-            {settingsPage ?? props.children}
+            <StatusPaletteProvider value={shellRole === "agent" ? "c4" : "app"}>
+              {settingsPage ?? props.children}
+            </StatusPaletteProvider>
           </main>
         <WebDialog
           open={signOutAllOpen}

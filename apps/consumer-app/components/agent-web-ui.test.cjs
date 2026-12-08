@@ -17,7 +17,7 @@ function load(filename) {
   cache.set(filename, module);
   const localRequire = name => {
     if (name.endsWith('.css')) return {};
-    if (name === 'react') return { ...React, useEffect() {}, useRef: () => ({ current: null }), useState(initial) {
+    if (name === 'react') return { ...React, useContext: (ctx) => ctx._currentValue, useEffect() {}, useRef: () => ({ current: null }), useState(initial) {
       const index = cursor++;
       if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
       return [state[index], value => { state[index] = value; }];
@@ -48,12 +48,12 @@ const text = tree => tree.filter(node => typeof node === 'string' || typeof node
 
 test('status intents map every app status and fall back to neutral', () => {
   assert.deepEqual(['available', 'booked', 'rented', 'needs_edit', 'draft', null].map(ui.roomStatusIntent), ['done', 'prog', 'neutral', 'crit', 'neutral', 'neutral']);
-  assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(ui.leadStatusIntent), ['attn', 'prog', 'prog', 'done', 'neutral']);
+  assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(ui.leadStatusIntent), ['attn', 'prog', 'appt', 'done', 'neutral']);
   assert.deepEqual(['pending', 'awaiting_review', 'overdue', 'paid'].map(ui.billStatusIntent), ['prog', 'attn', 'crit', 'done']);
   assert.deepEqual(['slip', 'overdue', 'signing', 'renewal'].map(ui.tenantWorkIntent), ['attn', 'crit', 'prog', 'attn']);
   const now = new Date('2026-11-03T10:00:00+07:00');
   assert.equal(ui.viewingIntent('scheduled', '2026-11-03T09:00:00+07:00', now), 'attn');
-  assert.equal(ui.viewingIntent('scheduled', '2026-11-03T11:00:00+07:00', now), 'prog');
+  assert.equal(ui.viewingIntent('scheduled', '2026-11-03T11:00:00+07:00', now), 'appt');
   assert.equal(ui.viewingIntent('done', null, now), 'done');
   assert.equal(ui.viewingIntent('cancelled', null, now), 'neutral');
   assert.deepEqual([...ui.STATUS_INTENTS].sort(), Object.keys(ui.STATUS_INTENT_TONES).sort());

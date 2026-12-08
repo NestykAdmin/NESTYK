@@ -59,6 +59,8 @@ const cache = new Map();
 let current, locale = 'en';
 const hooks = {
   ...React,
+  // StatusPalette (C4): no provider in these tests, so the default (app) palette.
+  useContext: (ctx) => ctx._currentValue,
   useMemo: (fn) => fn(),
   useCallback: (fn) => fn,
   useEffect() {},
@@ -83,7 +85,7 @@ function load(filename) {
     if (name.endsWith('.css')) return {};
     if (name === '@nestyk/i18n') return { useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
     if (name === '@nestyk/ui/native') return { MobileIcon: 'MobileIcon' };
-    if (name === './ui') return { ...uiReal(), StatusBadge: 'StatusBadge', WebCard: 'WebCard', WebState: 'WebState', WebSkeleton: 'WebSkeleton' };
+    if (name === './ui') return { ...uiReal(), useIntentTones: () => uiReal().STATUS_INTENT_TONES, StatusBadge: 'StatusBadge', WebCard: 'WebCard', WebState: 'WebState', WebSkeleton: 'WebSkeleton' };
     if (name === '../LeadViewingSheet') return { LeadViewingSheet: 'LeadViewingSheet' };
     if (name.endsWith('/agent-leads-api')) return {};
     if (name === './api') return { apiGet: async () => [] };

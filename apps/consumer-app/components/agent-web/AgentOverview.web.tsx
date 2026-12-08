@@ -22,6 +22,14 @@ const WORK_ICONS: Record<AgentWorkItemKind, AppIconName> = {
   awaiting_signature: "pencil",
   renewal: "calendar",
 };
+/** C4 (8 Dec 2026): urgency colour of a work row (bar + chip): overdue red, leads amber, signing blue, renewal slate. */
+type WorkTone = "danger" | "warning" | "info" | "neutral";
+const WORK_TONE: Record<AgentWorkItemKind, WorkTone> = {
+  overdue_payment: "danger",
+  lead_follow_up: "warning",
+  awaiting_signature: "info",
+  renewal: "neutral",
+};
 const WORK_ORDER: Record<AgentWorkItemKind, number> = {
   overdue_payment: 0,
   lead_follow_up: 1,
@@ -227,6 +235,8 @@ export function AgentOverview({
     value: string;
     sub?: string;
     icon: AppIconName;
+    /** C4 chip colour: rooms green, leads amber, tenants blue, viewings ink (like a viewing badge). */
+    tone: "success" | "warning" | "info" | "ink";
     status: DashboardSectionStatus;
     destination?: AgentDashboardDeepLink;
   }> = [
@@ -237,6 +247,7 @@ export function AgentOverview({
         count: number(snapshot.business.totalListings),
       }),
       icon: "buildings",
+      tone: "success",
       status: snapshot.business.status,
       destination: { type: "tab", tab: "listingRoom" },
     },
@@ -244,6 +255,7 @@ export function AgentOverview({
       label: copy.openLeads,
       value: number(snapshot.business.openLeads),
       icon: "clipboard",
+      tone: "warning",
       status: snapshot.business.status,
       destination: { type: "tab", tab: "listingLead" },
     },
@@ -254,6 +266,7 @@ export function AgentOverview({
         count: number(snapshot.business.tenantsCount),
       }),
       icon: "handshake",
+      tone: "info",
       status: snapshot.business.status,
       destination: { type: "tab", tab: "clients" },
     },
@@ -262,6 +275,7 @@ export function AgentOverview({
       value: number(today.filter((item) => item.kind === "viewing").length),
       sub: snapshot.localDateLabel,
       icon: "calendar",
+      tone: "ink",
       status: snapshot.schedule.status,
       destination: { type: "tab", tab: "calendar" },
     },
@@ -311,19 +325,15 @@ export function AgentOverview({
               className="aw-button aw-button-primary"
               onClick={() => onNavigate({ type: "action", id: "addListing" })}
             >
-              <MobileIcon name="plus" size={16} color="#211e1e" />
+              <MobileIcon name="plus" size={16} color="currentColor" />
               {copy.addListing}
             </button>
             <button
               type="button"
-              className="aw-button aw-button-ink"
+              className="aw-button aw-button-secondary"
               onClick={() => onNavigate({ type: "action", id: "newLead" })}
             >
-              <MobileIcon
-                name="user-plus"
-                size={16}
-                color={theme.mode === "dark" ? "#211E1E" : "#FFFFFF"}
-              />
+              <MobileIcon name="user-plus" size={16} color="currentColor" />
               {copy.newLead}
             </button>
           </div>
@@ -350,12 +360,11 @@ export function AgentOverview({
                   <button
                     type="button"
                     className={`aov-work-row ${item.kind === "overdue_payment" ? "aov-overdue" : ""}`}
+                    data-tone={WORK_TONE[item.kind]}
                     key={item.id}
                     onClick={() => onNavigate(item.deepLink)}
                   >
-                    <span
-                      className={`aov-icon-well aov-tone-${item.kind === "overdue_payment" ? "danger" : item.kind === "awaiting_signature" ? "warning" : "neutral"}`}
-                    >
+                    <span className={`aov-icon-well aov-tone-${WORK_TONE[item.kind]}`}>
                       <MobileIcon
                         name={WORK_ICONS[item.kind]}
                         size={19}
@@ -443,8 +452,8 @@ export function AgentOverview({
               <>
                 <div className="aov-kpi-top">
                   <span>{item.label}</span>
-                  <span className="aov-kpi-icon" aria-hidden="true">
-                    <MobileIcon name={item.icon} size={18} color="#F8B615" />
+                  <span className={`aov-kpi-icon aov-tone-${item.tone}`} aria-hidden="true">
+                    <MobileIcon name={item.icon} size={18} color="currentColor" />
                   </span>
                 </div>
                 {isReady(item.status) ? (

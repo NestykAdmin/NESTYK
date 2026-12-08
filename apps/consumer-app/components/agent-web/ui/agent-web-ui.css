@@ -55,6 +55,11 @@
   --aw-info: #1e3a8a;
   --aw-info-soft: #eff6ff;
   --aw-info-line: #bfdbfe;
+  /* C4 (8 Dec 2026): button / card / link roles. Defaults keep the v1.2 look; the agent shell overrides them below. */
+  --aw-primary: var(--aw-brand);
+  --aw-primary-hover: var(--aw-brand-hover);
+  --aw-on-primary: var(--aw-on-brand);
+  --aw-link: var(--aw-ink);
 }
 [data-theme="dark"] {
   --aw-brand-hover: #fbc740;
@@ -259,4 +264,88 @@
 @media (prefers-reduced-motion: reduce) {
   .awu-skeleton-bar { animation: none; }
   .awu-sort-icon { transition: none; }
+}
+
+/* ===== Design C4 (Mos, 8 Dec 2026), round 1 "shared base": agent role only =====
+   C3's colour cues on C1's lift: emerald role primary, raised white secondary, cards with a line and a two-layer
+   shadow (radius 12), a deeper pop-over shadow. admin / self_owner keep v1.2 (no rule here matches them).
+   Canvas: "NESTYK Agent Web — ดีไซน์ C4 ทุกหน้า". Tests: components/agent-web-c4.test.cjs */
+.aw-shell[data-role="agent"] {
+  --aw-primary: #065f46;
+  --aw-primary-hover: #054d39;
+  --aw-on-primary: #ffffff;
+  --aw-link: #065f46;
+  --aw-card-line: #dfe5ee;
+  --aw-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 20px -6px rgba(16, 24, 40, 0.1);
+  --aw-card-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 12px 28px -8px rgba(16, 24, 40, 0.16);
+  --aw-pop-shadow: 0 12px 32px -8px rgba(16, 24, 40, 0.22), 0 2px 6px rgba(16, 24, 40, 0.08);
+  --aw-btn-bg: #ffffff;
+  --aw-btn-hover: #f8fafc;
+  --aw-btn-line: #d5dce6;
+  --aw-btn-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  --aw-field-line: #cbd5e1;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] {
+  --aw-primary: #0f7a57;
+  --aw-primary-hover: #0c6a4b;
+  --aw-on-primary: #ffffff;
+  --aw-link: #6ee7b7;
+  --aw-card-line: #4a4545;
+  --aw-card-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  --aw-card-shadow-hover: 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+  --aw-pop-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+  --aw-btn-bg: #3a3535;
+  --aw-btn-hover: #433d3d;
+  --aw-btn-line: #575151;
+  --aw-btn-shadow: none;
+  --aw-field-line: #575151;
+}
+/* Cards: line + radius 12 + two-layer shadow. Layout and padding stay as each page sets them. */
+.aw-shell[data-role="agent"] .awu-card, .aw-shell[data-role="agent"] .aov-kpi, .aw-shell[data-role="agent"] .aov-panel, .aw-shell[data-role="agent"] .awr-table-card, .aw-shell[data-role="agent"] .awr-card, .aw-shell[data-role="agent"] .awtc-card, .aw-shell[data-role="agent"] .awtc-rail, .aw-shell[data-role="agent"] .awt-tile, .aw-shell[data-role="agent"] .awt-detail-side, .aw-shell[data-role="agent"] .awc-card, .aw-shell[data-role="agent"] .aw-settings-card {
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  box-shadow: var(--aw-card-shadow);
+}
+/* The card rule above outranks each page's own states, so they are restated here. */
+.aw-shell[data-role="agent"] button.aov-kpi:hover, .aw-shell[data-role="agent"] button.awr-card:hover {
+  border-color: var(--aw-btn-line);
+  box-shadow: var(--aw-card-shadow-hover);
+}
+.aw-shell[data-role="agent"] .awt-tile:hover:not(:disabled) {
+  border-color: var(--aw-brand-text);
+}
+.aw-shell[data-role="agent"] .awt-tile.is-selected {
+  border-color: #f8b615;
+}
+/* Calendar dots carry the light dot inline; in dark mode use the dark pill dots (appt keeps its yellow dot). */
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="attn"] { background: #F59E0B !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="prog"] { background: #60A5FA !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="done"] { background: #22C55E !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="neutral"] { background: #94A3B8 !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="crit"] { background: #F87171 !important; }
+/* Menus, dialogs, the account and notification pop-overs */
+.aw-shell[data-role="agent"] .awu-menu-list, .aw-shell[data-role="agent"] .awu-dialog, .aw-shell[data-role="agent"] .aw-account-popover, .aw-shell[data-role="agent"] .aw-notifications {
+  box-shadow: var(--aw-pop-shadow);
+}
+/* Buttons: 40px, semibold. Primary = role emerald; secondary = raised white. The confirm dialog's red delete is unchanged. */
+.aw-shell[data-role="agent"] .awu-btn, .aw-shell[data-role="agent"] .aw-button {
+  min-height: 40px;
+  font-family: "NotoSansThai_600SemiBold", sans-serif;
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awu-btn-primary, .aw-shell[data-role="agent"] .aw-button-primary {
+  border-color: transparent;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary) !important;
+}
+.aw-shell[data-role="agent"] .awu-btn-primary:hover, .aw-shell[data-role="agent"] .aw-button-primary:hover {
+  background: var(--aw-primary-hover);
+}
+.aw-shell[data-role="agent"] .awu-btn:not(.awu-btn-primary), .aw-shell[data-role="agent"] .aw-button-secondary {
+  background: var(--aw-btn-bg);
+  border-color: var(--aw-btn-line);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awu-btn:not(.awu-btn-primary):hover, .aw-shell[data-role="agent"] .aw-button-secondary:hover {
+  background: var(--aw-btn-hover);
 }

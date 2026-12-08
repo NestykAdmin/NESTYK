@@ -4,11 +4,12 @@ import {
   MobileStatusPill,
   type MobileFilterChipProps,
 } from "@nestyk/ui/native";
-import { STATUS_INTENT_TONES, type StatusIntent } from "./statusIntent";
+import type { StatusIntent } from "./statusIntent";
+import { useIntentTones } from "./StatusPalette";
 
-/** Read-only status capsule — the app's `MobileStatusPill` coloured by intent (v1.2: no border; dark mode via the pill). */
+/** Read-only status capsule — the app's `MobileStatusPill` coloured by intent in the palette in force (StatusPalette.tsx; no border; dark mode via the pill). */
 export function StatusBadge({ label, intent, wrap }: { label: string; intent: StatusIntent; wrap?: boolean }) {
-  const { bg, fg, dot } = STATUS_INTENT_TONES[intent];
+  const { bg, fg, dot } = useIntentTones()[intent];
   return <MobileStatusPill label={label} tone={{ bg, fg, dot }} wrap={wrap} />;
 }
 
@@ -19,10 +20,11 @@ export type StatusFilterChipProps = Omit<MobileFilterChipProps, "tone"> & {
 
 /** Filter chip above a list — the app's `MobileFilterChip` coloured by intent. */
 export function StatusFilterChip({ intent, ...rest }: StatusFilterChipProps) {
+  const tones = useIntentTones();
   return (
     <MobileFilterChip
       {...rest}
-      tone={intent ? STATUS_INTENT_TONES[intent] : undefined}
+      tone={intent ? tones[intent] : undefined}
     />
   );
 }

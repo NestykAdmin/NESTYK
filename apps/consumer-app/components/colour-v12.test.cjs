@@ -80,8 +80,8 @@ test('web shell: selected item slate (light) / lifted grey (dark) with a yellow 
   // The group chevron on a selected parent: light grey on the dark lift only.
   assert.match(shell, /name="chevron-right" size=\{14\} color=\{parent === tab && isDark \? "#CBD5E1" : theme\.textSecondary\}/);
   const overview = read(path.join(web, 'AgentOverview.web.tsx'));
-  assert.match(overview, /<span className="aov-kpi-icon" aria-hidden="true">\s*<MobileIcon name=\{item\.icon\} size=\{18\} color="#F8B615" \/>/);
-  assert.match(read(path.join(web, 'agent-overview.css')), /\.aov-kpi-icon \{[^}]*background: #211e1e;[\s\S]*\[data-theme="dark"\] \.aov-kpi-icon \{\s*background: #f8b61533;/);
+  // C4 (Mos, 8 Dec 2026): KPI chips take their meaning's colour (aov-tone-*); agent-web-c4.test.cjs checks them.
+  assert.match(overview, /<span className=\{`aov-kpi-icon aov-tone-\$\{item\.tone\}`\} aria-hidden="true">/);
 });
 
 // Mos 20 Nov 2026: the app follows the web. Where a role is shown (own avatar, drawer role box, role list, role badge)
