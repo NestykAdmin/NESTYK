@@ -44,9 +44,6 @@ const TEXT = [
   ["payee", 80],
   ["paymentMethod", 16],
   ["bankAccount", 120],
-  ["tenantSignName", 60],
-  ["landlordSignName", 60],
-  ["agentSignName", 60],
 ] as const;
 
 const PAYMENT_METHODS = new Set(["", "transfer", "cash", "credit"]);
@@ -213,6 +210,11 @@ export function validateReservationLetter(
     throw new BadRequestException({ code: "TENANT_ID_INVALID", message: `${IDENTITY_NUMBER_MESSAGES[idProblem]} (แก้ในข้อมูลผู้เช่า)` });
   const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
   if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
+  if (typeof b.plannedContractDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.plannedContractDate))
+    out.plannedContractDate = b.plannedContractDate;
+  out.tenantSignName = out.tenantName;
+  out.landlordSignName = out.landlordName;
+  out.agentSignName = out.agentName;
   return out;
 }
 

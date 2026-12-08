@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 import { MobileInput, tokens, useMobileTheme } from "@nestyk/ui/native";
-import type { LeaseAgreementInput } from "@nestyk/types";
+import type { LeaseAgreementInput, LeaseUsePolicy } from "@nestyk/types";
 import { fillTemplate, useLocale, type ContractCopy } from "@nestyk/i18n";
 import { isIsoDate, leaseTermEnd, positiveMonths } from "../lib/lease-term";
 import { localeTag } from "../lib/lead-format";
@@ -10,7 +10,7 @@ import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 
 type TextField = Exclude<
   keyof LeaseAgreementInput,
-  "landlordSignaturePng" | "tenantSignaturePng"
+  "landlordSignaturePng" | "tenantSignaturePng" | "petPolicy" | "smokingPolicy"
 >;
 
 function splitStoredName(name: string): [string, string] {
@@ -80,6 +80,9 @@ export function emptyLeaseAgreementForm(): LeaseAgreementInput {
     depositMonths: "",
     depositAmount: "",
     otherInitialPayment: "",
+    otherInitialPaymentAmount: "",
+    petPolicy: "",
+    smokingPolicy: "",
     additionalTerms: "",
     agentContact: "",
     landlordSignName: "",
@@ -146,6 +149,7 @@ export const LEASE_AGREEMENT_MAX_LENGTH: Record<TextField, number> = {
   depositMonths: 8,
   depositAmount: 40,
   otherInitialPayment: 120,
+  otherInitialPaymentAmount: 40,
   additionalTerms: 800,
   agentContact: 200,
   landlordSignName: 60,
@@ -168,7 +172,7 @@ export function leaseAgreementFieldErrors(
 ): Partial<Record<TextField, string>> {
   const errors: Partial<Record<TextField, string>> = {};
   for (const [key, max] of Object.entries(LEASE_AGREEMENT_MAX_LENGTH) as [TextField, number][]) {
-    if (key === "documentNo" || String(value[key] ?? "").trim().length <= max) continue;
+    if (key === "documentNo" || key === "landlordSignName" || key === "tenantSignName" || String(value[key] ?? "").trim().length <= max) continue;
     const target = LENGTH_ERROR_FIELD[key];
     errors[target ?? key] = target === "landlordFirstName" || target === "tenantFirstName"
       ? fillTemplate(messages.nameMaxLength, { max })
@@ -199,6 +203,14 @@ export function leaseAgreementFieldErrors(
     const landlordProblem = landlordIdError(value, messages);
     if (landlordProblem) errors.landlordId = landlordProblem;
   }
+  const otherAmount = value.otherInitialPaymentAmount?.trim();
+  if (otherAmount) {
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(otherAmount) || Number(otherAmount.replace(/,/g, "")) >= 1e10)
+      errors.otherInitialPaymentAmount = messages.moneyFormat;
+    if (!value.otherInitialPayment.trim()) errors.otherInitialPayment = messages.required;
+  }
+  if ((value.petPolicy === "as_specified" || value.smokingPolicy === "as_specified") && !value.additionalTerms.trim())
+    errors.additionalTerms = messages.required;
   return errors;
 }
 
@@ -266,6 +278,7 @@ const FIELDS: Array<{
     required: true,
   },
   { key: "otherInitialPayment" },
+  { key: "otherInitialPaymentAmount" },
   {
     key: "additionalTerms",
     multiline: true,
@@ -365,7 +378,7 @@ export function LeaseAgreementFields({
               accessibilityLabel={label}
               required={field.required}
               error={errors?.[field.key]}
-              value={value[field.key]}
+              value={value[field.key] ?? ""}
               onChangeText={(text) => {
                 const next = { ...value, [field.key]: text };
                 if (
@@ -503,6 +516,33 @@ export function LeaseAgreementFields({
       : text;
   };
   const months = (count: string) => fillTemplate(tc.common.months, { count });
+  const usePolicy = (key: "petPolicy" | "smokingPolicy") => {
+    const policy = lc.usePolicies[key];
+    const options: LeaseUsePolicy[] = ["", "prohibited", "as_specified"];
+    return (
+      <View accessibilityRole="radiogroup" accessibilityLabel={policy.label} style={{ gap: 8 }}>
+        <Text style={body}>{policy.label}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {options.map((option) => {
+            const checked = (value[key] ?? "") === option;
+            const label = option ? policy[option] : tc.common.notSpecified;
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="radio"
+                accessibilityState={{ checked, disabled }}
+                disabled={disabled}
+                onPress={() => onChange({ ...value, [key]: option })}
+                style={{ borderColor: checked ? tokens.colors.brand[500] : theme.border, borderWidth: 1, borderRadius: 12, padding: 10, minHeight: 44 }}
+              >
+                <Text style={body}>{checked ? "✓ " : ""}{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
   const dateLabel = (text: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
     const date = new Date(`${text}T00:00:00`);
@@ -520,7 +560,10 @@ export function LeaseAgreementFields({
       {lockedKeys?.length ? <Text style={[body, { color: theme.textSecondary }]}>{tc.offer.fromOffer}</Text> : null}
       {shown(0) && (
         <>
-          {card(lc.document, renderFields(["issueDate"]))}
+          {card(lc.document, <>
+            {row(tc.broker.fields.documentNo, value.documentNo || tc.reservation.documentNoAuto)}
+            {renderFields(["issueDate"])}
+          </>)}
           {card(
             tc.common.parties.owner,
             renderFields([
@@ -622,13 +665,18 @@ export function LeaseAgreementFields({
               "depositMonths",
               "depositAmount",
               "otherInitialPayment",
+              "otherInitialPaymentAmount",
             ]),
           )}
         </>
       )}
       {shown(3) && (
         <>
-          {card(lc.additionalTerms, renderFields(["additionalTerms"]))}
+          {card(lc.additionalTerms, <>
+            {usePolicy("petPolicy")}
+            {usePolicy("smokingPolicy")}
+            {renderFields(["additionalTerms"])}
+          </>)}
           {card(lc.witness, renderFields(["agentContact"]))}
           {step === 3 && (
             <>
@@ -723,6 +771,7 @@ export function LeaseAgreementFields({
                       .join(" "),
                   )}
                   {row(lc.otherInitial, value.otherInitialPayment)}
+                  {row(lc.fields.otherInitialPaymentAmount, amount(value.otherInitialPaymentAmount ?? ""))}
                   {row(
                     lc.account,
                     [value.bankName, value.accountName, value.accountNo]
@@ -736,8 +785,8 @@ export function LeaseAgreementFields({
               {card(
                 lc.signers,
                 <>
-                  {row(tc.common.parties.owner, value.landlordSignName)}
-                  {row(tc.common.parties.tenant, value.tenantSignName)}
+                  {row(tc.common.parties.owner, value.landlordName)}
+                  {row(tc.common.parties.tenant, value.tenantName)}
                   {row(lc.witnessRow, value.witnessSignName)}
                   <Text
                     style={{

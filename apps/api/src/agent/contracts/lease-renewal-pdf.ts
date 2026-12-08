@@ -14,6 +14,7 @@ import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LeaseRenewalInput } from "@nestyk/types";
+import { appendContractTerms, wrapContractText } from "./contract-pdf-text";
 
 export const LEASE_RENEWAL_VERSION = "v1";
 
@@ -42,27 +43,27 @@ type Blank = {
 const SLOTS: Record<RenewalTextField, Blank> = {
   documentNo: { x: 348, w: 70, y: 749 },
   issueDate: { x: 500, w: 70, y: 749 },
-  landlordName: { x: 140, w: 160, y: 632 },
-  tenantName: { x: 420, w: 140, y: 632 },
-  propertyLine: { x: 64, w: 470, y: 604, size: 8 },
-  originalLeaseNo: { x: 168, w: 150, y: 583 },
-  originalLeaseDate: { x: 445, w: 110, y: 583 },
-  originalExpiryDate: { x: 180, w: 180, y: 554 },
-  renewMonths: { x: 146, w: 28, y: 518, align: "center" },
-  startDate: { x: 110, w: 120, y: 468 },
-  endDate: { x: 400, w: 140, y: 468 },
-  monthlyRent: { x: 64, w: 120, y: 420 },
-  dueDay: { x: 348, w: 40, y: 420, align: "center" },
-  bankAccount: { x: 64, w: 470, y: 370 },
-  depositCarried: { x: 255, w: 90, y: 342 },
-  additionalChanges: { x: 64, w: 470, y: 173 },
-  landlordSignName: { x: 90, w: 150, y: 148, size: 8, align: "center" },
-  tenantSignName: { x: 370, w: 150, y: 148, size: 8, align: "center" },
+  landlordName: { x: 97, w: 219, y: 632 },
+  tenantName: { x: 362, w: 183, y: 632 },
+  propertyLine: { x: 189, w: 354, y: 602, size: 8.5 },
+  originalLeaseNo: { x: 123, w: 194, y: 573 },
+  originalLeaseDate: { x: 352, w: 192, y: 573 },
+  originalExpiryDate: { x: 152, w: 166, y: 544 },
+  renewMonths: { x: 147, w: 27, y: 501, align: "center" },
+  startDate: { x: 101, w: 106, y: 471 },
+  endDate: { x: 369, w: 105, y: 471 },
+  monthlyRent: { x: 64, w: 105, y: 416 },
+  dueDay: { x: 334, w: 106, y: 416, align: "center" },
+  bankAccount: { x: 186, w: 358, y: 386 },
+  depositCarried: { x: 239, w: 81, y: 343 },
+  additionalChanges: { x: 130, w: 414, y: 182, size: 9 },
+  landlordSignName: { x: 63, w: 215, y: 125, size: 8 },
+  tenantSignName: { x: 334, w: 215, y: 125, size: 8 },
 };
 
 const SIGNATURE_SLOTS = [
-  { key: "landlordSignaturePng" as const, x: 90, y: 156, maxW: 130, maxH: 32 },
-  { key: "tenantSignaturePng" as const, x: 370, y: 156, maxW: 130, maxH: 32 },
+  { key: "landlordSignaturePng" as const, x: 65, y: 140, maxW: 130, maxH: 30 },
+  { key: "tenantSignaturePng" as const, x: 335, y: 140, maxW: 130, maxH: 30 },
 ];
 
 function formatDate(iso: string) {
@@ -122,14 +123,19 @@ export async function createLeaseRenewalPdf(
   const shaping = fontkit.create(bytes);
   const page = pdf.getPages()[0];
   if (!page) throw new Error("Renewal template has no page");
-  const fontKey = page.node.newFontDictionary(font.name, font.ref);
+  const fontKeys = new Map([[page, page.node.newFontDictionary(font.name, font.ref)]]);
   const ink = rgb(0.12, 0.12, 0.12);
   const widthOf = (value: string, size: number) =>
     (shaping.layout(value).positions.reduce((sum, p) => sum + p.xAdvance, 0) *
       size) /
     shaping.unitsPerEm;
 
-  function drawShaped(value: string, x: number, y: number, size: number) {
+  function drawShaped(value: string, x: number, y: number, size: number, target = page) {
+    let fontKey = fontKeys.get(target);
+    if (!fontKey) {
+      fontKey = target.node.newFontDictionary(font.name, font.ref);
+      fontKeys.set(target, fontKey);
+    }
     const run = shaping.layout(value);
     const encoded = font.encodeText(value).asString();
     if (encoded.length !== run.glyphs.length * 4)
@@ -137,13 +143,13 @@ export async function createLeaseRenewalPdf(
     let dx = 0;
     let dy = 0;
     const scale = size / shaping.unitsPerEm;
-    page.pushOperators(
+    target.pushOperators(
       beginText(),
       setFontAndSize(fontKey, size),
       setFillingRgbColor(ink.red, ink.green, ink.blue),
     );
     run.positions.forEach((pos, i) => {
-      page.pushOperators(
+      target.pushOperators(
         setTextMatrix(
           1,
           0,
@@ -157,7 +163,7 @@ export async function createLeaseRenewalPdf(
       dx += pos.xAdvance;
       dy += pos.yAdvance;
     });
-    page.pushOperators(endText());
+    target.pushOperators(endText());
   }
 
   function fit(value: string, maxWidth: number, preferredSize: number) {
@@ -193,11 +199,25 @@ export async function createLeaseRenewalPdf(
     endDate: formatDate(data.endDate),
     monthlyRent: formatMoney(data.monthlyRent),
     depositCarried: formatMoney(data.depositCarried),
+    landlordSignName: data.landlordName || data.landlordSignName || "",
+    tenantSignName: data.tenantName || data.tenantSignName || "",
   };
 
+  page.drawRectangle({ x: 61, y: 119, width: 487, height: 16, color: rgb(1, 1, 1) });
   (Object.keys(SLOTS) as RenewalTextField[]).forEach((key) => {
-    write(values[key], SLOTS[key]);
+    if (key !== "additionalChanges") write(values[key], SLOTS[key]);
   });
+  const changes = wrapContractText(data.additionalChanges ?? "", (line) => widthOf(line, 9) <= 411);
+  if (changes.length <= 1) {
+    write(changes[0] ?? "", SLOTS.additionalChanges);
+  } else {
+    write("ดูข้อตกลงเพิ่มเติมหน้า 2 / See additional changes on page 2", SLOTS.additionalChanges);
+    const lines = wrapContractText(data.additionalChanges, (line) => widthOf(line, 9) <= 450);
+    appendContractTerms(pdf, "ข้อตกลงเพิ่มเติม / Additional changes", values.documentNo, lines,
+      (target, value, x, y, size) => drawShaped(value, x, y, size, target));
+    page.drawRectangle({ x: 524, y: 17, width: 32, height: 14, color: rgb(1, 1, 1) });
+    write(`1 / ${pdf.getPageCount()}`, { x: 533, w: 21, y: 19, size: 7 });
+  }
 
   for (const slot of SIGNATURE_SLOTS) {
     const raw = values[slot.key];
@@ -223,8 +243,7 @@ export async function stampLeaseRenewalSignatures(
   signatures: { owner: Buffer; tenant: Buffer },
 ): Promise<Buffer> {
   const pdf = await PDFDocument.load(base);
-  const page = pdf.getPages()[0];
-  if (!page) throw new Error("Renewal template has no page");
+  const pages = pdf.getPages();
   const pairs = [
     { slot: SIGNATURE_SLOTS[0]!, png: signatures.owner },
     { slot: SIGNATURE_SLOTS[1]!, png: signatures.tenant },
@@ -232,11 +251,14 @@ export async function stampLeaseRenewalSignatures(
   for (const { slot, png } of pairs) {
     const image = await pdf.embedPng(png);
     const size = image.scaleToFit(slot.maxW, slot.maxH);
-    page.drawImage(image, {
-      x: slot.x + (slot.maxW - size.width) / 2,
-      y: slot.y,
-      width: size.width,
-      height: size.height,
+    pages.forEach((page, index) => {
+      const x = index === 0 ? slot.x : slot.x + (slot.key === "landlordSignaturePng" ? 11 : 0);
+      page.drawImage(image, {
+        x: x + (slot.maxW - size.width) / 2,
+        y: index === 0 ? slot.y : 42,
+        width: size.width,
+        height: size.height,
+      });
     });
   }
   return Buffer.from(await pdf.save());

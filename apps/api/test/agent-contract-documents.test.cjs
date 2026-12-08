@@ -635,3 +635,26 @@ test('D14: a letter whose confirmed offer names another agent is issued only wit
     assert.equal((await g.service.reservationPdf(7, 11, true)).reservationLetterStatus, 'ready');
   }
 });
+
+test('long lease clauses and renewal changes remain in the signed PDF on a continuation page', async () => {
+  const { createLeaseAgreementPdf, stampLeaseAgreementSignatures } = require('../src/agent/contracts/lease-agreement-pdf.ts');
+  const { createLeaseRenewalPdf, stampLeaseRenewalSignatures } = require('../src/agent/contracts/lease-renewal-pdf.ts');
+  const { emptyLeaseRenewal } = require('../src/agent/contracts/lease-renewal.ts');
+  const signature = await sharp({ create: { width: 20, height: 10, channels: 4, background: 'black' } }).png().toBuffer();
+  const shortLease = await createLeaseAgreementPdf({ ...emptyLeaseAgreement(), additionalTerms: 'Pets are permitted.' });
+  const longLease = await createLeaseAgreementPdf({ ...emptyLeaseAgreement(), additionalTerms: 'W'.repeat(800) });
+  const shortRenewal = await createLeaseRenewalPdf({ ...emptyLeaseRenewal(), additionalChanges: 'No changes.' });
+  const longRenewal = await createLeaseRenewalPdf({ ...emptyLeaseRenewal(), additionalChanges: 'W'.repeat(500) });
+
+  assert.equal((await PDFDocument.load(shortLease)).getPageCount(), 7);
+  assert.equal((await PDFDocument.load(shortRenewal)).getPageCount(), 1);
+  for (const [draft, stamp, expectedPages] of [
+    [longLease, stampLeaseAgreementSignatures, 8],
+    [longRenewal, stampLeaseRenewalSignatures, 2],
+  ]) {
+    const signed = await PDFDocument.load(await stamp(draft, { owner: signature, tenant: signature }));
+    assert.equal(signed.getPageCount(), expectedPages);
+    const resources = signed.getPage(expectedPages - 1).node.Resources().lookup(PDFName.of('XObject'), PDFDict);
+    assert.equal(resources.keys().length, 2);
+  }
+});

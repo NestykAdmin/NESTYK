@@ -21,7 +21,7 @@ export const MOCK_RESERVATION_VERSION = "letter-v1";
 
 type TextField = Exclude<
   keyof ReservationLetterInput,
-  "applyToAdvance" | "applyToDeposit"
+  "applyToAdvance" | "applyToDeposit" | "plannedContractDate"
 >;
 
 type Blank = {
@@ -53,9 +53,9 @@ const SLOTS: Record<TextField, Blank> = {
   landlordEmail: { x: 0, w: 0, y: 0 },
   landlordId: { x: 303.4, w: 99.0, y: 595.6, align: "center" },
   landlordNationality: { x: 505.0, w: 42.0, y: 595.6 },
-  agentName: { x: 168.0, w: 88.0, y: 578.6 },
-  companyName: { x: 345.0, w: 95.0, y: 578.6 },
-  agentPhone: { x: 490.0, w: 58.0, y: 578.6 },
+  agentName: { x: 143, w: 87, y: 578.6 },
+  companyName: { x: 325, w: 88, y: 578.6 },
+  agentPhone: { x: 450, w: 98, y: 578.6 },
   project: { x: 130.0, w: 105.0, y: 526.0 },
   address: { x: 300.0, w: 245.0, y: 526.0 },
   unitNo: { x: 145.0, w: 42.0, y: 509.0 },
@@ -68,18 +68,18 @@ const SLOTS: Record<TextField, Blank> = {
   termTo: { x: 435.0, w: 70.0, y: 492.1 },
   monthlyRent: { x: 68.0, w: 95.0, y: 416.0 },
   advanceMonths: { x: 232.0, w: 22.0, y: 416.0 },
-  advanceAmount: { x: 310.0, w: 38.0, y: 416.0 },
+  advanceAmount: { x: 302, w: 31, y: 416.0, size: 8 },
   depositMonths: { x: 395.0, w: 22.0, y: 416.0 },
-  depositAmount: { x: 473.0, w: 38.0, y: 416.0 },
+  depositAmount: { x: 465, w: 31, y: 416.0, size: 8 },
   reservationPayment: { x: 171.0, w: 32.0, y: 361.6 },
   reservationWords: { x: 305.0, w: 130.0, y: 361.6 },
   balanceDue: { x: 440.0, w: 85.0, y: 344.6 },
   payee: { x: 175.0, w: 120.0, y: 327.7 },
   paymentMethod: { x: 0, w: 0, y: 0 }, // drawn as checkmarks
   bankAccount: { x: 430.0, w: 115.0, y: 310.8 },
-  tenantSignName: { x: 112.0, w: 58.0, y: 38.6, size: 7.5 },
-  landlordSignName: { x: 282.4, w: 58.0, y: 38.6, size: 7.5 },
-  agentSignName: { x: 452.8, w: 58.0, y: 38.6, size: 7.5 },
+  tenantSignName: { x: 60, w: 153, y: 38.6, size: 8 },
+  landlordSignName: { x: 230, w: 153, y: 38.6, size: 8 },
+  agentSignName: { x: 400, w: 150, y: 38.6, size: 8 },
 };
 
 const CHECKS = {
@@ -244,7 +244,11 @@ export async function createReservationLetterPdf(
   }
 
   function mark(slot: { x: number; y: number }) {
-    drawShaped("✓", slot.x + 0.8, slot.y + 0.2, 9);
+    const x = slot.x + 1.5;
+    const y = slot.y + 2;
+    const join = { x: x + 1.8, y: y - 1.6 };
+    page.drawLine({ start: { x, y }, end: join, thickness: 0.8, color: ink });
+    page.drawLine({ start: join, end: { x: x + 4.7, y: y + 2.5 }, thickness: 0.8, color: ink });
   }
 
   const rentNum = moneyNumber(data.monthlyRent);
@@ -266,8 +270,13 @@ export async function createReservationLetterPdf(
     reservationWords: words,
     balanceDue: formatMoney(data.balanceDue),
     paymentMethod: data.paymentMethod,
+    tenantSignName: data.tenantName || data.tenantSignName || "",
+    landlordSignName: data.landlordName || data.landlordSignName || "",
+    agentSignName: data.agentName || data.agentSignName || "",
   };
 
+  // The template already prints the fixed bilingual roles above this name row.
+  page.drawRectangle({ x: 59, y: 32, width: 488, height: 15, color: rgb(1, 1, 1) });
   (Object.keys(SLOTS) as TextField[]).forEach((key) => {
     if (key === "paymentMethod") return;
     write(values[key], SLOTS[key]);
@@ -279,12 +288,15 @@ export async function createReservationLetterPdf(
   if (data.paymentMethod === "cash") mark(CHECKS.cash);
   if (data.paymentMethod === "credit") mark(CHECKS.credit);
 
-  // Monthly rent words under the THB blank when empty words field not used for rent.
-  if (rentNum != null && !data.reservationWords) {
-    write(`(${bahtText(rentNum)})`, { x: 68.0, w: 130.0, y: 395.9, size: 7.5 });
-  } else if (rentNum != null) {
-    write(`(${bahtText(rentNum)})`, { x: 68.0, w: 130.0, y: 395.9, size: 7.5 });
+  if (rentNum != null) {
+    page.drawRectangle({ x: 64, y: 391, width: 153, height: 15, color: rgb(1, 1, 1) });
+    write(bahtText(rentNum), { x: 65, w: 153, y: 395.9, size: 7.5 });
   }
+  // Fill the two date cells where the template had editorial notes.
+  page.drawRectangle({ x: 226, y: 391, width: 110, height: 15, color: rgb(1, 1, 1) });
+  page.drawRectangle({ x: 389, y: 391, width: 125, height: 15, color: rgb(1, 1, 1) });
+  write(`วันที่จอง / Booked: ${formatDate(data.issueDate) || "-"}`, { x: 228, w: 156, y: 396, size: 7.5 });
+  write(`กำหนดทำสัญญา / Planned signing: ${formatDate(data.plannedContractDate ?? "") || "-"}`, { x: 391, w: 155, y: 396, size: 7.5 });
 
   pdf.setTitle("หนังสือจองเช่าที่อยู่อาศัย");
   pdf.setCreator("NESTYK");

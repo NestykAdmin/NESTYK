@@ -147,7 +147,7 @@ export function BrokerAppointmentFields({
 }) {
   const { theme } = useMobileTheme();
   const { t } = useLocale();
-  const bc = t.contracts.broker;
+  const { broker: bc, reservation } = t.contracts;
   return (
     <View
       style={{
@@ -169,6 +169,7 @@ export function BrokerAppointmentFields({
       >
         {bc.details}
       </Text>
+      <MobileInput label={bc.fields.documentNo} value={value.documentNo || reservation.documentNoAuto} editable={false} />
       <DesktopFieldGrid>
         {FIELDS.map((field) => (
           <DesktopGridField

@@ -2881,8 +2881,9 @@ export class AgentContractsService {
 
   private signDocumentId(c: LeaseContractEntity) {
     // An acknowledgement from an earlier version of the contract cannot be reused.
+    const previewLayoutVersion = 2;
     const version = createHash("sha256").update(JSON.stringify([
-      c.id, c.updated_at, c.contract_no, c.template_id, c.data, c.party_snapshot,
+      previewLayoutVersion, c.id, c.updated_at, c.contract_no, c.template_id, c.data, c.party_snapshot,
       c.rent_room?.property?.name, c.rent_room?.listing_title, c.rent_room?.room_id,
       c.self_owner_room?.property?.name, c.self_owner_room?.room_name, c.self_owner_room?.room_number, c.tenant?.name,
     ])).digest("hex");
@@ -3516,6 +3517,7 @@ export class AgentContractsService {
     const letter: ReservationLetterInput = {
       ...emptyReservationLetter(),
       issueDate: bangkokDate(),
+      plannedContractDate: offer ? String(offer.contract_date).slice(0, 10) : "",
       ...reservationTenantFields(tenant),
       landlordName,
       landlordFirstName: landlordIsUser ? ownerUser?.first_name ?? "" : "",
@@ -4045,6 +4047,9 @@ export class AgentContractsService {
       );
       if (stamped && typeof stamped === "object" && !Array.isArray(stamped)) {
         const letter = stamped as Record<string, unknown>;
+        letter.plannedContractDate = offer
+          ? String(offer.contract_date).slice(0, 10)
+          : savedLetter?.plannedContractDate ?? "";
         letter.tenantName = pulled.tenantName;
         letter.tenantFirstName = pulled.tenantFirstName;
         letter.tenantLastName = pulled.tenantLastName;

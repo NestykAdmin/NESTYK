@@ -179,9 +179,6 @@ const PAYMENT_FIELDS: PartyField[] = [
   { key: "balanceDue" },
   { key: "payee" },
   { key: "bankAccount", multiline: true },
-  { key: "tenantSignName" },
-  { key: "landlordSignName" },
-  { key: "agentSignName" },
 ];
 
 const PAYMENT_OPTIONS = ["transfer", "cash", "credit"] as const;
@@ -270,11 +267,6 @@ export function ReservationLetterFields({
         .filter(Boolean)
         .join(" ");
       if (!value.payee || value.payee === value.landlordName) next.payee = full;
-      if (
-        !value.landlordSignName ||
-        value.landlordSignName === value.landlordName
-      )
-        next.landlordSignName = full;
       next.landlordName = full;
     }
     onChange(next);
@@ -325,7 +317,6 @@ export function ReservationLetterFields({
       landlordEmail: owner.email,
       landlordId: owner.identityNumber,
       landlordNationality: owner.nationality,
-      landlordSignName: owner.name,
       payee:
         !value.payee || value.payee === value.landlordName
           ? owner.name
@@ -345,10 +336,6 @@ export function ReservationLetterFields({
       landlordEmail: "",
       landlordId: "",
       landlordNationality: "",
-      landlordSignName:
-        value.landlordSignName === value.landlordName
-          ? ""
-          : value.landlordSignName,
       payee: value.payee === value.landlordName ? "" : value.payee,
     });
     setLandlordOpen(true);
@@ -580,14 +567,18 @@ export function ReservationLetterFields({
             rc.advance,
             <>
               {fields(paymentFields.slice(1, 3))}
-              <Text style={{ ...muted, lineHeight: 22 }}>{rc.advanceHint}</Text>
+              <Text style={{ ...muted, lineHeight: 22 }}>
+                {fillTemplate(rc.advanceHint, { date: reservationIssueDate(value.issueDate) })}
+              </Text>
             </>,
           )}
           {card(
             rc.deposit,
             <>
               {fields(paymentFields.slice(3, 5))}
-              <Text style={{ ...muted, lineHeight: 22 }}>{rc.depositHint}</Text>
+              <Text style={{ ...muted, lineHeight: 22 }}>
+                {fillTemplate(rc.depositHint, { date: value.plannedContractDate || tc.common.notSpecified })}
+              </Text>
             </>,
           )}
           {card(
@@ -769,7 +760,11 @@ export function ReservationLetterFields({
             </>,
             2,
           )}
-          {card(rc.signNames, fields(paymentFields.slice(9)))}
+          {card(rc.signNames, <>
+            {row(rc.booker, value.tenantName)}
+            {row(rc.landlord, value.landlordName)}
+            {row(rc.fields.agentName, value.agentName)}
+          </>)}
           <Text style={{ ...muted, lineHeight: 20 }}>{rc.termsNote}</Text>
         </>
       )}

@@ -104,6 +104,52 @@ test('lease agreement validates required dates and syncs sign names', () => {
     },
   );
 });
+test('lease draft preserves clause 9 options and other move-in costs', () => {
+  const { emptyLeaseAgreement, validateLeaseAgreement, leaseInitialPaymentTotal } = require('../src/agent/contracts/lease-agreement.ts');
+  const base = {
+    ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordId: '1101700203450',
+    tenantName: 'Tenant', project: 'Project', termFrom: '2026-10-01', termTo: '2027-09-30',
+    monthlyRent: '25000', advanceAmount: '10,000.25', depositAmount: '20000.50',
+  };
+  const draft = {
+    ...base, petPolicy: 'prohibited', smokingPolicy: 'as_specified',
+    otherInitialPayment: 'Key card', otherInitialPaymentAmount: '250.10', additionalTerms: 'Smoking area: exterior patio',
+  };
+  const saved = validateLeaseAgreement(draft);
+  assert.equal(saved.petPolicy, 'prohibited');
+  assert.equal(saved.smokingPolicy, 'as_specified');
+  assert.equal(saved.otherInitialPaymentAmount, '250.10');
+  assert.equal(leaseInitialPaymentTotal(saved), '30250.85');
+  assert.equal(leaseInitialPaymentTotal({ ...base, otherInitialPayment: 'Historic extra fee' }), '');
+  assert.throws(() => validateLeaseAgreement({ ...draft, petPolicy: 'anything' }));
+  assert.throws(() => validateLeaseAgreement({ ...draft, additionalTerms: '' }));
+  assert.throws(() => validateLeaseAgreement({ ...draft, otherInitialPaymentAmount: '1.001' }));
+  assert.throws(() => validateLeaseAgreement({ ...draft, otherInitialPayment: '' }));
+  const { petPolicy, smokingPolicy, otherInitialPaymentAmount, ...legacy } = base;
+  assert.doesNotThrow(() => validateLeaseAgreement(legacy));
+});
+test('reservation and renewal signature names come from their parties', () => {
+  const { emptyReservationLetter, validateReservationLetter } = require('../src/agent/contracts/reservation-letter.ts');
+  const { emptyLeaseRenewal, validateLeaseRenewal } = require('../src/agent/contracts/lease-renewal.ts');
+  const aliases = { tenantSignName: 'Alias one', landlordSignName: 'Alias two' };
+  const letter = validateReservationLetter({
+    ...emptyReservationLetter(), ...aliases, agentSignName: 'Alias three', agentName: 'Broker',
+    tenantName: 'Tenant', landlordName: 'Owner', tenantId: '1101700203450', landlordId: '1101700203450',
+    issueDate: '2026-10-01', project: 'Project', reservationPayment: '20000',
+  });
+  assert.equal(letter.tenantSignName, 'Tenant');
+  assert.equal(letter.landlordSignName, 'Owner');
+  assert.equal(letter.agentSignName, 'Broker');
+  const renewal = validateLeaseRenewal({
+    ...emptyLeaseRenewal(), ...aliases, tenantName: 'Tenant', landlordName: 'Owner',
+    propertyLine: 'Project', issueDate: '2026-09-25', originalLeaseNo: 'LS202500001',
+    originalLeaseDate: '2025-10-01', originalExpiryDate: '2026-09-30',
+    renewMonths: '12', startDate: '2026-10-01', endDate: '2027-09-30',
+    monthlyRent: '20000', depositCarried: '30000',
+  });
+  assert.equal(renewal.tenantSignName, 'Tenant');
+  assert.equal(renewal.landlordSignName, 'Owner');
+});
 const finalizedReservation = {
   status: 'active',
   document_url: '7/1/generated/reservation_letter/letter-v1/booked.pdf',

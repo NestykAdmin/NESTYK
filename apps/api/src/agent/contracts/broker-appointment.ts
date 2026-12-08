@@ -23,8 +23,6 @@ const TEXT = [
   ["leaseMonths", 12],
   ["commissionFee", 24],
   ["commissionMonths", 8],
-  ["landlordSignName", 60],
-  ["brokerSignName", 60],
 ] as const;
 
 const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
@@ -114,9 +112,8 @@ export function validateBrokerAppointment(
     if (!positiveNumber(value))
       throw new BadRequestException("ค่าคอมต้องเป็นตัวเลขมากกว่า 0");
   }
-  // Sign-line names are not edited in UI: landlord uses ชื่อผู้ให้เช่า; broker keeps autofill.
   out.landlordSignName = out.landlordName;
-  if (!out.brokerSignName) out.brokerSignName = out.brokerContact;
+  out.brokerSignName = out.brokerContact;
   return out;
 }
 

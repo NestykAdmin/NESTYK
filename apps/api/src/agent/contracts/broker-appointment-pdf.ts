@@ -204,6 +204,8 @@ export async function createBrokerAppointmentPdf(
     ...data,
     issueDate: formatDate(data.issueDate),
     monthlyRent: formatMoney(data.monthlyRent),
+    landlordSignName: data.landlordName || data.landlordSignName || "",
+    brokerSignName: data.brokerContact || data.brokerSignName || "",
     ...commissionBlanks(data),
   };
 

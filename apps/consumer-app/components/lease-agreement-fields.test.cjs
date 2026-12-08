@@ -47,7 +47,7 @@ test('every existing lease input remains editable exactly once across the four s
   const value = emptyLeaseAgreementForm();
   Object.keys(value).forEach(key => value[key] = `value_${key}`);
   const inputs = [0, 1, 2, 3].flatMap(step => nodes(form(value, step))).filter(node => node.type === Input);
-  const derived = new Set(['documentNo', 'landlordName', 'tenantName', 'landlordSignName', 'tenantSignName', 'witnessSignName', 'landlordSignaturePng', 'tenantSignaturePng']);
+  const derived = new Set(['documentNo', 'landlordName', 'tenantName', 'landlordSignName', 'tenantSignName', 'witnessSignName', 'landlordSignaturePng', 'tenantSignaturePng', 'petPolicy', 'smokingPolicy']);
   const calculated = new Set(['termTo']);
   for (const key of Object.keys(value)) {
     if (derived.has(key)) continue;
@@ -55,7 +55,19 @@ test('every existing lease input remains editable exactly once across the four s
     assert.equal(matches.length, 1, key);
     assert.equal(matches[0].props.editable, !calculated.has(key), key);
   }
-  assert.equal(inputs.length, 42);
+  assert.equal(inputs.length, 43);
+});
+
+test('lease use policies are selectable and clause 18 details are required for allowed exceptions', () => {
+  let next;
+  const value = emptyLeaseAgreementForm();
+  const radios = nodes(form(value, 3, { onChange: (change) => next = change }))
+    .filter((node) => node.props.accessibilityRole === 'radio');
+  assert.equal(radios.length, 6);
+  radios[5].props.onPress();
+  assert.equal(next.smokingPolicy, 'as_specified');
+  assert.equal(leaseAgreementFieldErrors(next, contractsTh.validation).additionalTerms, contractsTh.validation.required);
+  assert.equal(leaseAgreementFieldErrors({ ...next, additionalTerms: 'Exterior courtyard only' }, contractsTh.validation).additionalTerms, undefined);
 });
 
 test('name edits retain the existing full name and signatory synchronization without changing other data', () => {

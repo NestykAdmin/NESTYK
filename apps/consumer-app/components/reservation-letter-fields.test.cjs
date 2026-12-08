@@ -36,7 +36,7 @@ test('all original editable and locked text fields remain available across the f
   for (const key of Object.keys(value)) if (typeof value[key] === 'string') value[key] = `field_${key}_value`;
   const markup = [0, 1, 2, 3].map(step => render(value, step)).join('');
   // Full names are derived from first/last name; issue date and number are system metadata; amount wording is generated.
-  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords']);
+  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords', 'tenantSignName', 'landlordSignName', 'agentSignName']);
   for (const [key, entry] of Object.entries(value)) {
     if (typeof entry === 'string' && !derived.has(key) && key !== 'paymentMethod') assert.ok(markup.includes(`value="${entry}"`), `Missing input: ${key}`);
   }
@@ -49,11 +49,16 @@ test('tenant fields stay read-only while landlord fields stay editable', () => {
   assert.doesNotMatch(markup, /<input[^>]*readOnly=""[^>]*value="OWNER"/);
 });
 
-test('signatory fields appear only on the review step', () => {
-  const value = emptyReservationLetterForm();
-  assert.ok(!render(value, 2).includes('aria-label="ชื่อใต้ลายเซ็น'));
+test('signatories are derived from party names and have no editable alias on the review step', () => {
+  const value = {
+    ...emptyReservationLetterForm(),
+    tenantName: 'Prospective tenant name', landlordName: 'Landlord name', agentName: 'Agent name',
+    tenantSignName: 'Legacy tenant alias', landlordSignName: 'Legacy landlord alias', agentSignName: 'Legacy agent alias',
+  };
   const markup = render(value, 3);
-  for (const party of ['ผู้จอง', 'ผู้ให้เช่า', 'เอเจนท์']) assert.ok(markup.includes(`aria-label="ชื่อใต้ลายเซ็น${party}"`));
+  assert.doesNotMatch(markup, /aria-label="ชื่อใต้ลายเซ็น|Legacy .* alias/);
+  for (const name of [value.tenantName, value.landlordName, value.agentName])
+    assert.ok(markup.includes(name));
 });
 
 test('payment allocation supports both independent choices and every existing payment method', () => {
@@ -62,8 +67,9 @@ test('payment allocation supports both independent choices and every existing pa
   assert.equal((markup.match(/role="checkbox" aria-checked="true"/g) || []).length, 2);
   assert.equal((markup.match(/role="radio"/g) || []).length, 3);
   assert.match(markup, /role="radio" aria-checked="true"[^>]*><span[^>]*>บัตรเครดิต/);
-  assert.match(markup, /ใส่วันจอง/);
-  assert.match(markup, /ใส่วันทำสัญญา/);
+  assert.match(markup, /วันที่จอง/);
+  assert.match(markup, /กำหนดทำสัญญา/);
+  assert.match(render({ ...value, issueDate: '2026-12-08', plannedContractDate: '2026-12-15' }, 2), /กำหนดทำสัญญา[^<]*2026-12-15/);
   assert.match(markup, /ตัวอักษร/);
 });
 

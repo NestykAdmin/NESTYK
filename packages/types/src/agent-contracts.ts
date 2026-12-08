@@ -606,6 +606,8 @@ export interface CommissionConfirmation {
 }
 
 /** Fillable fields for residential lease PDF (สัญญาเช่า). */
+export type LeaseUsePolicy = "" | "prohibited" | "as_specified";
+
 export interface LeaseAgreementInput {
   documentNo: string;
   issueDate: string;
@@ -650,6 +652,9 @@ export interface LeaseAgreementInput {
   depositMonths: string;
   depositAmount: string;
   otherInitialPayment: string;
+  otherInitialPaymentAmount?: string;
+  petPolicy?: LeaseUsePolicy;
+  smokingPolicy?: LeaseUsePolicy;
   additionalTerms: string;
   agentContact: string;
   landlordSignName: string;
@@ -664,6 +669,7 @@ export interface LeaseAgreementInput {
 export interface ReservationLetterInput {
   documentNo: string;
   issueDate: string;
+  plannedContractDate?: string;
   tenantName: string;
   tenantFirstName: string;
   tenantLastName: string;
