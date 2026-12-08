@@ -168,6 +168,7 @@ test('list shows only my rooms, newest first, with the fields the rooms page nee
   assert.deepEqual([one.bedrooms, one.sizeSqm], [1, 33.5]);
   assert.equal(one.coverUrl, OWN_PHOTO(A, 1));
   assert.ok(!Number.isNaN(Date.parse(one.updatedAt)));
+  assert.ok(!Number.isNaN(Date.parse(one.createdAt)), 'the app builds the room UID year from this');
   assert.equal(list[0].coverUrl, null);
 });
 

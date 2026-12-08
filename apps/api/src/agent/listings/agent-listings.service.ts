@@ -137,6 +137,22 @@ function toListingCard(room: RentRoomEntity) {
   };
 }
 
+/**
+ * A room UID typed in the search box: NK-26000022 (2-digit year + 6 or more digit ID) or the plain ID (NK-22).
+ * Eight or more digits read as the year form; fewer digits read as the plain ID.
+ */
+export function parseRoomUidSearch(search: string | undefined): { prefix: string; roomId: number; year: number | null } | null {
+  const uid = search?.match(/^(NK|SO)-(\d{1,12})$/i);
+  if (!uid) return null;
+  const digits = uid[2];
+  const yearForm = digits.length >= 8;
+  return {
+    prefix: uid[1].toUpperCase(),
+    roomId: Number(yearForm ? digits.slice(2) : digits),
+    year: yearForm ? Number(digits.slice(0, 2)) : null,
+  };
+}
+
 @Injectable()
 export class AgentListingsService {
   constructor(
@@ -221,14 +237,16 @@ export class AgentListingsService {
     // Match the displayed starting monthly rent, before counting and pagination.
     if (minPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} >= :minPrice`, { minPrice });
     if (maxPrice != null) countQb.andWhere(`${MIN_PRICE_SUBQUERY} <= :maxPrice`, { maxPrice });
-    // Room UID: NK-00000022 (8 digits, zero-padded); NK-22 works too.
-    const uid = search?.match(/^(NK|SO)-(\d{1,10})$/i);
+    // Room UID: NK-26000022 = the year created (26, in Thailand) + room ID 22; the plain ID (NK-22) works too.
+    const uid = parseRoomUidSearch(search);
     if (uid) {
-      const roomId = Number(uid[2]);
-      if (uid[1].toUpperCase() !== 'NK' || !isDatabaseId(roomId)) {
+      if (uid.prefix !== 'NK' || !isDatabaseId(uid.roomId)) {
         return { items: [], total: 0, page, limit };
       }
-      countQb.andWhere('room.id = :roomId', { roomId });
+      countQb.andWhere('room.id = :roomId', { roomId: uid.roomId });
+      if (uid.year != null) {
+        countQb.andWhere(`MOD(EXTRACT(YEAR FROM room.created_at AT TIME ZONE 'Asia/Bangkok')::int, 100) = :uidYear`, { uidYear: uid.year });
+      }
     } else if (search) {
       countQb.andWhere(
         '(property.name ILIKE :q OR room.listing_title ILIKE :q OR contact.name ILIKE :q OR contact.phone ILIKE :q)',
@@ -383,6 +401,7 @@ export class AgentListingsService {
       roomTypeCode: room.room_type?.code ?? null, roomTypeId: room.room_type_id,
       listingSourceCode: room.listing_source?.code ?? null,
       availableFromDate: room.available_from_date,
+      createdAt: room.created_at,
       property: p ? { id: p.id, propertyTypeId: p.property_type_id, latitude: p.latitude, longitude: p.longitude, name: p.name, address: p.address, subdistrict: p.subdistrict,
         district: p.district, province: p.province, postalCode: p.postal_code,
         propertyTypeCode: p.property_type?.code ?? null } : null,

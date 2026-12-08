@@ -26,6 +26,8 @@ export type SelfOwnerRoom = {
   sizeSqm: number;
   /** ISO timestamp */
   updatedAt: string;
+  /** ISO timestamp the room was created (API rooms); its year is part of the room UID. */
+  createdAt?: string;
   tenantName?: string;
   /** ISO date (YYYY-MM-DD) */
   leaseEndsAt?: string;
@@ -102,9 +104,15 @@ export function createSelfOwnerRoomsDemo(now: Date = new Date()): SelfOwnerRoom[
 const tieBreak = (a: SelfOwnerRoom, b: SelfOwnerRoom) => a.id.localeCompare(b.id, 'en', { numeric: true });
 
 /** Demo rooms have prefixed local IDs and must not be reported as real rooms. */
-/** SO = self owner room; 8 digits, zero-padded (NK-/SO-00000022), the same as formatRoomUid in feature-listing. */
-export function selfOwnerRoomUid(id: string): string | null {
-  return /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647 ? `SO-${id.padStart(8, '0')}` : null;
+/**
+ * SO = self owner room: the year it was created in Thailand (UTC+7) + the 6-digit room ID, e.g. SO-26000022. The same
+ * rule as formatRoomUid in feature-listing (kept here so this store does not load the listing UI package).
+ */
+export function selfOwnerRoomUid(room: Pick<SelfOwnerRoom, 'id' | 'createdAt'>): string | null {
+  const time = room.createdAt ? Date.parse(room.createdAt) : NaN;
+  if (!/^[1-9]\d{0,9}$/.test(room.id) || Number(room.id) > 2147483647 || !Number.isFinite(time)) return null;
+  const year = String(new Date(time + 7 * 60 * 60 * 1000).getUTCFullYear() % 100).padStart(2, '0');
+  return `SO-${year}${room.id.padStart(6, '0')}`;
 }
 
 /** Search by exact UID or by room, project or tenant, then filter by state and sort. */
@@ -115,14 +123,19 @@ export function filterSelfOwnerRooms(
   sort: SelfOwnerRoomSort,
 ): SelfOwnerRoom[] {
   const needle = q.trim().toLowerCase();
-  // A UID is found with or without the leading zeros (SO-22 or SO-00000022).
-  const uid = needle.match(/^(nk|so)-(\d{1,10})$/);
+  // A UID is found as shown (SO-26000022) or by the plain room ID (SO-22); 8 or more digits read as the shown UID.
+  const uid = needle.match(/^(nk|so)-(\d{1,12})$/);
   const uidSearch = Boolean(uid);
+  const uidMatches = (room: SelfOwnerRoom) => {
+    const shown = selfOwnerRoomUid(room);
+    if (!uid || uid[1] !== 'so' || !shown) return false;
+    return uid[2].length >= 8 ? shown.toLowerCase() === needle : Number(uid[2]) > 0 && Number(room.id) === Number(uid[2]);
+  };
   const out = rooms.filter(
     (room) =>
       (filter === 'all' || room.state === filter) &&
       (!needle || (uidSearch
-        ? uid![1] === 'so' && Number(uid![2]) > 0 && selfOwnerRoomUid(room.id) !== null && Number(room.id) === Number(uid![2])
+        ? uidMatches(room)
         : [room.title, room.project, room.tenantName ?? ''].some((text) => text.toLowerCase().includes(needle)))),
   );
   if (sort === 'rent_asc') return out.sort((a, b) => a.monthlyRent - b.monthlyRent || tieBreak(a, b));

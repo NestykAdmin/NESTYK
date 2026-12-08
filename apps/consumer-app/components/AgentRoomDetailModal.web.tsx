@@ -6,7 +6,7 @@ import { WebContentContainer } from "@nestyk/ui/web-content";
 import "./agent-web/agent-room-detail.css";
 import {
   MobileAgentRoomBody,
-  formatRoomUid,
+  roomDetailUid,
   type AgentRoomDetail,
   type RoomShareVisibility,
 } from "@nestyk/feature-listing";
@@ -180,8 +180,8 @@ export function AgentRoomDetailModal({
                             ? editHeaderTitle || copy.editRoom
                             : copy.details}
                       </h1>
-                      {!editing && !sharePreviewing && room?.id === roomId && (
-                        <span>{formatRoomUid("NK", room.id)}</span>
+                      {!editing && !sharePreviewing && room?.id === roomId && roomDetailUid(room) && (
+                        <span>{roomDetailUid(room)}</span>
                       )}
                     </div>
                     <div className="ard-header-actions">

@@ -81,6 +81,7 @@ export function roomFromWizard(
     sizeSqm: size && size > 0 ? size : previous?.sizeSqm ?? 0,
     state,
     updatedAt: now.toISOString(),
+    createdAt: previous?.createdAt ?? now.toISOString(),
   };
 }
 
@@ -135,7 +136,7 @@ export function roomDetailFromSelfOwner(
   const contacts = data.contacts?.length ? data.contacts : data.selectedContacts?.length ? data.selectedContacts : data.contact ? [data.contact] : [];
   return {
     id: numericId,
-    roomUid: selfOwnerRoomUid(room.id),
+    roomUid: selfOwnerRoomUid(room),
     listingTitle: data.listingTitle || room.title,
     promoTitle: data.promoTitle ?? null,
     description: data.listingDescription ?? null,

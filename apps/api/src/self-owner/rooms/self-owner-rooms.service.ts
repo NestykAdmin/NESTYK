@@ -93,6 +93,7 @@ export class SelfOwnerRoomsService {
         bedrooms: room.bedrooms,
         sizeSqm: num(room.size_sqm),
         coverUrl: covers.find((c) => c.room_id === room.id)?.media_url ?? null,
+        createdAt: new Date(room.created_at).toISOString(),
         updatedAt: new Date(room.updated_at).toISOString(),
       };
     });

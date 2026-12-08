@@ -4,6 +4,8 @@ export type AgentRoomDetail = {
   id: number;
   /** Room UID for self owners, or null for a demo. Agent views use the original NK prefix. */
   roomUid?: string | null;
+  /** ISO timestamp the room was created; its year is part of the agent room UID. */
+  createdAt?: string | null;
   listingTitle: string | null;
   /** Public share headline. */
   promoTitle?: string | null;
@@ -70,14 +72,24 @@ export type AgentRoomDetail = {
   }[];
 };
 
-/** Room UID digits after the prefix (Jom, 8 Dec 2026): zero-padded, e.g. NK-00000022. A larger ID keeps all its digits. */
-export const ROOM_UID_DIGITS = 8;
+/** Room UID (Jom, 8 Dec 2026): prefix + 2-digit year the room was created + 6-digit room ID, e.g. NK-26000022. */
+export const ROOM_UID_DIGITS = 6;
 
-/** NK = an agent room (rent_rooms), SO = a self owner room (self_owner_rooms); the number is the room's database ID. */
-export function formatRoomUid(prefix: 'NK' | 'SO', id: number | string): string {
-  return `${prefix}-${String(id).padStart(ROOM_UID_DIGITS, '0')}`;
+/** Thailand is UTC+7 all year (no daylight saving), so the year needs no time zone database. */
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * NK = an agent room (rent_rooms), SO = a self owner room (self_owner_rooms). The year is the room's created year in
+ * Thailand; the number is the room's database ID, so it does not restart each year. A larger ID keeps all its digits.
+ * Null when the created date is missing or invalid.
+ */
+export function formatRoomUid(prefix: 'NK' | 'SO', id: number | string, createdAt: string | Date | null | undefined): string | null {
+  const time = createdAt == null ? NaN : new Date(createdAt).getTime();
+  if (!Number.isFinite(time)) return null;
+  const year = String(new Date(time + BANGKOK_OFFSET_MS).getUTCFullYear() % 100).padStart(2, '0');
+  return `${prefix}-${year}${String(id).padStart(ROOM_UID_DIGITS, '0')}`;
 }
 
-export function roomDetailUid(room: Pick<AgentRoomDetail, 'id' | 'roomUid'>): string | null {
-  return room.roomUid === undefined ? formatRoomUid('NK', room.id) : room.roomUid;
+export function roomDetailUid(room: Pick<AgentRoomDetail, 'id' | 'roomUid' | 'createdAt'>): string | null {
+  return room.roomUid === undefined ? formatRoomUid('NK', room.id, room.createdAt) : room.roomUid;
 }
