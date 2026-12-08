@@ -39,13 +39,13 @@ export const MobileNotificationsBody: React.FC<MobileNotificationsBodyProps> = (
   return (
     <View style={[styles.container, { backgroundColor: theme.surface }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t.agent.tenants.back}>
           <MobileIcon name="chevron-left" size={24} color={theme.textHeading} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: theme.textHeading }]}>
           {t.mobile.notifications.title}
         </Text>
-        <TouchableOpacity onPress={onClearAll} style={styles.trashBtn}>
+        <TouchableOpacity onPress={onClearAll} style={styles.trashBtn} accessibilityRole="button" accessibilityLabel={t.agent.dashboard.webWorkspace.readAll}>
           <MobileIcon name="trash" size={22} tone="danger" />
         </TouchableOpacity>
       </View>

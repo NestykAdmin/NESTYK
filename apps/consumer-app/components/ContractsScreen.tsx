@@ -622,6 +622,8 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const [letter, setLetter] = useState<ReservationLetterInput>(
     emptyReservationLetterForm(),
   );
+  /** S14 (QA SIT 8 Dec 2026): the new letter's landlord is the room's owner read from the room. */
+  const [roomLandlord, setRoomLandlord] = useState(false);
   const [letterErrors, setLetterErrors] = useState<
     Partial<Record<string, string>>
   >({});
@@ -822,6 +824,17 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     } finally {
       setBusy(false);
     }
+  }
+  /** Reads the open contract again (S26: the handover signed by both makes the lease active). */
+  function reloadSelected() {
+    if (!selected) return;
+    void getAgentContract(selected.id)
+      .then((row) => {
+        setSelected(row);
+        setContracts((rows) => rows.map((existing) => existing.id === row.id ? row : existing));
+      })
+      .catch((e) => setError(message(e)));
+    onChanged?.();
   }
   async function createBookingInvoice() {
     if (!selected || busy) return;
@@ -1344,6 +1357,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       notes: source?.notes ?? "",
     });
     setLetter(emptyReservationLetterForm());
+    setRoomLandlord(false);
     setLetterErrors({});
     setBrokerForm(emptyBrokerAppointmentForm());
     setBrokerErrors({});
@@ -1393,6 +1407,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         try {
           const defaults = await getReservationDefaults(initialLead);
           setLetter(defaults);
+          setRoomLandlord(Boolean(defaults.landlordName.trim()));
           setForm((current) => ({
             ...current,
             startDate: defaults.issueDate || current.startDate,
@@ -1500,6 +1515,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         reservationFee: String(latest.reservationFee ?? ""),
         notes: latest.notes ?? "",
       });
+      setRoomLandlord(false);
       setLetter({
         ...emptyReservationLetterForm(),
         ...((latest.data
@@ -1795,6 +1811,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       onChanged?.();
       setLeadId(null);
       setLetter(emptyReservationLetterForm());
+    setRoomLandlord(false);
       setLetterErrors({});
       setBrokerForm(emptyBrokerAppointmentForm());
       setBrokerErrors({});
@@ -2164,6 +2181,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                     void getReservationDefaults(c.leadId)
                       .then((defaults) => {
                         setLetter(defaults);
+                        setRoomLandlord(Boolean(defaults.landlordName.trim()));
                         setForm((current) => ({
                           ...current,
                           startDate: defaults.issueDate || current.startDate,
@@ -2255,6 +2273,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             <>
               <ReservationLetterFields
                 lockedKeys={offerLocked ? OFFER_RESERVATION_LOCKED_KEYS : undefined}
+                roomLandlord={roomLandlord}
                 step={creationStep}
                 onStepChange={changeCreationStep}
                 value={letter}
@@ -2538,6 +2557,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   if (selected && financialKind && !draftCancelled && !["expired", "terminated"].includes(selected.status))
     return <FinancialDocumentForm key={`${selected.id}:${financialKind}`} contractId={selected.id} kind={financialKind} payer={tenantPayer}
       landlordReceipt={financialKind === "receipt" && selected.formKind === "reservation" ? "reservation" : undefined}
+      slipOnFile={financialKind === "receipt" && !!selected.reservationPayment?.paymentSlipUrl}
       onBack={() => setFinancialKind(null)}
       onStandaloneCreated={(invoice) => {
         setInvoices((rows) => [
@@ -2648,7 +2668,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           // D5 (AC-C.1 to C.4): cancel the deal before the handover; once cancelled, the money and the refund.
           <View style={[s.card, card]}>
             <DealCancellationCard
-              key={selected.id}
+              key={`cancel:${selected.id}`}
               contract={selected}
               busy={busy}
               today={bangkokToday()}
@@ -2706,8 +2726,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
           </>],
           ["side", <>
         {canCloseContract(selected) && (
+          // S12 (QA SIT 8 Dec 2026): keys unique among the detail's cards; a shared key made React keep stale copies.
           <ContractCloseCard
-            key={selected.id}
+            key={`close:${selected.id}`}
             contract={selected}
             disabled={busy}
             onClosed={(result) => {
@@ -2980,7 +3001,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             onOpen={(kind) => {
               const deposit = selected.depositPayment;
               const url = kind === "deposit-invoice" ? deposit?.invoiceUrl : kind === "deposit-receipt" ? deposit?.receiptUrl : deposit?.paymentSlipUrl;
-              if (url) openDocumentPreview(kind === "deposit-invoice" ? tc.common.paymentDocuments.invoice : kind === "deposit-receipt" ? tc.common.paymentDocuments.receipt : tc.common.paymentDocuments.paymentSlip, url, kind === "deposit-payment-slip" ? "payment_slip" : kind === "deposit-invoice" ? "invoice" : "receipt");
+              if (url) openDocumentPreview(kind === "deposit-invoice" ? tc.deposit.invoiceTitle : kind === "deposit-receipt" ? tc.deposit.receiptTitle : tc.common.paymentDocuments.paymentSlip, url, kind === "deposit-payment-slip" ? "payment_slip" : kind === "deposit-invoice" ? "invoice" : "receipt");
             }}
             onIssueReceipt={() => { setError(""); setPayingDeposit(true); }}
             onIssueInvoice={() => void issueDepositInvoice()}
@@ -3020,6 +3041,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             mode="agent"
             defaultDate={selected.startDate}
             refreshKey={`${selected.status}:${selected.leaseAgreementStatus}:${selected.depositPayment?.status ?? ""}`}
+            onSigned={reloadSelected}
           />
         )}
         {(selected.formKind === "lease" || selected.formKind === "renewal") && (
@@ -3030,6 +3052,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
             kind="move_out"
             defaultDate={selected.endDate ?? undefined}
             refreshKey={`${selected.status}:${selected.endDate ?? ""}`}
+            onSigned={reloadSelected}
           />
         )}
         {(selected.formKind === "lease" || selected.formKind === "renewal") && (
@@ -3038,7 +3061,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         {(selected.formKind === "reservation" ||
           selected.formKind === "lease") && (
           <AgreementAttachments
-            key={selected.id}
+            key={`attachments:${selected.id}`}
             contractId={selected.id}
             formKind={selected.formKind}
             onReadinessChange={setAttachmentReadiness}
@@ -3132,6 +3155,16 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
                 )}
                 {!witnessEntry && <Text style={[s.small, muted]}>{docs.witnessHint}</Text>}
               </View>
+              {witnessEntry?.signatureUrl ? (
+                <MobileButton
+                  variant="outline"
+                  style={s.signatureButton}
+                  disabled={busy}
+                  onPress={() => setViewSignature({ label: docs.witness, url: witnessEntry.signatureUrl! })}
+                >
+                  {docs.viewSignature}
+                </MobileButton>
+              ) : null}
               {!witnessEntry && signatureLog != null && !signingLocked(selected.status) && !documentLocked ? (
                 <View style={s.partyActions}>
                   <MobileButton

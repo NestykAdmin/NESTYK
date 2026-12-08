@@ -68,7 +68,7 @@ function formHarness(props, apiOverrides = {}, dataPatch = {}) {
 }
 
 test('booking receipt loads the linked invoice and submits back to that reservation', async () => {
-  const h = formHarness({ contractId: 11, kind: 'receipt' });
+  const h = formHarness({ contractId: 11, kind: 'receipt', slipOnFile: true });
   h.render(); await h.runEffects();
   const markup = h.render();
   assert.deepEqual(h.calls, [['linked-defaults', 11, 'receipt']]);
@@ -82,6 +82,22 @@ test('booking receipt loads the linked invoice and submits back to that reservat
   assert.equal('receivedBy' in h.calls[1][3], false, 'D11: no receiver choice unless the screen asks for one');
   assert.equal(h.buttons.some(button => button.children === contractsTh.receipt.agent), false);
   assert.deepEqual(h.result, [{ id: 11, receiptUrl: 'receipt.pdf' }]);
+});
+
+test('S24 (QA SIT 8 Dec 2026): a booking fee paid by transfer needs a slip; cash or the tenant\'s slip on file goes through', async () => {
+  const blocked = formHarness({ contractId: 11, kind: 'receipt' });
+  blocked.render(); await blocked.runEffects(); blocked.render();
+  assert.ok(blocked.buttons.some(button => button.children === 'แนบสลิป'));
+  blocked.buttons.find(button => button.children === 'ยืนยัน').onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(blocked.calls, [['linked-defaults', 11, 'receipt']], 'nothing is sent without a slip');
+  assert.match(blocked.render(), /กรุณาแนบสลิป/);
+  const cash = formHarness({ contractId: 11, kind: 'receipt' }, {}, { paymentMethod: 'cash' });
+  cash.render(); await cash.runEffects(); cash.render();
+  assert.equal(cash.buttons.some(button => button.children === 'แนบสลิป'), false);
+  cash.buttons.find(button => button.children === 'ยืนยัน').onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(cash.calls[1].slice(0, 3), ['linked-create', 11, 'receipt']);
 });
 
 test('ordinary invoices still get their independent number, and ordinary receipts list standalone invoices', async () => {
@@ -123,7 +139,7 @@ const rc = contractsTh.receipt;
 const press = async (h, label) => { h.buttons.find((button) => [button.children].flat().join('') === label).onPress(); await new Promise((resolve) => setImmediate(resolve)); };
 test('D11: a booking receipt chooses who received the money and may carry the withholding tax', async () => {
   // The server's receipt defaults leave the receiver empty: it is not asked for here, so it does not block the form.
-  const h = formHarness({ contractId: 11, kind: 'receipt', landlordReceipt: 'reservation' }, {}, { receiverName: '' });
+  const h = formHarness({ contractId: 11, kind: 'receipt', landlordReceipt: 'reservation', slipOnFile: true }, {}, { receiverName: '' });
   h.render(); await h.runEffects();
   let markup = h.render();
   assert.equal(h.inputs.some((input) => input.label === 'ชื่อผู้รับเงิน'), false, 'no receiver name input');
@@ -153,7 +169,7 @@ test('D11: a booking receipt chooses who received the money and may carry the wi
 });
 
 test('D11: a missing power of attorney shows the app\'s own reason', async () => {
-  const h = formHarness({ contractId: 11, kind: 'receipt', landlordReceipt: 'reservation' }, {
+  const h = formHarness({ contractId: 11, kind: 'receipt', landlordReceipt: 'reservation', slipOnFile: true }, {
     generateFinancialDocument: async () => { throw Object.assign(new Error('Thai-only server text'), { code: 'POWER_OF_ATTORNEY_REQUIRED' }); },
   });
   h.render(); await h.runEffects(); h.render();

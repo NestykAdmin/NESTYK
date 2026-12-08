@@ -1,8 +1,10 @@
 import type React from "react";
 import type { AgentTenant, TenantLeadOption, TenantRoomOption } from "@nestyk/types";
 
-/** Where the agent goes after booking: the reservation letter, the tenant page, or back to the list ("later"). */
-export type TenantCreateNext = "reservation" | "tenant" | "list";
+import type { BookedTenantNext } from "../../lib/tenant-profile";
+
+/** Where the agent goes after booking. */
+export type TenantCreateNext = BookedTenantNext | "list";
 
 export type TenantBookingSelection = { lead: TenantLeadOption; room: TenantRoomOption };
 

@@ -1,3 +1,4 @@
+import { fillTemplate } from "@nestyk/i18n";
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocale } from '@nestyk/i18n';
@@ -154,7 +155,7 @@ export function MobileSelfOwnerDashboardBody({ snapshot, initials = '', deletion
         <Title>{copy.myRooms}</Title>
         {!isReady(snapshot.rooms.status) ? null : (
           <View style={styles.counts}>
-            <Text style={mutedText}>{interpolate(copy.roomCount, { n: rooms.total })}</Text>
+            <Text style={mutedText}>{fillTemplate(copy.roomCount, { n: rooms.total })}</Text>
             <Text style={[styles.small, { color: accent }]}>{interpolate(copy.occupiedCount, { n: rooms.occupied })}</Text>
             <Text style={mutedText}>{interpolate(copy.vacantCount, { n: rooms.vacant })}</Text>
           </View>

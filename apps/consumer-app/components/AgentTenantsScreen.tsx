@@ -497,9 +497,9 @@ export function AgentTenantsScreen({
             return;
           }
           finishCreate(tenant, next !== "list");
-          if (next === "reservation") {
+          if (next === "broker_appointment" || next === "reservation") {
             setSection("contracts");
-            setContractStart("reservation");
+            setContractStart(next);
           }
         }}
       />

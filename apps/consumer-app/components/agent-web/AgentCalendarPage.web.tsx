@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import type { LeadViewing } from "@nestyk/types";
-import { useLocale } from "@nestyk/i18n";
+import { fillTemplate, useLocale } from "@nestyk/i18n";
 import { MobileIcon } from "@nestyk/ui/native";
 import { calendarDateKey, calendarLocalDate } from "../../lib/agent-calendar-demo";
 import { viewingToCalendarEvent, type CalendarViewingEvent } from "../../lib/agent-calendar-viewings";
@@ -243,7 +243,7 @@ export function AgentCalendarPage({
             {monthButtons}
             <h2 className="awc-month">{monthLabel}</h2>
             <span className="awc-muted" aria-live="polite">
-              {ready ? web.monthCount.replace("{count}", String(monthShown.length)) : ""}
+              {ready ? fillTemplate(web.monthCount, { count: monthShown.length }) : ""}
             </span>
             <label className="awc-search" title={web.searchScope}>
               <MobileIcon name="search" size={16} color="currentColor" />

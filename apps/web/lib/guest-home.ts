@@ -1,6 +1,7 @@
 import type { PropertyType, PublicFeaturedRail, PublicRoomCard } from '@nestyk/types';
 import { criteriaToSearchParams, GUEST_QUICK_FILTERS, type GuestQuickFilter } from '@nestyk/feature-search';
 import { formatStationDistance } from '@nestyk/feature-listing/public';
+import { guestDistrictName } from './guest-district';
 
 /**
  * Home page rules (S4.1, design v2.3 HomeWebV23 / MobileHomeV23). Pure helpers: lib/guest-home.test.cjs loads this
@@ -82,9 +83,10 @@ export function roomDisplayTitle(
 }
 
 /** "วัฒนา · BTS Asok 250 m" (district and nearest station, whichever is known). */
-export function roomLocationLine(card: Pick<PublicRoomCard, 'district' | 'nearestStation'>): string | null {
+export function roomLocationLine(card: Pick<PublicRoomCard, 'district' | 'nearestStation'>, locale = 'th'): string | null {
   const parts: string[] = [];
-  if (card.district) parts.push(card.district);
+  const district = guestDistrictName(card.district, locale);
+  if (district) parts.push(district);
   const station = card.nearestStation;
   if (station) {
     const distance = formatStationDistance(station.distanceMeters);

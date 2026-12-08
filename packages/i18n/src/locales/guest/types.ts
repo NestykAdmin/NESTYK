@@ -1,3 +1,4 @@
+import type { CountTemplate } from "../../template";
 /**
  * Guest (not signed in) listing pages: home, search results and map search, web and app.
  * English is the base; th / ja / zh translate from it. Wording follows design v2.2
@@ -138,7 +139,7 @@ export interface GuestCopy {
     aboutOnlineBody: string;
   };
   area: {
-    roomsReady: string;
+    roomsReady: CountTemplate;
     priceFrom: string;
     viewRooms: string;
     photoAlt: string;
@@ -157,8 +158,8 @@ export interface GuestCopy {
     more: string;
     moreNone: string;
     allFilters: string;
-    found: string;
-    foundInMap: string;
+    found: CountTemplate;
+    foundInMap: CountTemplate;
     sortLabel: string;
     sort: {
       recommended: string;
@@ -186,7 +187,7 @@ export interface GuestCopy {
     titleType: string;
     titleTypeNearTransit: string;
     titleKeyword: string;
-    showResults: string;
+    showResults: CountTemplate;
     filtersCount: string;
     bedroomsThreePlus: string;
     durationChip: string;
@@ -202,17 +203,17 @@ export interface GuestCopy {
     zoomOut: string;
     close: string;
     viewDetails: string;
-    pinRooms: string;
+    pinRooms: CountTemplate;
     viewCards: string;
     viewMap: string;
     searchHere: string;
-    foundInArea: string;
+    foundInArea: CountTemplate;
     capped: string;
-    showList: string;
+    showList: CountTemplate;
     back: string;
     unavailable: string;
     noPins: string;
-    roomsHere: string;
+    roomsHere: CountTemplate;
     hideListPanel: string;
     showListPanel: string;
   };
@@ -563,7 +564,7 @@ export interface GuestCopy {
     searchCta: string;
     fitTitle: string;
     roomsTitle: string;
-    seeAllRooms: string;
+    seeAllRooms: CountTemplate;
     otherAreas: string;
     seeAllAreas: string;
     emptyTitle: string;

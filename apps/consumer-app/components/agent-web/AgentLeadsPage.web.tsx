@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentLead, AgentLeadsPage as AgentLeadsResult, AgentLeadsSort, LeadDisplayStatus } from "@nestyk/types";
 import { MobileFilterChip, MobileIcon, useMobileTheme } from "@nestyk/ui/native";
-import { localizedError, useLocale } from "@nestyk/i18n";
+import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import { listAgentLeads } from "../../lib/agent-leads-api";
 import { leadMatchReady } from "../../lib/lead-match-preview";
 import { formatDateTime } from "../../lib/lead-format";
@@ -209,7 +209,7 @@ function AgentLeadsTable({
       return (
         <span className="awl-match" aria-label={c.matchScoreA11y.replace("{score}", String(match.topScore ?? 0))}>
           <strong>{`${match.topScore ?? 0}%`}</strong>
-          <small>{c.matchRooms.replace("{count}", String(match.resultCount))}</small>
+          <small>{fillTemplate(c.matchRooms, { count: match.resultCount })}</small>
         </span>
       );
     if (match) return <span className="awl-match-none">{c.matchNone}</span>;

@@ -72,6 +72,9 @@ test('dashboard counts all agent scout inventory and open leads beyond 50 withou
   assert.equal(result.inventory.private, 31);
   assert.deepEqual(result.inventory.preview.map(item => item.id), [63, 62, 61, 60, 59]);
   assert.equal(result.inventory.preview[0].beds, 2);
+  // S08: a studio room shows 0 beds (Studio) even when a bedroom count was typed.
+  const studio = fixture({ RentRoomEntity: [{ ...room(1), room_type: { bedroom_count: 0 } }] });
+  assert.equal((await studio.service.getDashboard(7, now)).inventory.preview[0].beds, 0);
   assert.equal(result.inventory.preview[0].area, 'Watthana');
   assert.equal(result.inventory.preview[0].price, 12000.5);
   assert.equal(result.activity.items.length, 8);
@@ -129,7 +132,8 @@ test('tenant stage and renewal work count tenants once and suppress ended stays 
   const result = await f.service.getDashboard(7, now);
   assert.equal(result.clients.tenants, 3);
   assert.equal(result.clients.draft, 2);
-  assert.equal(result.clients.signing, 1);
+  // S08: the Signing tile counts the documents waiting for signatures, the same list it opens.
+  assert.equal(result.clients.signing, 2);
   assert.equal(result.business.currentClients, 6);
   assert.equal(result.business.tenantsCount, 3);
   assert.equal(work(result, 'awaiting_signature').count, 2);
@@ -153,7 +157,8 @@ test('activity uses delivery, creation and paid timestamps and never turns updat
   const f = fixture({ LeadEntity: [lead(1)], LeaseContractEntity: [contract(1, 1, 'draft'), contract(2, 1, 'awaiting_signatures', { owner_delivered_at: at('2026-10-21T10:00:00Z'), tenant_delivered_at: at('2026-10-21T11:00:00Z') })], TenantBillEntity: [bill(1, '10.00', 'paid', { paid_at: at('2026-10-21T12:00:00Z') }), bill(2, '20.00', 'pending', { paid_at: now })] });
   const result = await f.service.getDashboard(7, now);
   assert.deepEqual(result.activity.items.map(item => [item.kind, item.at]), [
-    ['payment_recorded', '2026-10-21T12:00:00.000Z'], ['contract_sent', '2026-10-21T11:00:00.000Z'], ['contract_sent', '2026-10-21T10:00:00.000Z'], ['lead_added', '2026-10-20T00:00:00.000Z'],
+    // S08: one "contract sent" per contract, at its latest delivery.
+    ['payment_recorded', '2026-10-21T12:00:00.000Z'], ['contract_sent', '2026-10-21T11:00:00.000Z'], ['lead_added', '2026-10-20T00:00:00.000Z'],
   ]);
 });
 

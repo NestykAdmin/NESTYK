@@ -574,8 +574,16 @@ export class AgentContractsController {
   }
   @Post(":id/financial-documents/:kind")
   @HttpCode(HttpStatus.OK)
-  generateFinancial(@CurrentUser() user: AuthRequestUser, @Param("id", DatabaseIdPipe) id: number, @Param("kind") kind: string, @Body() body: unknown) {
-    return this.contracts.generateFinancialDocument(user.id, id, kind, body);
+  // S24 (QA SIT 8 Dec 2026): a booking receipt paid by transfer may carry the slip the agent attaches (multipart).
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_CONTRACT_DOCUMENT_BYTES, files: 1 } }))
+  generateFinancial(
+    @CurrentUser() user: AuthRequestUser,
+    @Param("id", DatabaseIdPipe) id: number,
+    @Param("kind") kind: string,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.contracts.generateFinancialDocument(user.id, id, kind, receiptPayload(body), file);
   }
   @Post(":id/documents/:kind")
   @HttpCode(HttpStatus.OK)

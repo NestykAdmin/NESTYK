@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useLocale } from "@nestyk/i18n";
+import { fillTemplate, useLocale } from "@nestyk/i18n";
 import { MobileIcon, useMobileTheme, type AppIconName } from "@nestyk/ui/native";
 import { cookieConsentAllows } from "@nestyk/ui/cookie-consent";
 import { interpolate } from "@nestyk/feature-listing";
@@ -370,7 +370,7 @@ export function SelfOwnerRoomsPage({
           </div>
         ) : null}
         <span className="awr-count" aria-live="polite">
-          {ready ? listings.results.replace("{count}", number(total)) : " "}
+          {ready ? fillTemplate(listings.results, { count: number(total) }) : " "}
         </span>
         <div className="awr-view" role="group" aria-label={`${web.viewTable} / ${web.viewCards}`}>
           {viewButton("table", "list-rows", web.viewTable)}

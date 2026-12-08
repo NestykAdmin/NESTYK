@@ -28,6 +28,7 @@ export function DocumentPreviewModal({
 }: DocumentPreviewModalProps) {
   const { theme } = useMobileTheme();
   const desktop = useDesktopLayout() && Platform.OS === "web";
+  const web = Platform.OS === "web";
 
   if (desktop) {
     return (
@@ -58,7 +59,7 @@ export function DocumentPreviewModal({
 
   return (
     <Modal visible={url != null} onRequestClose={onClose} animationType="slide" presentationStyle="fullScreen">
-      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics} style={web ? styles.webViewport : styles.safeArea}>
         <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
           <View style={styles.mobileHead}>
             <Pressable accessibilityRole="button" accessibilityLabel={closeAccessibilityLabel} onPress={onClose} style={{ padding: 8 }}>
@@ -66,7 +67,9 @@ export function DocumentPreviewModal({
             </Pressable>
             <Text style={[headingStyle, titleStyle]}>{title}</Text>
           </View>
-          {url ? <ContractDocumentPreview key={url} url={url} /> : null}
+          <View style={styles.document}>
+            {url ? <ContractDocumentPreview key={url} url={url} /> : null}
+          </View>
           {url && actions ? <View style={[actionsStyle, { padding: 12 }]}>{actions(false)}</View> : null}
         </SafeAreaView>
       </SafeAreaProvider>
@@ -75,6 +78,8 @@ export function DocumentPreviewModal({
 }
 
 const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  webViewport: { height: "100dvh" as unknown as number, width: "100%", flexShrink: 0 },
   mobileHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, gap: 12 },
   scrim: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   window: {

@@ -1534,7 +1534,7 @@ export const MobileCreateListingWizardBody: React.FC<
       setEditView('overview');
       return true;
     }
-    if (listingSourceCode && editView === 'overview' && initialData && hubDirtyRef.current) {
+    if (editView === 'overview' && hubDirtyRef.current && (initialData || onAbandonUnsaved)) {
       if (confirmLeave) {
         confirmLeave(() => onAbandonUnsaved?.());
         return true;
@@ -2120,7 +2120,12 @@ export const MobileCreateListingWizardBody: React.FC<
       Boolean(promoStale) !== Boolean(initialData.promoCopyStale)
     );
   })();
-  hubDirtyRef.current = hubDirty;
+  hubDirtyRef.current = hubDirty || (!initialData && Boolean(
+    roomContacts.length || propertyName.trim() || listingTitle.trim() || roomId.trim() ||
+    isFilledCount(bedroom) || isFilledCount(bathroom) || sizeSqm.trim() || floor.trim() || building.trim() ||
+    selectedContractTypeIds.length || availableFromTouched || photoCount || facilities.length ||
+    customFacilities.trim() || nearbyPlaces.length || promoTitle.trim() || description.trim()
+  ));
   const currentSection = editSections.find((s) => s.step === step);
 
   const confirmSource = () => {
@@ -2545,6 +2550,26 @@ export const MobileCreateListingWizardBody: React.FC<
               );
             })}
           </View>
+          {sourceDraft === 'owner' && listContacts ? (
+            <View style={{ gap: 8 }}>
+              {roomContacts.map((contact) => (
+                <SelectedContactCard
+                  key={contact.key}
+                  name={contact.name}
+                  phone={contact.phone}
+                  roomsLabel={roomsLinkedLabel(contact.roomCount)}
+                  accentColor={accent}
+                  removeLabel={cr.roomContactRemove}
+                  onRemove={() => removeRoomContact(contact.key)}
+                />
+              ))}
+              {roomContacts.length < MAX_ROOM_CONTACTS ? (
+                <MobileButton variant="outline" onPress={openPickContactSheet}>
+                  {cr.chooseContactTitle}
+                </MobileButton>
+              ) : null}
+            </View>
+          ) : null}
           <View style={styles.sourceNoteRow}>
             <Text style={styles.sourceNote}>ⓘ  {cr.sourceNote}</Text>
           </View>

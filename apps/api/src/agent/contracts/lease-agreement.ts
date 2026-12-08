@@ -255,6 +255,56 @@ export function leaseAgreementSnapshot(
   return rest;
 }
 
+// S16/S36.1 (QA SIT 8 Dec 2026): the lease shows the property and room type in words, not the master code.
+// (The API does not read @nestyk/i18n, so the words of the master codes live here.)
+const PROPERTY_TYPE_WORDS: Record<string, string> = {
+  condo: "คอนโด (Condo)",
+  apartment: "อะพาร์ตเมนต์ (Apartment)",
+  house: "บ้าน (House)",
+};
+const ROOM_TYPE_WORDS: Record<string, string> = {
+  studio: "สตูดิโอ (Studio)",
+  one_bedroom: "1 ห้องนอน (1 Bedroom)",
+  one_bedroom_plus: "1 ห้องนอนพลัส (1 Bedroom Plus)",
+  two_bedroom: "2 ห้องนอน (2 Bedrooms)",
+  three_bedroom: "3 ห้องนอน (3 Bedrooms)",
+  four_bedroom: "4 ห้องนอน (4 Bedrooms)",
+  duplex: "ดูเพล็กซ์ (Duplex)",
+  penthouse: "เพนต์เฮาส์ (Penthouse)",
+};
+export function propertyTypeWords(code: string | null | undefined): string {
+  const key = code?.trim() ?? "";
+  return PROPERTY_TYPE_WORDS[key] ?? key;
+}
+export function roomTypeWords(code: string | null | undefined): string {
+  const key = code?.trim() ?? "";
+  return ROOM_TYPE_WORDS[key] ?? key;
+}
+
+type LayoutRoom = {
+  layout_values?: Array<{ layout?: { code?: string | null } | null; value?: string | null }> | null;
+  room_type?: { bedroom_count?: number | null } | null;
+} | null | undefined;
+
+/** S14/S16 (QA SIT 8 Dec 2026): the room's floor, size, bedrooms and bathrooms from its layout values
+ *  (a rent room keeps the size as `room_size`; a self owner room is read as `area_sqm`). */
+export function roomLayoutFields(room: LayoutRoom): { floor: string; area: string; beds: string; baths: string } {
+  const value = (...codes: string[]) => {
+    for (const code of codes) {
+      const text = room?.layout_values?.find((row) => row.layout?.code === code)?.value?.trim();
+      if (text) return text;
+    }
+    return "";
+  };
+  const bedroomCount = room?.room_type?.bedroom_count;
+  return {
+    floor: value("floor"),
+    area: value("room_size", "area_sqm", "area"),
+    beds: value("bedroom") || (bedroomCount != null ? String(bedroomCount) : ""),
+    baths: value("bathroom"),
+  };
+}
+
 export function pickLeaseRentFromRoom(
   room:
     | {

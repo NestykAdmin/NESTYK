@@ -14,6 +14,7 @@ import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrokerAppointmentInput } from "@nestyk/types";
+import { wrapContractText } from "./contract-pdf-text";
 
 export const BROKER_APPOINTMENT_VERSION = "v1";
 
@@ -34,11 +35,11 @@ type Blank = {
  * Blank slots measured from the template text runs (pdf.js positions + scaled
  * underscore spans) so values sit on the printed underline, not beside labels.
  */
-const SLOTS: Record<BrokerTextField, Blank | Blank[]> = {
+const SLOTS: Record<BrokerTextField, Blank> = {
   // Header lines are vector strokes after the labels (no underscore glyphs).
   documentNo: { x: 385.0, w: 62.0, y: 753.6 },
   issueDate: { x: 492.0, w: 65.0, y: 753.6 },
-  landlordName: { x: 132.2, w: 88.9, y: 649.9 },
+  landlordName: { x: 132.2, w: 99, y: 649.9 },
   landlordFirstName: { x: 0, w: 0, y: 0 },
   landlordLastName: { x: 0, w: 0, y: 0 },
   landlordNationality: { x: 308.4, w: 68.7, y: 649.9 },
@@ -49,10 +50,7 @@ const SLOTS: Record<BrokerTextField, Blank | Blank[]> = {
   brokerContact: { x: 371.2, w: 172.6, y: 610.4 },
   brokerNationality: { x: 146.1, w: 67.0, y: 590.6 },
   brokerId: { x: 320.3, w: 71.0, y: 590.6 },
-  brokerPhone: [
-    { x: 480.1, w: 66.1, y: 590.6 },
-    { x: 415.2, w: 128.8, y: 571.0 },
-  ],
+  brokerPhone: { x: 408, w: 137, y: 571.0 },
   brokerAddress: { x: 130.4, w: 191.6, y: 571.0 },
   propertyLine: { x: 200.9, w: 346.5, y: 551.2 },
   monthlyRent: { x: 147.4, w: 102.4, y: 531.5 },
@@ -209,12 +207,29 @@ export async function createBrokerAppointmentPdf(
     ...commissionBlanks(data),
   };
 
+  // The template repeats the broker's phone on the identity row. Use the contact blank beside the address.
+  page.drawRectangle({ x: 398, y: 587, width: 152, height: 12, color: rgb(1, 1, 1) });
   (Object.keys(SLOTS) as BrokerTextField[]).forEach((key) => {
     const slot = SLOTS[key];
-    if (!Array.isArray(slot) && !slot.w) return;
+    if (!slot.w) return;
     const value = values[key];
-    if (Array.isArray(slot)) slot.forEach((s) => write(value, s));
-    else write(value, slot);
+    if ((key === "landlordName" || key === "landlordSignName") && value) {
+      const clean = value.trim().replace(/\s+/g, " ");
+      let size = slot.size ?? 9;
+      let lines = wrapContractText(clean, (line) => widthOf(line, size) <= slot.w - 2);
+      while (lines.length > 2) {
+        size -= 0.5;
+        lines = wrapContractText(clean, (line) => widthOf(line, size) <= slot.w - 2);
+      }
+      for (const [index, line] of lines.entries()) {
+        const x = slot.align === "center" ? slot.x + (slot.w - widthOf(line, size)) / 2 : slot.x + 1;
+        const spacing = Math.max(8, size + 1);
+        const offset = lines.length === 2 ? (key === "landlordName" ? spacing : 0) - index * spacing : 0;
+        drawShaped(line, x, slot.y + 0.8 + offset, size);
+      }
+    } else {
+      write(value, slot);
+    }
   });
 
   for (const slot of SIGNATURE_SLOTS) {

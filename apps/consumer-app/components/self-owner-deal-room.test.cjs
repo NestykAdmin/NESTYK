@@ -30,7 +30,7 @@ test('the admin room renders its summary and viewing banner without mounting the
   assert.match(webCard, /import '\.\/admin-deal-viewing\.css';/);
   assert.doesNotMatch(adminRoom + webCard, /LeadMatchedRoomBody|AgentRoomDetailModal|fetchAgentRoom/);
   assert.match(shell, /activeTab === 'leadRoom' && activeLead && !isAdminWeb && activeMatch/);
-  assert.match(shell, /startContract: next === 'reservation' \? 'reservation' : null/);
+  assert.match(shell, /startContract: next === 'tenant' \? null : next/);
 });
 
 test('admin deal actions are in the room card while the agent keeps its booking and viewing sheets', () => {

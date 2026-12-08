@@ -268,7 +268,8 @@ export function PartyContractDetail({
     try {
       const doc = await openMyFinancialDocument(contract.id, kind);
       setPreviewTitle(kind === "commission-confirmation" ? tc.reservationTerms.openCommission
-        : kind.endsWith("invoice") ? tc.common.paymentDocuments.invoice : kind.endsWith("receipt") ? tc.common.paymentDocuments.receipt : tc.common.paymentDocuments.paymentSlip);
+        : kind === "deposit-invoice" ? tc.deposit.invoiceTitle : kind === "deposit-receipt" ? tc.deposit.receiptTitle
+        : kind === "invoice" ? tc.common.paymentDocuments.invoice : kind === "receipt" ? tc.common.paymentDocuments.receipt : tc.common.paymentDocuments.paymentSlip);
       setPreviewUrl(doc.url);
     } catch (e) {
       setError(localizedError(e, pc.openDocumentFailed, locale));

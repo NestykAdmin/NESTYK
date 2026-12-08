@@ -185,6 +185,7 @@ export function HandoverCard({
   kind = "move_in",
   refreshKey,
   defaultDate,
+  onSigned,
 }: {
   contractId: number;
   mode: Mode;
@@ -193,6 +194,9 @@ export function HandoverCard({
   refreshKey?: string;
   /** The date the form starts with before anything is saved (the lease start date). */
   defaultDate?: string;
+  /** S26 (QA SIT 8 Dec 2026): a signature was saved, so the screen reads the lease again (the move-in signed by
+   * both makes it active at once). */
+  onSigned?: () => void;
 }) {
   const { theme } = useMobileTheme();
   const { t, locale } = useLocale();
@@ -283,11 +287,12 @@ export function HandoverCard({
   async function submit(image: string) {
     if (!signing || !record) return;
     const body = { party: signing, signaturePng: image, revision: record.revision };
-    await run(
+    const signed = await run(
       () => (mode === "agent" ? signHandoverOnSite(contractId, body) : signMyHandover(contractId, body, kind)),
       hc.signFailed,
       hc.signedNotice,
     );
+    if (signed) onSigned?.();
     // Closed either way: after a refusal the record is read again, and the signer reviews it before signing
     // (a 409 means the content changed since they opened the sheet).
     setSigning(null);

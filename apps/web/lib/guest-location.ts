@@ -2,8 +2,7 @@ import { RAIL_LINES, railStationName, type GuestSearchCriteria } from '@nestyk/f
 
 /**
  * Location search (Mos 20 Nov 2026): the keyword box on the home page and the search page suggests "near me", the
- * areas whose name or places match what was typed. Typed text alone is not a place (Mos 27 Nov 2026): the guest picks
- * from the list, and Enter picks the first suggestion (firstSuggestionGroup). Areas come from the copy
+ * areas whose name or places match what was typed. The guest can also submit the text as a keyword. Areas come from the copy
  * (guest.areaNames, guest.areaInfo) in the page's language, so no API call is needed while typing.
  * Pure helpers: lib/guest-location.test.cjs loads this file bare.
  */
@@ -113,12 +112,9 @@ export function locationPatch(choice: LocationChoice): Partial<Pick<GuestSearchC
   return {};
 }
 
-/** Enter in the place box picks the first suggestion shown, in the list's order: stations, areas, Google places. */
-export function firstSuggestionGroup(counts: { stations: number; areas: number; places: number }): 'station' | 'area' | 'place' | null {
-  if (counts.stations > 0) return 'station';
-  if (counts.areas > 0) return 'area';
-  if (counts.places > 0) return 'place';
-  return null;
+export function keywordLocationPatch(text: string): ReturnType<typeof locationPatch> | null {
+  const keyword = text.trim();
+  return keyword ? { keyword, area: undefined, nearGps: undefined, placeName: undefined, nearMap: undefined } : null;
 }
 
 export interface NearbyRoom {

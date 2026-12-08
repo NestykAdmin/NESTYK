@@ -53,7 +53,7 @@ test('booking from an admin deal starts with the selected client and room and le
   assert.match(screen, /lockSelection=\{!!dealBooking\}/);
   const shell = read('../app/index.tsx');
   assert.match(shell, /const returnTab = dealBooking\?\.returnTab \?\? 'leadRoom';/);
-  assert.match(shell, /openTenantPage\(\{[\s\S]*?startContract: next === 'reservation' \? 'reservation' : null,\s*\}, returnTab\)/);
+  assert.match(shell, /openTenantPage\(\{[\s\S]*?startContract: next === 'tenant' \? null : next,\s*\}, returnTab\)/);
 });
 
 test('steps rail: "step x of 3", picked values with "change", step 3 named like the app sheet', () => {
@@ -66,13 +66,13 @@ test('steps rail: "step x of 3", picked values with "change", step 3 named like 
   assert.match(p, /web\.change/);
 });
 
-test('booked dialog: next step follows email + ID like the app; reservation opens the letter', () => {
+test('booked dialog: both web and app use the same next-document rule', () => {
   const p = page();
-  assert.match(p, /booked\.email && booked\.identityNumber \? c\.continueToLetter : c\.openTenant/);
-  assert.match(p, /onDone\(booked, booked\.email && booked\.identityNumber \? "reservation" : "tenant"\)/);
+  assert.match(p, /nextDocument === "broker_appointment" \? c\.continueToBroker/);
+  assert.match(p, /onDone\(booked, bookedTenantNext\(booked\)\)/);
   assert.match(p, /onDone\(booked, "list"\)/);
   const screen = read('AgentTenantsScreen.tsx');
-  assert.match(screen, /if \(next === "reservation"\) \{\s*setSection\("contracts"\);\s*setContractStart\("reservation"\);/);
+  assert.match(screen, /if \(next === "broker_appointment" \|\| next === "reservation"\) \{\s*setSection\("contracts"\);\s*setContractStart\(next\);/);
 });
 
 test('shell: the create-tenant page folds the main menu to icons; the user can still open it', () => {

@@ -440,9 +440,15 @@ export async function generateFinancialDocument(
   id: number,
   kind: import("@nestyk/types").FinancialDocumentKind,
   input: Partial<import("@nestyk/types").FinancialDocumentInput>,
+  slip?: { uri: string; name: string; mimeType: string; file?: File },
 ): Promise<AgentContract> {
   await ensureAgentSession();
-  return apiPost(`/agent/contracts/${id}/financial-documents/${kind}`, input);
+  if (!slip) return apiPost(`/agent/contracts/${id}/financial-documents/${kind}`, input);
+  // S24 (QA SIT 8 Dec 2026): a booking receipt paid by transfer carries the slip the agent attaches.
+  const form = new FormData();
+  form.append("payload", JSON.stringify(input));
+  await appendFile(form, "file", slip);
+  return postForm(`/agent/contracts/${id}/financial-documents/${kind}`, form);
 }
 
 export async function updateAgentContractDraft(id: number, input: CreateAgentContract, expectedDraftRevision: unknown = null): Promise<AgentContract> {

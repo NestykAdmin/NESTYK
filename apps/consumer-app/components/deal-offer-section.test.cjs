@@ -37,6 +37,8 @@ function harness(file, exportName, props, api) {
     './DesktopFieldGrid': { DesktopFieldGrid: 'field-grid', DesktopGridField: 'grid-field' },
     '@nestyk/ui/native': { tokens: { colors: { brand: { 500: '#ff0' }, danger: '#c00' }, typography: { native: {} } }, useMobileTheme: () => ({ theme: {} }), MobileButton: 'button', MobileInput: 'input' },
     '@nestyk/i18n': { ...i18nMock({ common: { errorGeneric: 'เกิดข้อผิดพลาด' } }), localizedError },
+    '@nestyk/feature-listing': { MoveInDateField: 'date-picker' },
+    '../lib/bill-format': load('../lib/bill-format.ts', require),
     '../lib/deal-offer': rules,
     '../lib/deal-offers-api': api,
   };
@@ -73,7 +75,11 @@ function agent(offers, overrides = {}, props = {}) {
 }
 const buttons = (tree) => tree.filter((n) => n.type === 'button');
 const button = (tree, text) => buttons(tree).find((n) => label(n) === text);
-const input = (tree, key) => tree.find((n) => n.type === 'input' && n.props.label === oc.fields[key]);
+const input = (tree, key) => tree.find((n) => ['input', 'date-picker'].includes(n.type) && n.props.label === oc.fields[key]);
+const setInput = (tree, key, value) => {
+  const field = input(tree, key);
+  (field.props.onChange ?? field.props.onChangeText)(value);
+};
 const texts = (tree) => tree.filter((n) => n.type === 'span').map(label);
 
 test('no offer yet: the agent fills in the terms; the form checks them before creating it for this lead and room', async () => {
@@ -81,6 +87,8 @@ test('no offer yet: the agent fills in the terms; the form checks them before cr
   let tree = await h.settle();
   assert.deepEqual(h.calls, [['list', 7]]);
   assert.equal(h.confirmed.at(-1), false);
+  assert.equal(input(tree, 'startDate').type, 'date-picker');
+  assert.equal(input(tree, 'contractDate').type, 'date-picker');
   assert.ok(texts(tree).includes(oc.intro));
   assert.deepEqual(buttons(tree).map(label), [oc.yes, oc.no, oc.save], 'no send, record or cancel before saving');
   button(tree, oc.save).props.onPress();
@@ -88,7 +96,7 @@ test('no offer yet: the agent fills in the terms; the form checks them before cr
   assert.equal(input(tree, 'monthlyRent').props.error, oc.issues.required);
   assert.equal(h.calls.length, 1, 'nothing sent with issues');
   for (const [key, value] of Object.entries({ monthlyRent: '15000', startDate: '2026-11-01', depositAmount: '30000', contractDate: '2026-10-25', rentDueDay: '1' }))
-    input(h.expand(h.render()), key).props.onChangeText(value);
+    setInput(h.expand(h.render()), key, value);
   tree = h.expand(h.render());
   assert.equal(input(tree, 'monthlyRent').props.error, undefined, 'typing clears the message');
   assert.ok(texts(tree).includes(fillTemplate(oc.reservationAmount, { amount: '15000' })), 'the reservation is 1 month of rent');
@@ -176,7 +184,7 @@ test('a confirmed offer shows its terms and how it was confirmed; it is changed 
   assert.equal(tree.filter((n) => n.type === 'input').length, 0);
   const lines = texts(tree);
   const sc = oc.summary;
-  for (const line of [`${sc.rent}: 15000`, `${sc.term}: ${fillTemplate(sc.termValue, { months: '12', from: '2026-11-01', to: '2027-10-31' })}`, `${sc.reservation}: 15000`,
+  for (const line of [`${sc.rent}: 15,000 ฿`, `${sc.term}: ${fillTemplate(sc.termValue, { months: '12', from: '1 พ.ย. 2026', to: '31 ต.ค. 2027' })}`, `${sc.reservation}: 15,000 ฿`,
     `${sc.grace}: ${sc.none}`, `${sc.coBroke}: Other Agent`, oc.confirmedInApp, oc.locked]) assert.ok(lines.includes(line), line);
   assert.deepEqual(buttons(tree).map(label), [oc.revise.open, oc.cancel]);
   button(tree, oc.cancel).props.onPress();
@@ -220,7 +228,7 @@ test('the landlord sees offers waiting for them on their rooms and confirms the 
   let tree = await h.settle();
   const lines = texts(tree);
   for (const line of [oc.landlordTitle, oc.landlordConfirmedTitle, 'Aria · ห้อง 1201', fillTemplate(oc.landlordTenant, { name: 'Lead A' }),
-    fillTemplate(oc.landlordTenant, { name: 'Lead B' }), oc.landlordConfirmHint, `${oc.summary.rent}: 15000`]) assert.ok(lines.includes(line), line);
+    fillTemplate(oc.landlordTenant, { name: 'Lead B' }), oc.landlordConfirmHint, `${oc.summary.rent}: 15,000 ฿`]) assert.ok(lines.includes(line), line);
   assert.deepEqual(buttons(tree).map(label), [oc.landlordConfirm], 'only the waiting offer can be confirmed');
   button(tree, oc.landlordConfirm).props.onPress();
   for (let i = 0; i < 3; i++) await h.tick();
@@ -240,7 +248,7 @@ test('the landlord\'s confirmation refused (the agent changed the terms): the re
   tree = h.expand(h.render());
   assert.deepEqual(h.calls.map((c) => c[0]), ['list', 'confirm', 'list']);
   assert.ok(texts(tree).includes('ข้อเสนอถูกแก้ไขแล้ว กรุณาเปิดใหม่ก่อนดำเนินการ'));
-  assert.ok(texts(tree).includes(`${oc.summary.rent}: 15500`), 'the latest terms are shown');
+  assert.ok(texts(tree).includes(`${oc.summary.rent}: 15,500 ฿`), 'the latest terms are shown');
 });
 
 test('a landlord with no offer sees nothing', async () => {
@@ -288,7 +296,7 @@ test('D2 round 2: the agent changes a confirmed offer: the terms, a reason and h
   assert.ok(texts(tree).includes(rv.done));
   assert.deepEqual(h.revised.map((o) => [o.revision, o.monthlyRent]), [[3, '14000']], 'the contract screen is told to read the documents again');
   assert.equal(tree.find((n) => n.type === 'input' && n.props.label === rv.reason), undefined, 'closed after saving');
-  assert.ok(texts(tree).includes(`${oc.summary.rent}: 14000`));
+  assert.ok(texts(tree).includes(`${oc.summary.rent}: 14,000 ฿`));
   assert.equal(h.confirmed.at(-1), true, 'still confirmed');
 });
 
@@ -309,7 +317,7 @@ test('D2 round 2: a refused change shows the app\'s own reason and keeps what th
     assert.deepEqual(h.revised, []);
     button(tree, rv.cancel).props.onPress();
     tree = h.expand(h.render());
-    assert.ok(texts(tree).includes(`${oc.summary.rent}: 15000`), `${code}: closing shows the saved offer`);
+    assert.ok(texts(tree).includes(`${oc.summary.rent}: 15,000 ฿`), `${code}: closing shows the saved offer`);
   }
 });
 
@@ -358,6 +366,6 @@ test('D2 round 2: on the contract screen ("deal" mode) only a confirmed offer sh
   }
   const h = agent([offer({ status: 'confirmed', confirmationChannel: 'app' })], {}, { mode: 'deal' });
   const tree = await h.settle();
-  assert.ok(texts(tree).includes(`${oc.summary.rent}: 15000`));
+  assert.ok(texts(tree).includes(`${oc.summary.rent}: 15,000 ฿`));
   assert.deepEqual(buttons(tree).map(label), [rv.open]);
 });

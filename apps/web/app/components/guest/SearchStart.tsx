@@ -6,7 +6,7 @@ import { useLocale } from '../GuestLocaleProvider';
 import { isRentPreset } from '@nestyk/feature-search';
 import { useRouter } from '../../../i18n/navigation';
 import { BEDROOM_CHOICES, findStartType, HOME_PROPERTY_TYPES, homeSearchHref, type HomeSearchInput } from '../../../lib/guest-home';
-import { locationPatch, type LocationChoice } from '../../../lib/guest-location';
+import { keywordLocationPatch, locationPatch, type LocationChoice } from '../../../lib/guest-location';
 import { keyboardOffset } from '../../../lib/guest-keyboard';
 import { addRecentSearch, FIND_FROM_SITE, parseRecentSearches, RECENT_KEY, recentSearchLabel, type RecentSearch } from '../../../lib/guest-recent';
 import { RENT_PRESET_CHOICES, presetLabel, priceRangeLabel, type PriceWords } from '../../../lib/guest-search';
@@ -202,12 +202,13 @@ export function SearchStart() {
     saveRecent(next);
     navigate(homeSearchHref(input));
   };
-  const submit = () => {
-    if (!place) {
+  const submit = (text = keyword) => {
+    const location = place ? locationPatch(place) : keywordLocationPatch(text);
+    if (!location) {
       openPlaceBox(`${id}-place`);
       return;
     }
-    open({ ...locationPatch(place), type: type || undefined, minPrice: price.minPrice, maxPrice: price.maxPrice, bedrooms: bedrooms || undefined });
+    open({ ...location, type: type || undefined, minPrice: price.minPrice, maxPrice: price.maxPrice, bedrooms: bedrooms || undefined });
   };
   const clearAll = () => {
     setKeyword('');
@@ -376,6 +377,7 @@ export function SearchStart() {
             setPlace(null);
           }}
           onPick={pickLocation}
+          onSubmitKeyword={submit}
           picked={place !== null}
           placeholder={copy.search.keywordPlaceholder}
           inputClassName="nk-input nk-input--icon"
@@ -404,9 +406,9 @@ export function SearchStart() {
         <button
           type="button"
           className="nk-btn nk-btn--primary nk-find__go"
-          onClick={submit}
-          disabled={!place}
-          aria-describedby={place ? undefined : `${id}-need`}
+          onClick={() => submit()}
+          disabled={!place && !keyword.trim()}
+          aria-describedby={place || keyword.trim() ? undefined : `${id}-need`}
           data-testid="find.submit"
         >
           {find.showRooms}

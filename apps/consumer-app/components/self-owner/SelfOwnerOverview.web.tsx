@@ -1,3 +1,4 @@
+import { fillTemplate } from "@nestyk/i18n";
 import React, { useId } from "react";
 import { useLocale } from "@nestyk/i18n";
 import { MobileIcon, tokens, useMobileTheme } from "@nestyk/ui/native";
@@ -171,7 +172,7 @@ export function SelfOwnerOverview({ snapshot, deletionScheduledFor, onOpenRooms,
               <div className="sov-head-aside">
                 {!isReady(snapshot.rooms.status) ? null : (
                   <p className="sov-counts">
-                    <span>{interpolate(copy.roomCount, { n: rooms.total })}</span>
+                    <span>{fillTemplate(copy.roomCount, { n: rooms.total })}</span>
                     <span className="sov-count-occupied">{interpolate(copy.occupiedCount, { n: rooms.occupied })}</span>
                     <span>{interpolate(copy.vacantCount, { n: rooms.vacant })}</span>
                   </p>

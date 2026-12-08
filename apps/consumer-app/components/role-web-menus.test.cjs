@@ -99,6 +99,7 @@ test('self owner "rooms and listings" is a group with view rooms and add room', 
   const calls = [];
   const listings = (tab) => selfOwnerWebNavSections(copy, tab, (next) => calls.push(next))[0].items[1];
   const group = listings('createListing');
+  assert.equal(group.navigateOnExpand, true);
   assert.deepEqual(group.children.map((c) => [c.id, c.label]), [['rooms', 'View rooms'], ['add', 'Add room']]);
   assert.equal(group.active, true);
   assert.deepEqual(group.children.map((c) => !!c.active), [false, true]);

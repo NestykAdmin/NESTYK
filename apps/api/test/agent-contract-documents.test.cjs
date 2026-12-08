@@ -5,7 +5,7 @@ const ts = require('typescript');
 require('reflect-metadata');
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(require('node:fs').readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, emitDecoratorMetadata: true, esModuleInterop: true }, fileName: filename }).outputText, filename);
 const { ContractDocumentStorageService } = require('../src/agent/contracts/contract-document-storage.service.ts');
-const { AgentContractsService } = require('../src/agent/contracts/agent-contracts.service.ts');
+const { AgentContractsService, documentRoom } = require('../src/agent/contracts/agent-contracts.service.ts');
 const { AgentContractsController } = require('../src/agent/contracts/agent-contracts.controller.ts');
 const { createReservationMock, stampReservationSignatures } = require('../src/agent/contracts/reservation-pdf.ts');
 const { PDFDocument, PDFName, PDFDict } = require('pdf-lib');
@@ -14,7 +14,7 @@ const { LeaseContractEntity } = require('../src/entities/lease-contract.entity.t
 const { AgreementSignatureEntity } = require('../src/entities/agreement-signature.entity.ts');
 const { DealOfferEntity } = require('../src/entities/deal-offer.entity.ts');
 const { AgreementDocumentEntity } = require('../src/entities/agreement-document.entity.ts');
-const { emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
+const { emptyLeaseAgreement, propertyTypeWords, roomTypeWords, roomLayoutFields } = require('../src/agent/contracts/lease-agreement.ts');
 const { AuthService } = require('../src/auth/auth.service.ts');
 const { Module } = require('@nestjs/common');
 const { NestFactory } = require('@nestjs/core');
@@ -657,4 +657,18 @@ test('long lease clauses and renewal changes remain in the signed PDF on a conti
     const resources = signed.getPage(expectedPages - 1).node.Resources().lookup(PDFName.of('XObject'), PDFDict);
     assert.equal(resources.keys().length, 2);
   }
+});
+
+test('QA SIT 8 Dec 2026: room words, layout fields and the document room fallback', () => {
+  assert.equal(propertyTypeWords('condo'), 'คอนโด (Condo)');
+  assert.equal(propertyTypeWords('loft'), 'loft');
+  assert.equal(roomTypeWords('studio'), 'สตูดิโอ (Studio)');
+  assert.equal(roomTypeWords(null), '');
+  const room = { layout_values: [{ layout: { code: 'floor' }, value: ' 5 ' }, { layout: { code: 'room_size' }, value: '32' }, { layout: { code: 'bathroom' }, value: '1' }], room_type: { bedroom_count: 0 } };
+  assert.deepEqual(roomLayoutFields(room), { floor: '5', area: '32', beds: '0', baths: '1' });
+  assert.deepEqual(roomLayoutFields(null), { floor: '', area: '', beds: '', baths: '' });
+  // S10: a room saved without a number shows the lease house number, else the reservation letter unit.
+  assert.equal(documentRoom({ leaseAgreement: { houseNo: ' 88/1 ' }, reservationLetter: { unitNo: 'J1-501' } }), '88/1');
+  assert.equal(documentRoom({ leaseAgreement: { houseNo: '' }, reservationLetter: { unitNo: 'J1-501' } }), 'J1-501');
+  assert.equal(documentRoom(null), '');
 });

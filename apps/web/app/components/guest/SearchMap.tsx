@@ -253,7 +253,7 @@ export function SearchMap({
             onClose={() => setSelected(null)}
           />
         ) : null}
-        <button type="button" className="nk-map-handle" onClick={toCards} data-testid="searchMap.showList">
+        <button type="button" className="nk-map-handle" aria-label={copy.map.back} onClick={toCards} data-testid="searchMap.showList">
           <span className="nk-map-handle__grip" aria-hidden="true" />
           {fillTemplate(copy.map.showList, { count: count.toLocaleString('en-US') })}
         </button>

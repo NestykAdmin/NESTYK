@@ -1,3 +1,4 @@
+import { useLocale } from "@nestyk/i18n";
 import React from 'react';
 import {
   View,
@@ -68,8 +69,9 @@ export const MobileSectionHeader: React.FC<MobileSectionHeaderProps> = ({
   actionDisabled = false,
   onSearchPress,
   searchActive = false,
-  searchAccessibilityLabel = 'Search',
+  searchAccessibilityLabel,
 }) => {
+  const { t } = useLocale();
   const { theme, isDark } = useMobileTheme();
   const ink = theme.screenTitle || tokens.colors.primary;
   const isBack = leading === 'back';
@@ -87,7 +89,7 @@ export const MobileSectionHeader: React.FC<MobileSectionHeaderProps> = ({
         disabled={isBack ? backDisabled : false}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={isBack ? 'Back' : 'Menu'}
+        accessibilityLabel={isBack ? t.agent.tenants.back : t.mobile.profile.navigation}
         accessibilityState={{ disabled: isBack ? backDisabled : false }}
         {...(Platform.OS === 'android'
           ? { android_ripple: { color: 'rgba(0,0,0,0.08)', borderless: true, radius: 22 } }
@@ -177,7 +179,7 @@ export const MobileSectionHeader: React.FC<MobileSectionHeaderProps> = ({
                 onPress={onSearchPress}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel={searchAccessibilityLabel}
+                accessibilityLabel={searchAccessibilityLabel ?? t.guest.search.submit}
                 accessibilityState={{ selected: searchActive }}
                 {...(Platform.OS === 'android'
                   ? { android_ripple: { color: 'rgba(0,0,0,0.08)', borderless: true, radius: 22 } }

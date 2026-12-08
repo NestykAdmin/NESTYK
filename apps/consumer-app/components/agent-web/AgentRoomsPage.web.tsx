@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MobileIcon, useMobileTheme, type AppIconName } from "@nestyk/ui/native";
-import { localizedError, useLocale } from "@nestyk/i18n";
+import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import { formatBedroomDisplay } from "@nestyk/feature-listing";
 import { fetchMyAgentListings, type AgentListingCard } from "../../lib/agent-listings-api";
 import {
@@ -433,7 +433,7 @@ export function AgentRoomsPage({ reloadToken, onReloadSettled, onAddRoom }: Agen
           </div>
         ) : null}
         <span className="awr-count" aria-live="polite">
-          {status === "ready" ? copy.results.replace("{count}", total.toLocaleString(localeTag)) : " "}
+          {status === "ready" ? fillTemplate(copy.results, { count: total.toLocaleString(localeTag) }) : " "}
         </span>
         <div className="awr-view" role="group" aria-label={`${web.viewTable} / ${web.viewCards}`}>
           {viewButton("table", "list-rows", web.viewTable)}

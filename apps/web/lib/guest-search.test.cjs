@@ -246,13 +246,11 @@ test('filterSummaries gives the button text of each filter dropdown', () => {
   });
 });
 
-// Mos 27 Nov 2026: the search page needs a place picked from the list (an area, a station, a Google place, "near me"
-// or a map area). Typed text alone is not a place, and no place sends the guest back to the home page.
-test('hasSearchPlace: an area, a position or a station is a place; a keyword or filters alone are not', () => {
-  for (const qs of ['area=sukhumvit', 'lat=13.7&lng=100.5', 'lat=13.7466&lng=100.5393&r=3&place=Central%20World', 'view=map&lat=13.74&lng=100.56&r=2.3&near=map', 'st=BTS&station=%E0%B8%AD%E0%B9%82%E0%B8%A8%E0%B8%81']) {
+test('hasSearchPlace: a location or a keyword is enough; filters alone are not', () => {
+  for (const qs of ['q=%E0%B8%AA%E0%B8%B5%E0%B8%A5%E0%B8%A1', 'area=sukhumvit', 'lat=13.7&lng=100.5', 'lat=13.7466&lng=100.5393&r=3&place=Central%20World', 'view=map&lat=13.74&lng=100.56&r=2.3&near=map', 'st=BTS&station=%E0%B8%AD%E0%B9%82%E0%B8%A8%E0%B8%81']) {
     assert.equal(search.hasSearchPlace(parse(qs)), true, qs);
   }
-  for (const qs of ['', 'q=%E0%B8%AA%E0%B8%B5%E0%B8%A5%E0%B8%A1', 'type=condo&min=10000', 'st=BTS', 'view=map', 'mode=buy']) {
+  for (const qs of ['', 'q=%20%20', 'type=condo&min=10000', 'st=BTS', 'view=map', 'mode=buy']) {
     assert.equal(search.hasSearchPlace(parse(qs)), false, qs || '(empty)');
   }
 });

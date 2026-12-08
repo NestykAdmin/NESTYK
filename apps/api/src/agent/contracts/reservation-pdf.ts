@@ -37,7 +37,7 @@ type Blank = {
  * Letter size: 612 × 792. Keep printed underscores; draw values on top.
  */
 const SLOTS: Record<TextField, Blank> = {
-  documentNo: { x: 407.0, w: 38.0, y: 708.4 },
+  documentNo: { x: 401.5, w: 52.5, y: 708.4 },
   issueDate: { x: 505.0, w: 44.0, y: 708.4 },
   tenantName: { x: 168.0, w: 185.0, y: 646.3 },
   tenantFirstName: { x: 0, w: 0, y: 0 },
@@ -279,7 +279,14 @@ export async function createReservationLetterPdf(
   page.drawRectangle({ x: 59, y: 32, width: 488, height: 15, color: rgb(1, 1, 1) });
   (Object.keys(SLOTS) as TextField[]).forEach((key) => {
     if (key === "paymentMethod") return;
-    write(values[key], SLOTS[key]);
+    if (key === "documentNo" && values.documentNo) {
+      const slot = SLOTS.documentNo;
+      const no = values.documentNo.trim();
+      const size = Math.min(8.5, (slot.w - 2) / widthOf(no, 1));
+      drawShaped(no, slot.x + 1, slot.y + 0.9, size);
+    } else {
+      write(values[key], SLOTS[key]);
+    }
   });
 
   if (data.applyToAdvance) mark(CHECKS.applyToAdvance);

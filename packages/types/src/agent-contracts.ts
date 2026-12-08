@@ -330,6 +330,8 @@ export interface AgreementSignatureLogEntry {
   party: AgreementSignatureParty;
   channel: AgreementSignatureChannel;
   signedAt: string;
+  /** Short-lived URL for the witness signature, visible to the deal operator. */
+  signatureUrl?: string;
   /** The name to show: the name typed for a witness without an account, otherwise the account that pressed sign. */
   signedBy: string | null;
 }

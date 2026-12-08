@@ -713,7 +713,7 @@ export function AppHomeScreen() {
     openTenantPage({
       tenantId: tenant.id,
       tenant,
-      startContract: next === 'reservation' ? 'reservation' : null,
+      startContract: next === 'tenant' ? null : next,
     }, returnTab);
   };
 
@@ -1834,6 +1834,7 @@ export function AppHomeScreen() {
           <MobileServiceCatalogBody
             currentRole={activeRole}
             activeTickets={MOCK_SERVICE_TICKETS}
+            sampleTickets
             onRequestService={(cat) =>
               Alert.alert(t.mobile.demoAlerts.serviceRequestTitle, t.mobile.demoAlerts.serviceRequested.replace('{category}', t.services[cat]))
             }
@@ -1957,6 +1958,11 @@ export function AppHomeScreen() {
           <MobileCreateListingWizardBody
             config={defaultAgentListingConfig}
             backHandlerRef={createListingBackRef}
+            onAbandonUnsaved={goBackFromSecondary}
+            confirmLeave={Platform.OS === 'web' ? (discard) => {
+              const copy = t.agent.createRoom;
+              if (window.confirm(`${copy.setupUnsavedLeaveTitle}\n\n${copy.setupUnsavedLeaveBody}`)) discard();
+            } : undefined}
             onHeaderTitleChange={setCreateListingHeaderTitle}
             pickPhotos={pickRoomPhotos}
             uploadPhoto={uploadRoomPhoto}
@@ -2442,7 +2448,7 @@ export function AppHomeScreen() {
                 openTenantPage({
                   tenantId: tenant.id,
                   tenant,
-                  startContract: next === 'reservation' ? 'reservation' : null,
+                  startContract: next === 'tenant' ? null : next,
                 })
               }
               onOpenTenant={(tenantId) => openTenantPage({ tenantId })}

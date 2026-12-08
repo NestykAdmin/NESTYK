@@ -1,5 +1,5 @@
 // Location search (Mos 20 Nov 2026): the keyword box suggests "near me" and areas whose name or places match. Since
-// Mos 27 Nov 2026 typed text is not a place: the guest picks from the list (Enter picks the first suggestion). Areas come from the copy (guest.areaNames / guest.areaInfo) in the page's language.
+// SIT S02 also allows free-text search when the guest does not select a suggestion.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -65,12 +65,11 @@ test('text with no area match offers only "near me"', () => {
   assert.deepEqual(loc.locationSuggestions('Ideo Mobi', areas), [{ kind: 'nearMe' }]);
 });
 
-// Enter in the box picks the first suggestion shown, in the list order: stations, areas, then Google places.
-test('Enter picks the first group that has a suggestion, or nothing', () => {
-  assert.equal(loc.firstSuggestionGroup({ stations: 2, areas: 1, places: 3 }), 'station');
-  assert.equal(loc.firstSuggestionGroup({ stations: 0, areas: 1, places: 3 }), 'area');
-  assert.equal(loc.firstSuggestionGroup({ stations: 0, areas: 0, places: 3 }), 'place');
-  assert.equal(loc.firstSuggestionGroup({ stations: 0, areas: 0, places: 0 }), null);
+test('free-text submission clears the old location and ignores whitespace', () => {
+  assert.deepEqual(loc.keywordLocationPatch('  Phaya Thai  '), {
+    keyword: 'Phaya Thai', area: undefined, nearGps: undefined, placeName: undefined, nearMap: undefined,
+  });
+  assert.equal(loc.keywordLocationPatch('  '), null);
 });
 
 // Room page "ดูทั้งหมด" under nearby rooms: a search with a place (Mos 27 Nov 2026), never the district as typed text.
@@ -198,11 +197,10 @@ test('the search bar shows the label and its icon; ✕ empties the box without d
   assert.match(bar, /picked=\{text === label\.text && label\.kind !== 'none'\}/);
 });
 
-test('the box never turns typed text into a search: Enter picks the first suggestion, no match says so', () => {
+test('Enter submits typed text unless the guest has highlighted a suggestion; no match says so', () => {
   const box = read('app/components/guest/LocationCombobox.tsx');
-  assert.doesNotMatch(box, /kind: 'keyword'|location\.keyword|searchFor/);
-  assert.match(box, /firstSuggestionGroup\(\{ stations: stations\.length, areas: areaItems\.length, places: places\.length \}\)/);
-  assert.match(box, /if \(event\.key === 'Enter' && !event\.nativeEvent\.isComposing && !picked && !event\.currentTarget\.getAttribute\('aria-activedescendant'\)\) \{\s*event\.preventDefault\(\);\s*pickFirst\(\);/);
+  assert.ok(box.includes("event.currentTarget.getAttribute('aria-activedescendant')) return"));
+  assert.match(box, /if \(!picked && value\.trim\(\) && view === 'list'\) \{[\s\S]*?onSubmitKeyword\(value\);/);
   assert.match(box, /data-testid="location\.noMatch"/);
   assert.match(box, /export function openPlaceBox\(inputId: string\)/);
   for (const lang of ['th', 'en', 'ja', 'zh']) {

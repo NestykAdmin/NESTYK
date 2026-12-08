@@ -102,6 +102,7 @@ export function selfOwnerWebNavSections(
         overview(copy, activeTab === "dashboard", () => onSelect("dashboard")),
         {
           id: "listings",
+          navigateOnExpand: true,
           icon: "buildings",
           label: o.listings,
           active: activeTab === "listingRoom" || activeTab === "createListing",

@@ -5,6 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
 
+const { fillTemplate } = require('../src/template.ts');
 const dir = path.join(__dirname, '../src/locales/guest');
 const LOCALES = { en: 'guestEn', th: 'guestTh', ja: 'guestJa', zh: 'guestZh' };
 const copies = Object.fromEntries(Object.entries(LOCALES).map(([code, name]) => [code, require(path.join(dir, `${code}.ts`))[name]]));
@@ -13,7 +14,8 @@ const copies = Object.fromEntries(Object.entries(LOCALES).map(([code, name]) => 
 function flatten(obj, prefix = '', out = {}) {
   for (const [key, value] of Object.entries(obj)) {
     const id = prefix ? `${prefix}.${key}` : key;
-    if (value && typeof value === 'object') flatten(value, id, out);
+    if (value && typeof value === 'object' && 'one' in value && 'other' in value) out[id] = value.other;
+    else if (value && typeof value === 'object') flatten(value, id, out);
     else out[id] = value;
   }
   return out;
@@ -56,7 +58,7 @@ test('labels the shared formatters need are present', () => {
     assert.match(copy.results.titleType, /\{type\}/);
     assert.match(copy.results.titleTypeNearTransit, /\{type\}/);
     assert.match(copy.results.titleKeyword, /\{keyword\}/);
-    assert.match(copy.results.showResults, /\{count\}/);
+    assert.match(fillTemplate(copy.results.showResults, {}), /\{count\}/);
     assert.match(copy.results.filtersCount, /\{count\}/);
     assert.match(copy.results.durationChip, /\{count\}/);
     assert.match(copy.results.priceFromChip, /\{min\}/);
@@ -133,11 +135,18 @@ test('area pages: every API area has places, a highlight and a tenants text in e
       }
     }
     for (const key of ['title', 'linesLabel', 'statRooms', 'statPrice', 'searchCta', 'fitTitle', 'roomsTitle', 'seeAllRooms', 'otherAreas', 'seeAllAreas', 'emptyTitle', 'emptyBody', 'metaDescription', 'listTitle', 'listMeta', 'listSubtitle', 'groupBangkok', 'groupProvince', 'provinceSubtitle', 'seeAllZones', 'filterChip']) {
-      assert.ok(copy.areaPage?.[key]?.trim(), `${code} areaPage.${key}`);
+      assert.ok(copy.areaPage?.[key] && fillTemplate(copy.areaPage[key], {}).trim(), `${code} areaPage.${key}`);
     }
     assert.match(copy.areaPage.title, /\{name\}/, `${code} areaPage.title`);
-    assert.match(copy.areaPage.seeAllRooms, /\{count\}/, `${code} areaPage.seeAllRooms`);
+    assert.match(fillTemplate(copy.areaPage.seeAllRooms, {}), /\{count\}/, `${code} areaPage.seeAllRooms`);
     assert.match(copy.areaPage.filterChip, /\{name\}/, `${code} areaPage.filterChip`);
     assert.match(copy.areaPage.metaDescription, /\{name\}/, `${code} areaPage.metaDescription`);
   }
+});
+
+test('English room counts choose singular at one and retain the plural for zero and larger counts', () => {
+  assert.equal(fillTemplate(copies.en.results.found, { count: 0 }), '0 rooms found');
+  assert.equal(fillTemplate(copies.en.results.found, { count: 1 }), '1 room found');
+  assert.equal(fillTemplate(copies.en.results.found, { count: '2,000' }), '2,000 rooms found');
+  assert.equal(fillTemplate(copies.th.results.found, { count: 1 }), copies.th.results.found.replace('{count}', '1'));
 });

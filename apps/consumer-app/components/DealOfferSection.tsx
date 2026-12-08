@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MoveInDateField } from "@nestyk/feature-listing";
 import { DesktopFieldGrid, DesktopGridField } from "./DesktopFieldGrid";
 import { ActivityIndicator, Text, View } from "react-native";
 import { MobileButton, MobileInput, tokens, useMobileTheme } from "@nestyk/ui/native";
+import { billFormatters, isCalendarDay } from "../lib/bill-format";
 import type { DealOffer, DealOfferConfirmationMethod, DealOfferDefaults, DealOfferRevision } from "@nestyk/types";
 import { fillTemplate, localizedError, useLocale } from "@nestyk/i18n";
 import {
@@ -35,19 +37,22 @@ const METHODS: readonly DealOfferConfirmationMethod[] = ["phone", "line", "in_pe
 /** D2: the terms of an offer as read-only lines (the agent's confirmed offer, and the landlord's list). */
 export function DealOfferSummary({ offer }: { offer: DealOffer }) {
   const { theme } = useMobileTheme();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const oc = t.contracts.offer;
   const sc = oc.summary;
+  const fmt = billFormatters(locale);
+  const date = (value: string) => isCalendarDay(value) ? fmt.date(value) : sc.none;
+  const amount = (value: string) => value.trim() && Number.isFinite(Number(value)) ? fmt.amount(Number(value)) : sc.none;
   const text = { color: theme.textSecondary, fontFamily: tokens.typography.native.body, fontSize: 14, lineHeight: 22 };
   const rows: Array<[string, string]> = [
-    [sc.rent, offer.monthlyRent],
-    [sc.term, fillTemplate(sc.termValue, { months: String(offer.termMonths), from: offer.startDate, to: offer.endDate })],
-    [sc.reservation, offer.reservationAmount],
-    [sc.deposit, offer.depositAmount],
-    [sc.contractDate, offer.contractDate],
+    [sc.rent, amount(offer.monthlyRent)],
+    [sc.term, fillTemplate(sc.termValue, { months: String(offer.termMonths), from: date(offer.startDate), to: date(offer.endDate) })],
+    [sc.reservation, amount(offer.reservationAmount)],
+    [sc.deposit, amount(offer.depositAmount)],
+    [sc.contractDate, date(offer.contractDate)],
     [sc.due, fillTemplate(sc.dueValue, { day: String(offer.rentDueDay) })],
     [sc.grace, offer.graceDay == null ? sc.none : fillTemplate(sc.graceValue, { day: String(offer.graceDay) })],
-    [sc.lateFee, offer.lateFeePerDay ?? sc.none],
+    [sc.lateFee, offer.lateFeePerDay == null ? sc.none : amount(offer.lateFeePerDay)],
     [sc.notice, fillTemplate(sc.noticeValue, { days: String(offer.renewalNoticeDays) })],
     // The landlord's view has no agent name (deal-offers.service.ts landlordDealOffer).
     [sc.coBroke, offer.coBroke ? offer.coBrokeAgentName || oc.yes : oc.no],
@@ -277,10 +282,23 @@ export function DealOfferSection({
       value={form[key]}
       onChangeText={(value) => setField(key, value)}
       keyboardType={numeric ? "decimal-pad" : undefined}
-      placeholder={key === "startDate" || key === "contractDate" ? "2026-11-01" : key === "renewalNoticeDays" ? "30" : undefined}
+      placeholder={key === "renewalNoticeDays" ? "30" : undefined}
       maxLength={key === "coBrokeAgentName" ? 120 : 20}
       editable={!off}
       error={issue(key)}
+    />
+  );
+  const dateInput = (key: "startDate" | "contractDate") => (
+    <MoveInDateField
+      label={oc.fields[key]}
+      value={isCalendarDay(form[key]) ? form[key] : ""}
+      onChange={(value) => setField(key, value)}
+      accentColor={tokens.colors.brand[500]}
+      locale={locale}
+      closeLabel={t.common.cancel}
+      disabled={off}
+      error={issue(key)}
+      allowPast
     />
   );
   const status = offer?.status ?? "draft";
@@ -294,9 +312,9 @@ export function DealOfferSection({
         ) : null}
       </DesktopGridField>
       <DesktopGridField>{input("termMonths", true)}</DesktopGridField>
-      <DesktopGridField>{input("startDate")}</DesktopGridField>
+      <DesktopGridField>{dateInput("startDate")}</DesktopGridField>
       <DesktopGridField>{input("depositAmount", true)}</DesktopGridField>
-      <DesktopGridField>{input("contractDate")}</DesktopGridField>
+      <DesktopGridField>{dateInput("contractDate")}</DesktopGridField>
       <DesktopGridField>{input("rentDueDay", true)}</DesktopGridField>
       <DesktopGridField>{input("graceDay", true)}</DesktopGridField>
       <DesktopGridField>{input("lateFeePerDay", true)}</DesktopGridField>

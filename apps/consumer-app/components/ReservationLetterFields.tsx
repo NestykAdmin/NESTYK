@@ -227,7 +227,10 @@ export function ReservationLetterFields({
   step = 0,
   onStepChange,
   lockedKeys,
+  roomLandlord,
 }: {
+  /** S14 (QA SIT 8 Dec 2026): the landlord came from the room's owner, so the agent cannot pick another person. */
+  roomLandlord?: boolean;
   step?: number;
   onStepChange?: (step: number) => void;
   /** D2: numbers fixed by the offer the landlord confirmed (the API sets them whatever is typed). */
@@ -308,10 +311,13 @@ export function ReservationLetterFields({
     identityNumber: string;
     nationality: string;
   }) => {
+    // S14: a landlord saved with one name only still fills the first and last name fields.
+    const [firstWord = "", ...otherWords] = owner.name.trim().split(/\s+/);
+    const split = !owner.firstName.trim() && !owner.lastName.trim();
     onChange({
       ...value,
-      landlordFirstName: owner.firstName,
-      landlordLastName: owner.lastName,
+      landlordFirstName: split ? firstWord : owner.firstName,
+      landlordLastName: split ? otherWords.join(" ") : owner.lastName,
       landlordName: owner.name,
       landlordPhone: owner.phone,
       landlordEmail: owner.email,
@@ -371,7 +377,12 @@ export function ReservationLetterFields({
         value={value[field.key]}
         onChangeText={(text) => set(field.key, text)}
         placeholder={field.placeholder}
-        editable={!disabled && !field.locked && !lockedKeys?.includes(field.key)}
+        editable={
+          !disabled &&
+          !field.locked &&
+          !lockedKeys?.includes(field.key) &&
+          !(roomLandlord && (field.key === "landlordFirstName" || field.key === "landlordLastName"))
+        }
         multiline={field.multiline}
         keyboardType={
           field.email
@@ -496,21 +507,27 @@ export function ReservationLetterFields({
           {card(
             rc.landlord,
             <>
-              <MobileInput
-                label={rc.searchLandlord}
-                value={ownerQuery}
-                onChangeText={setOwnerQuery}
-                placeholder={rc.searchPlaceholder}
-                editable={!disabled}
-              />
-              <Pressable
-                accessibilityRole="button"
-                disabled={disabled}
-                onPress={addLandlord}
-                style={chipStyle(false)}
-              >
-                <Text style={title}>{rc.addLandlord}</Text>
-              </Pressable>
+              {roomLandlord ? (
+                <Text style={muted}>{rc.roomLandlord}</Text>
+              ) : (
+                <>
+                  <MobileInput
+                    label={rc.searchLandlord}
+                    value={ownerQuery}
+                    onChangeText={setOwnerQuery}
+                    placeholder={rc.searchPlaceholder}
+                    editable={!disabled}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    onPress={addLandlord}
+                    style={chipStyle(false)}
+                  >
+                    <Text style={title}>{rc.addLandlord}</Text>
+                  </Pressable>
+                </>
+              )}
               {!!ownerSearchError && (
                 <Text style={{ color: tokens.colors.error }}>
                   {ownerSearchError}
@@ -530,7 +547,7 @@ export function ReservationLetterFields({
                   </Text>
                 </Pressable>
               ))}
-              {landlordOpen ? (
+              {landlordOpen || roomLandlord ? (
                 fields(LANDLORD_FIELDS)
               ) : (
                 <Text style={muted}>{rc.pickLandlord}</Text>

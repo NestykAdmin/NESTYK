@@ -44,8 +44,9 @@ export interface AgentTenantBill {
 }
 export interface AgentTenantPayment {
   id: string;
-  kind: "rent" | "reservation";
-  /** Rent period (`YYYY-MM`); null for the reservation fee. */
+  /** S25 (QA SIT 8 Dec 2026): the security deposit received with a receipt is a payment too. */
+  kind: "rent" | "reservation" | "deposit";
+  /** Rent period (`YYYY-MM`); null for the reservation fee and the deposit. */
   period: string | null;
   amount: number;
   paidAt: string;

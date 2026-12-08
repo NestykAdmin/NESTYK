@@ -23,14 +23,15 @@ test('calendar web words exist in all four languages and in the types', () => {
     const block = s.slice(s.indexOf('\n    calendar: {'), s.indexOf('\n    tenants: {'));
     const web = block.slice(block.indexOf('\n      web: {'));
     assert.ok(block.includes('\n      web: {'), `${lang}: agent.calendar.web`);
-    for (const key of WEB_KEYS) assert.match(web, new RegExp(`\\n        ${key}: '[^']+',`), `${lang}.${key}`);
-    for (const key of ['dayTitle', 'monthCount', 'moreCount']) assert.match(web, new RegExp(`\\n        ${key}: '[^']*\\{count\\}`), `${lang}.${key} {count}`);
+    for (const key of WEB_KEYS.filter((key) => key !== 'monthCount')) assert.match(web, new RegExp(`\\n        ${key}: '[^']+',`), `${lang}.${key}`);
+    assert.match(web, /\n        monthCount: [^\n]+\{count\}/);
+    for (const key of ['dayTitle', 'moreCount']) assert.match(web, new RegExp(`\\n        ${key}: '[^']*\\{count\\}`), `${lang}.${key} {count}`);
     assert.match(web, /\n        viewingOf: '[^']*\{room\}/, `${lang}.viewingOf {room}`);
   }
   const types = fs.readFileSync(path.join(root, 'packages/i18n/src/types.ts'), 'utf8');
   const block = types.slice(types.indexOf('\n    calendar: {'));
   const web = block.slice(block.indexOf('\n      web: {'), block.indexOf('\n      };'));
-  for (const key of WEB_KEYS) assert.match(web, new RegExp(`\\n        ${key}: string;`), `types.${key}`);
+  for (const key of WEB_KEYS) assert.match(web, new RegExp(`\\n        ${key}: ${key === "monthCount" ? "CountTemplate" : "string"};`), `types.${key}`);
 });
 
 test('native and phone keep the app calendar with every prop', () => {
@@ -81,7 +82,7 @@ function load(filename) {
   new Function('require', 'module', 'exports', output)((name) => {
     if (name === 'react') return hooks;
     if (name.endsWith('.css')) return {};
-    if (name === '@nestyk/i18n') return { useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
+    if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale, t: load(`${root}/packages/i18n/src/locales/${locale}.ts`)[locale] }) };
     if (name === '@nestyk/ui/native') return { MobileIcon: 'MobileIcon' };
     if (name === './ui') return { ...uiReal(), StatusBadge: 'StatusBadge', WebCard: 'WebCard', WebState: 'WebState', WebSkeleton: 'WebSkeleton' };
     if (name === '../LeadViewingSheet') return { LeadViewingSheet: 'LeadViewingSheet' };
@@ -161,7 +162,7 @@ test('month grid: Monday first, 6 rows for Nov 2026, at most 3 viewings a day th
 test('cancelled viewings never show; the month count leaves them out', () => {
   const tree = harness().render();
   assert.equal(tree.some((n) => typeof n === 'string' && n.includes('Gone')), false);
-  assert.ok(tree.includes(copy().web.monthCount.replace('{count}', '8')));
+  assert.ok(tree.includes(require('./test-i18n.cjs').fillTemplate(copy().web.monthCount, { count: 8 })));
 });
 
 test('a day outside the month selects it and moves to its month', () => {
@@ -312,7 +313,7 @@ test('self owner sees every non-cancelled viewing without state controls, badges
   h.props.variant = 'selfOwner';
   let tree = h.render();
   assert.equal(byTestId(tree, 'calendar.status'), undefined);
-  assert.ok(tree.includes(copy().web.monthCount.replace('{count}', '8')));
+  assert.ok(tree.includes(require('./test-i18n.cjs').fillTemplate(copy().web.monthCount, { count: 8 })));
   const day = byTestId(tree, 'calendar.dayList');
   assert.match(text(day), /Kenji/);
   assert.match(text(day), /Somjai/);

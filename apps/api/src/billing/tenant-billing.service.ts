@@ -694,6 +694,21 @@ export class TenantBillingService {
       payments.push({ id: `reservation-${c.id}`, kind: 'reservation', period: null, amount: financialTotals(financial.invoice).total,
         paidAt: financial.receipt?.issueDate || payment?.submittedAt || c.start_date, hasSlip: !!payment?.slipPath, receiptIssued: true });
     }
+    // S25 (QA SIT 8 Dec 2026): the deposit received with its receipt shows in the tenant's payments too.
+    const deposits = await this.db.getRepository(AgentInvoiceEntity).createQueryBuilder('i')
+      .innerJoin('i.lease_contract', 'c')
+      .where('c.tenant_id = :tenantId', { tenantId })
+      .andWhere(roomsOnly)
+      .andWhere("i.invoice_kind = 'deposit'")
+      .andWhere('i.receipt_pdf_path IS NOT NULL')
+      .andWhere('i.voided_at IS NULL').getMany();
+    for (const row of deposits) {
+      const amount = Number(row.amount ?? (row.data ? financialTotals(row.data).total : 0));
+      if (!(amount > 0)) continue;
+      payments.push({ id: `deposit-${row.id}`, kind: 'deposit', period: null, amount,
+        paidAt: row.receipt_issue_date || (row.slip_submitted_at ? new Date(row.slip_submitted_at).toISOString() : row.issue_date),
+        hasSlip: !!row.payment_slip_path, receiptIssued: true });
+    }
     payments.sort((a, b) => b.paidAt.localeCompare(a.paidAt));
     return { bills, upcoming: upcoming ? { period: upcoming.period!.period, issueDate: upcoming.period!.issueDate,
       dueDate: upcoming.period!.dueDate, amount: upcoming.amount } : null, advancePeriods, payments };

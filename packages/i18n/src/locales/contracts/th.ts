@@ -1,3 +1,5 @@
+import type { CountTemplate } from "../../template";
+
 export const contractsTh = {
   common: {
     notSpecified: 'ยังไม่ระบุ',
@@ -136,6 +138,7 @@ export const contractsTh = {
     addLandlord: '+ เพิ่มผู้ให้เช่า',
     searchFailed: 'ค้นหาผู้ให้เช่าไม่สำเร็จ',
     pickLandlord: 'เลือกจากผลค้นหา หรือเพิ่มผู้ให้เช่าใหม่',
+    roomLandlord: 'ผู้ให้เช่าคือเจ้าของห้องนี้ตามข้อมูลห้อง ถ้าไม่ถูกต้อง ให้แก้ที่ข้อมูลห้องก่อน',
     coordinator: 'ผู้ประสานงาน',
     documentMeta: 'เลขเอกสาร: {no} · วันที่จอง: {date}',
     documentNoAuto: 'ระบบกำหนด',
@@ -378,6 +381,8 @@ export const contractsTh = {
     notIssued: 'ยังไม่ได้ออกใบแจ้งหนี้เงินประกัน',
     issue: 'ออกใบแจ้งหนี้เงินประกัน',
     issued: 'ออกใบแจ้งหนี้เงินประกันแล้ว',
+    invoiceTitle: 'ใบแจ้งหนี้เงินประกัน',
+    receiptTitle: 'ใบเสร็จเงินประกัน',
     viewInvoice: 'ดูใบแจ้งหนี้เงินประกัน',
     viewSlip: 'ดูสลิปชำระเงินประกัน',
     uploadSlip: 'อัปโหลดสลิปชำระเงินประกัน',
@@ -904,7 +909,7 @@ export const contractsTh = {
       financeHint: 'ใบแจ้งหนี้ · ใบเสร็จรับเงิน',
       brokerage: 'งานนายหน้า',
       brokerageHint: 'แต่งตั้งนายหน้า · ยืนยันค่าคอมมิชชัน',
-      documentCount: '{count} เอกสาร',
+      documentCount: '{count} เอกสาร' as CountTemplate,
       results: '{count} รายการ',
       search: 'เลขเอกสาร / ผู้เช่า / ห้อง',
       searchLabel: 'ค้นหาเอกสาร',
@@ -932,7 +937,7 @@ export const contractsTh = {
   party: {
     noProject: 'ไม่ระบุโครงการ',
     empty: 'ยังไม่มีสัญญาที่ส่งเข้าบัญชีนี้',
-    documentCount: '{count} ฉบับ',
+    documentCount: '{count} ฉบับ' as CountTemplate,
     emptyRoom: 'ไม่มีสัญญาในห้องนี้',
     tenantName: 'ผู้เช่า {name}',
     viewContract: 'ดูสัญญา',

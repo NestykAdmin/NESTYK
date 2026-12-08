@@ -166,6 +166,7 @@ export class AgentTenantsService {
     const soRoom = t.lead?.self_owner_room;
     const property = soRoom ? soRoom.property : t.lead?.rent_room?.property;
     const ref = t.lead ? dealRoomRef(t.lead) : null;
+    const own = contracts.filter((c) => c.tenantId === t.id);
     const fullAddress = property
       ? [
           property.address,
@@ -196,10 +197,14 @@ export class AgentTenantsService {
         property?.name ||
         (soRoom ? soRoom.room_name : t.lead?.rent_room?.listing_title) ||
         "ยังไม่ระบุห้อง",
-      room: (soRoom ? soRoom.room_number : t.lead?.rent_room?.room_id) || null,
+      // S10 (QA SIT 8 Dec 2026): a room saved without its number shows the unit from the tenant's documents.
+      room:
+        (soRoom ? soRoom.room_number : t.lead?.rent_room?.room_id) ||
+        [...own].sort((a, b) => b.id - a.id).find((c) => c.status !== "cancelled" && c.room)?.room ||
+        null,
       fullAddress,
       selfOwnerRoomId: t.lead?.self_owner_room_id ?? null,
-      contracts: contracts.filter((c) => c.tenantId === t.id),
+      contracts: own,
     };
   }
   async list(agentId: DealActor | number) {

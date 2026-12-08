@@ -124,3 +124,11 @@ test('findHref opens /find with a known property type, and /find reads it back f
   assert.equal(home.findStartType('?type=castle&x=1'), '');
   assert.equal(home.findStartType(''), '');
 });
+
+test('district display unifies Thai and romanized labels on room cards', () => {
+  assert.equal(home.roomLocationLine({ district: 'Phayathai', nearestStation: null }, 'th'), 'พญาไท');
+  assert.equal(home.roomLocationLine({ district: 'เขตพญาไท', nearestStation: null }, 'en'), 'Phaya Thai');
+  assert.equal(home.roomLocationLine({ district: 'วัฒนา', nearestStation: null }, 'ja'), 'Watthana');
+  assert.equal(home.roomLocationLine({ district: 'อำเภอเมืองเชียงใหม่', nearestStation: null }, 'en'), 'Mueang Chiang Mai');
+  assert.equal(home.roomLocationLine({ district: 'เมืองลำปาง', nearestStation: null }, 'en'), 'เมืองลำปาง');
+});

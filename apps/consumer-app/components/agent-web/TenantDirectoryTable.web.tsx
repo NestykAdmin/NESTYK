@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { MobileFilterChip, MobileIcon, MobileStatusPill, STATUS_PILL_TONES, useMobileTheme, type MobileStatusPillTone } from "@nestyk/ui/native";
-import { useLocale } from "@nestyk/i18n";
+import { fillTemplate, useLocale } from "@nestyk/i18n";
 import type { AgentTenant } from "@nestyk/types";
 import { billFormatters } from "../../lib/bill-format";
 import { tenantLease } from "../../lib/tenant-detail";
@@ -177,12 +177,12 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
                 type="button"
                 className="awt-group-head"
                 aria-expanded={open}
-                aria-label={l.groupToggle.replace("{property}", name).replace("{count}", String(group.tenants.length))}
+                aria-label={fillTemplate(l.groupToggle, { property: name, count: group.tenants.length })}
                 onClick={() => toggle(group.property)}
               >
                 <MobileIcon name={open ? "chevron-down" : "chevron-right"} size={16} color="currentColor" />
                 <strong>{name}</strong>
-                <small>{l.groupCount.replace("{count}", String(group.tenants.length))}</small>
+                <small>{fillTemplate(l.groupCount, { count: group.tenants.length })}</small>
               </button>
               {open ? (
                 <div className="awr-table-card">

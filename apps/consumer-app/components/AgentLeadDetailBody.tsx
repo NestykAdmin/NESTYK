@@ -20,7 +20,7 @@ import {
   type LeadViewing,
   type TenantRoomOption,
 } from '@nestyk/types';
-import { localizedError, useLocale } from '@nestyk/i18n';
+import { fillTemplate, localizedError, useLocale } from '@nestyk/i18n';
 import {
   getCardElevation,
   MobileActionSheetBody,
@@ -570,10 +570,7 @@ export function AgentLeadDetailBody({
             icon="search"
             title={
               belowScore
-                ? c.matchEmptyScore
-                    .replace('{count}', String(lastRun.candidateCount))
-                    .replace('{min}', String(lastRun.settings.minScore))
-                    .replace('{max}', String(lastRun.settings.maxScore))
+                ? fillTemplate(c.matchEmptyScore, { count: lastRun.candidateCount, min: lastRun.settings.minScore, max: lastRun.settings.maxScore })
                 : c.matchEmptyTitle
             }
             action={
@@ -740,7 +737,7 @@ export function AgentLeadDetailBody({
                 s.maxResults,
                 LEAD_MATCH_MAX_RESULTS_OPTIONS,
                 value.maxResults,
-                (n) => s.rooms.replace('{count}', String(n)),
+                (n) => fillTemplate(s.rooms, { count: n }),
                 (n) => setDraft({ ...value, maxResults: n }),
               )}
               <MobileAiQuotaAction

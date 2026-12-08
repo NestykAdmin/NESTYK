@@ -1,3 +1,4 @@
+import type { CountTemplate } from "./template";
 import type { ContractCopy } from './locales/contracts/th';
 import type { LegalCopy } from './locales/legal/th';
 import type { WebSessionCopy } from './locales/web-session/th';
@@ -783,7 +784,7 @@ export interface TranslationSchema {
     /** Tag on a Dashboard section that still shows demo data. */
     sampleTag: string;
     myRooms: string;
-    roomCount: string;
+    roomCount: CountTemplate;
     occupiedCount: string;
     vacantCount: string;
     roomState: { occupied: string, listed: string, unlisted: string };
@@ -1019,7 +1020,7 @@ export interface TranslationSchema {
         stateDone: string;
         stateOverdue: string;
         dayTitle: string;
-        monthCount: string;
+        monthCount: CountTemplate;
         searchPlaceholder: string;
         searchLabel: string;
         searchScope: string;
@@ -1096,6 +1097,8 @@ export interface TranslationSchema {
       reserveTaken: string;
       reservedTitle: string;
       reservedNext: string;
+      reservedNextBroker: string;
+      continueToBroker: string;
       reservedNeedsEmail: string;
       reservedNeedsIdentity: string;
       continueToLetter: string;
@@ -1183,8 +1186,8 @@ export interface TranslationSchema {
         placeholderNote: string;
         roomSummary: string;
         roomNoLease: string;
-        contractsCount: string;
-        contractsUntil: string;
+        contractsCount: CountTemplate;
+        contractsUntil: CountTemplate;
         contractsNone: string;
         pillContractActive: string;
         pillContractPending: string;
@@ -1275,6 +1278,7 @@ export interface TranslationSchema {
         confirmedNotice: string;
         history: string;
         reservationFee: string;
+        depositPaid: string;
         hasSlip: string;
         receiptIssued: string;
         historyEmpty: string;
@@ -1345,8 +1349,8 @@ export interface TranslationSchema {
         ctaRenewal: string;
         workEmpty: string;
         workEmptyFilter: string;
-        groupCount: string;
-        groupToggle: string;
+        groupCount: CountTemplate;
+        groupToggle: CountTemplate;
         noProject: string;
         filterAll: string;
         filterSigning: string;
@@ -1510,7 +1514,7 @@ export interface TranslationSchema {
       matchLabel: string;
       /** Ring caption when the last match run found no rooms */
       matchNone: string;
-      matchRooms: string;
+      matchRooms: CountTemplate;
       matchNeedsInfo: string;
       matchScoreA11y: string;
       tabProfile: string;
@@ -1648,7 +1652,7 @@ export interface TranslationSchema {
       matchStale: string;
       matchRunError: string;
       matchNotRun: string;
-      matchEmptyScore: string;
+      matchEmptyScore: CountTemplate;
       matchClear: string;
       matchClearConfirm: string;
       matchClearError: string;
@@ -1700,7 +1704,7 @@ export interface TranslationSchema {
         minScore: string;
         maxResults: string;
         percent: string;
-        rooms: string;
+        rooms: CountTemplate;
         saveError: string;
         summary: string;
         scoreLoose: string;
@@ -2575,8 +2579,8 @@ export interface TranslationSchema {
       search: string;
       searchRooms: string;
       all: string;
-      allLoaded: string;
-      results: string;
+      allLoaded: CountTemplate;
+      results: CountTemplate;
       viewRoom: string;
       backToRooms: string;
       details: string;

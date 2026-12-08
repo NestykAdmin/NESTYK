@@ -251,18 +251,42 @@ export async function createFinancialPdf(
   if (kind === "invoice") cover(145, 206, 280, 50);
   else cover(126, 224, 280, 16);
 
+  if (kind === "invoice") {
+    // Remove the pre-printed blanks behind text, retaining the original labels.
+    for (const key of ["customerName", "customerAddress", "customerTaxId", "customerPhone", "issuerName", "issuerAddress", "issuerTaxId", "issuerPhone", "issuerEmail"] as const) {
+      const field = FIELD[key];
+      cover(field.x - 3, field.y - 5, key === "customerPhone" ? 124 : field.w + 6, 8);
+    }
+    if (data.notes.trim()) cover(41, 73, 232, 68);
+  }
+
   write(data.customerName, FIELD.customerName.x, FIELD.customerName.y, FIELD.customerName.w);
   write(data.customerAddress, FIELD.customerAddress.x, FIELD.customerAddress.y, FIELD.customerAddress.w);
   write(data.customerTaxId, FIELD.customerTaxId.x, FIELD.customerTaxId.y, FIELD.customerTaxId.w);
   write(data.customerPhone, FIELD.customerPhone.x, FIELD.customerPhone.y, FIELD.customerPhone.w);
-  write(data.customerEmail, FIELD.customerEmail.x, FIELD.customerEmail.y, FIELD.customerEmail.w);
+  if (kind === "invoice") {
+    // Give the customer email its own line below the document metadata.
+    cover(276, 662, 116, 15);
+    draw("E-mail :", 35, 650, 9);
+    lines(data.customerEmail, 396, 9, 2).forEach((row, index) =>
+      draw(row, 148, 650 - index * 11, 9),
+    );
+  } else {
+    write(data.customerEmail, FIELD.customerEmail.x, FIELD.customerEmail.y, FIELD.customerEmail.w);
+  }
   write(data.issuerName, FIELD.issuerName.x, FIELD.issuerName.y, FIELD.issuerName.w);
   lines(data.issuerAddress, FIELD.issuerAddress.w, 8, 2).forEach((row, index) => {
     draw(row, FIELD.issuerAddress.x, FIELD.issuerAddress.y - index * 11, 8);
   });
   write(data.issuerTaxId, FIELD.issuerTaxId.x, FIELD.issuerTaxId.y, FIELD.issuerTaxId.w);
   write(data.issuerPhone, FIELD.issuerPhone.x, FIELD.issuerPhone.y, FIELD.issuerPhone.w);
-  write(data.issuerEmail, FIELD.issuerEmail.x, FIELD.issuerEmail.y, FIELD.issuerEmail.w);
+  if (kind === "invoice") {
+    lines(data.issuerEmail, 238, 9, 3).forEach((row, index) =>
+      draw(row, 310, 583 - index * 10, 9),
+    );
+  } else {
+    write(data.issuerEmail, FIELD.issuerEmail.x, FIELD.issuerEmail.y, FIELD.issuerEmail.w);
+  }
 
   write(data.documentNo, META_X, 720.6, META_W);
   write(date(data.issueDate), META_X, 704.1, META_W);

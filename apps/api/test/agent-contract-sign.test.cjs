@@ -121,19 +121,26 @@ test('D17: the signature log lists live signatures with the name to show (a type
   let found = row();
   qb.getOne = async () => found;
   const asked = [];
+  const signed = [];
   const rows = [
     { party: 'owner', channel: 'on_site', signed_at: new Date('2026-10-21T03:00:00Z'), signed_by: { first_name: 'QA', last_name: 'Agent' }, signer_name: null },
     // A witness without an account: the agent pressed sign, the row is named after the witness.
-    { party: 'witness', channel: 'on_site', signed_at: new Date('2026-10-21T03:05:00Z'), signed_by: { first_name: 'QA', last_name: 'Agent' }, signer_name: ' Witness A ' },
+    { party: 'witness', channel: 'on_site', signed_at: new Date('2026-10-21T03:05:00Z'), signed_by: { first_name: 'QA', last_name: 'Agent' }, signer_name: ' Witness A ', signature_url: '11/witness.png' },
     { party: 'tenant', channel: 'legacy', signed_at: new Date('2026-10-01T00:00:00Z'), signed_by: null, signer_name: null },
   ];
   const db = { getRepository: (entity) => entity === AgreementSignatureEntity
     ? { find: async (options) => { asked.push(options); assert.deepEqual(options.relations, { signed_by: true }); return rows; } }
     : { createQueryBuilder: () => qb } };
   const service = new AgentContractsService(db, {});
+  service.documents = {
+    signPaths: async (paths) => {
+      signed.push(...paths);
+      return new Map([['11/witness.png', 'https://example.invalid/witness.png']]);
+    },
+  };
   assert.deepEqual(await service.signatureLog(7, 11), [
     { party: 'owner', channel: 'on_site', signedAt: '2026-10-21T03:00:00.000Z', signedBy: 'QA Agent' },
-    { party: 'witness', channel: 'on_site', signedAt: '2026-10-21T03:05:00.000Z', signedBy: 'Witness A' },
+    { party: 'witness', channel: 'on_site', signedAt: '2026-10-21T03:05:00.000Z', signedBy: 'Witness A', signatureUrl: 'https://example.invalid/witness.png' },
     { party: 'tenant', channel: 'legacy', signedAt: '2026-10-01T00:00:00.000Z', signedBy: null },
   ]);
   assert.ok(scoped.some((params) => params?.agentId === 7), 'the contract is looked up for this agent');
@@ -143,6 +150,7 @@ test('D17: the signature log lists live signatures with the name to show (a type
   found = null;
   await assert.rejects(() => service.signatureLog(9, 11), (e) => e.getStatus() === 404);
   assert.equal(asked.length, 1, 'no log is read for someone else\'s contract');
+  assert.deepEqual(signed, ['11/witness.png'], 'signs only the authorized witness image');
 });
 
 test('D17: a signature that races another one for the same party is refused as already signed, and its file removed', async () => {

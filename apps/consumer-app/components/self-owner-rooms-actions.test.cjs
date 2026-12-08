@@ -47,7 +47,7 @@ function load(filename) {
       View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: (v) => v, hairlineWidth: 1 },
       Platform: { OS: 'ios' }, Alert: { alert: (...args) => alerts.push(args) },
     };
-    if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'th', t: load(`${root}/packages/i18n/src/locales/th.ts`).th }) };
+    if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale: 'th', t: load(`${root}/packages/i18n/src/locales/th.ts`).th }) };
     if (name === '@nestyk/ui/native') return {
       useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileStatusPill: 'MobileStatusPill', MobileButton: 'MobileButton', MobileInput: 'MobileInput', MobileSectionHeader: 'MobileSectionHeader',
       tokens: load(`${root}/packages/ui/src/theme/tokens.ts`).tokens, getCardElevation: () => ({}),

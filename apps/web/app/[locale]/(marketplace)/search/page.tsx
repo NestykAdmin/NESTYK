@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * Search results (S4.2, design v2.3 SearchWebV23; ≤ 960px SearchMobileV22 + SearchSheetV22).
  * The URL holds the whole search, so a link can be shared and the server renders the first rooms.
- * A search always has a place (Mos 27 Nov 2026): without one the guest goes back to the home page, where it starts.
+ * Search uses a selected location or a typed keyword. Without either, the guest goes back to the home page.
  */
 export default async function SearchPage({ params, searchParams }: Props) {
   const { locale } = await params;

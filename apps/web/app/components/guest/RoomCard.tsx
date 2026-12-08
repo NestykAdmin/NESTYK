@@ -35,7 +35,7 @@ export function RoomCard({ card, copy, locale, today }: RoomCardProps) {
     { titleFallback: copy.card.titleFallback, roomFallback: copy.card.roomFallback, propertyType: copy.propertyType },
     bedrooms ?? null,
   );
-  const location = roomLocationLine(card);
+  const location = roomLocationLine(card, locale);
   const availability = formatPublicAvailability(getPublicAvailability(card.availableFrom, today), copy.availability, locale);
   const href = isGuestPageReady('rooms') ? localePath(locale, `/rooms/${encodeURIComponent(card.id)}`) : null;
   const price = card.priceFrom != null ? Math.round(card.priceFrom).toLocaleString('en-US') : null;

@@ -1,3 +1,4 @@
+import { fillTemplate } from "@nestyk/i18n";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useLocale } from "@nestyk/i18n";
@@ -247,10 +248,10 @@ export function TenantDetailHub({
           summary={
             !tenant.contracts.length
               ? d.contractsNone
-              : (lease?.endDate ? d.contractsUntil.replace("{date}", fmt.date(lease.endDate)) : d.contractsCount).replace(
-                  "{count}",
-                  String(tenant.contracts.length),
-                )
+              : fillTemplate(lease?.endDate ? d.contractsUntil : d.contractsCount, {
+                  count: tenant.contracts.length,
+                  date: lease?.endDate ? fmt.date(lease.endDate) : "",
+                })
           }
           pill={
             active

@@ -1,3 +1,4 @@
+import { useLocale } from "@nestyk/i18n";
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { UserRole } from '@nestyk/types';
@@ -27,6 +28,7 @@ export const MobileHeaderActions: React.FC<MobileHeaderActionsProps> = ({
   onNotificationsPress,
   onThemeToggle,
 }) => {
+  const { t } = useLocale();
   const { theme } = useMobileTheme();
 
   return (
@@ -35,7 +37,7 @@ export const MobileHeaderActions: React.FC<MobileHeaderActionsProps> = ({
         onPress={onAvatarPress}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel={isAuthenticated ? undefined : 'Sign in'}
+        accessibilityLabel={isAuthenticated ? t.mobile.profile.navigation : t.common.signIn}
       >
         {isAuthenticated ? (
           <MobileProfileAvatar initials={initials} size="sm" role={role} />
@@ -48,11 +50,11 @@ export const MobileHeaderActions: React.FC<MobileHeaderActionsProps> = ({
 
       <View style={styles.actions}>
         {onThemeToggle ? (
-          <TouchableOpacity style={styles.iconBtn} onPress={onThemeToggle} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.iconBtn} onPress={onThemeToggle} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={t.agent.dashboard.webWorkspace.theme}>
             <MobileIcon name="moon" size={22} color={theme.textSecondary} />
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.iconBtn} onPress={onNotificationsPress} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.iconBtn} onPress={onNotificationsPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={t.mobile.notifications.title}>
           <MobileIcon name="bell" size={22} color={theme.textSecondary} />
           {notificationCount > 0 ? (
             <View style={[styles.badge, { borderColor: theme.card }]}>

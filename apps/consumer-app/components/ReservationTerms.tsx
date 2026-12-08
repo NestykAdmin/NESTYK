@@ -41,7 +41,7 @@ export function ReservationTerms({
         </Text>
       ) : null}
       {commission ? (
-        <>
+        <View style={{ gap: 4, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card }}>
           <Text style={{ ...text, color: theme.textHeading, fontFamily: tokens.typography.native.bodyBold, fontSize: 14 }}>
             {fillTemplate(rt.commissionTitle, { no: commission.documentNo })}
           </Text>
@@ -63,7 +63,7 @@ export function ReservationTerms({
               {rt.openCommission}
             </MobileButton>
           ) : null}
-        </>
+        </View>
       ) : null}
     </View>
   );

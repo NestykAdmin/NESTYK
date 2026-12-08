@@ -390,7 +390,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       aria-current={item.active && !settingsOpen ? "page" : undefined}
       disabled={props.navigationDisabled || item.disabled}
       title={item.title ?? item.label}
-      aria-label={item.count && item.countLabel ? `${item.label}, ${item.countLabel}` : undefined}
+      aria-label={item.count && item.countLabel ? `${item.label}, ${item.countLabel}` : item.label}
       onClick={() => {
         if (props.navigationDisabled || item.disabled) return;
         accountRef.current?.removeAttribute("open");
@@ -426,6 +426,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       aria-current={parent === item.tab ? "page" : undefined}
       disabled={props.navigationDisabled}
       title={menuLabel(item)}
+      aria-label={menuLabel(item)}
       onClick={() => navigate(item.tab)}
     >
       <MobileIcon
@@ -450,9 +451,13 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           aria-expanded={isCollapsed ? undefined : open}
           disabled={props.navigationDisabled || item.disabled}
           title={item.title ?? item.label}
+          aria-label={item.label}
           onClick={() => {
             if (props.navigationDisabled || item.disabled) return;
-            if (isCollapsed) {
+            if (item.navigateOnExpand && !isCollapsed) {
+              setExpanded((current) => ({ ...current, [item.id]: true }));
+            }
+            if (isCollapsed || item.navigateOnExpand) {
               accountRef.current?.removeAttribute("open");
               props.onCloseSettings?.();
               item.onPress();
@@ -516,6 +521,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
         aria-expanded={isCollapsed ? undefined : open}
         disabled={props.navigationDisabled}
         title={label}
+        aria-label={label}
         onClick={() => toggleGroup(id, open, () => navigate(tab))}
       >
         <MobileIcon name={icon} size={20} color={itemColor(parent === tab)} />

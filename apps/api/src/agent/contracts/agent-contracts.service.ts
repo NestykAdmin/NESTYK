@@ -54,6 +54,8 @@ import {
   LEASE_AGREEMENT_VERSION,
   createLeaseAgreementPdf,
   stampLeaseAgreementSignatures,
+  LEASE_ATTACHMENT_TYPES,
+  type LeaseAttachmentMarks,
 } from "./lease-agreement-pdf";
 import {
   LEASE_RENEWAL_VERSION,
@@ -70,6 +72,9 @@ import {
   leaseAgreementSnapshot,
   emptyLeaseAgreement,
   pickLeaseRentFromRoom,
+  propertyTypeWords,
+  roomTypeWords,
+  roomLayoutFields,
 } from "./lease-agreement";
 import {
   validateLeaseRenewal,
@@ -268,6 +273,15 @@ export function formatReceiptNo(year: number, seq: number) {
 
 const INVOICE_ISSUER_NAME = "NESTYK";
 const INVOICE_ISSUER_ADDRESS = "Bangkok";
+
+/** S10: the unit number typed in a contract's own form (lease house no., else the reservation letter unit). */
+export function documentRoom(data: Record<string, unknown> | null | undefined): string {
+  const pick = (form: unknown, key: string) => {
+    const value = form && typeof form === "object" ? (form as Record<string, unknown>)[key] : null;
+    return typeof value === "string" ? value.trim() : "";
+  };
+  return pick(data?.leaseAgreement, "houseNo") || pick(data?.reservationLetter, "unitNo");
+}
 
 function tenantMailingAddress(tenant: TenantEntity) {
   const property = tenant.lead?.rent_room?.property;
@@ -606,10 +620,15 @@ export class AgentContractsService {
       relations: { signed_by: true },
       order: { signed_at: "ASC", id: "ASC" },
     });
+    const witnessPath = rows.find((row) => row.party === "witness")?.signature_url;
+    const witnessUrl = witnessPath && this.documents
+      ? await this.documents.signPaths([witnessPath]).then((urls) => urls.get(witnessPath)).catch(() => undefined)
+      : undefined;
     return rows.map((row) => ({
       party: row.party,
       channel: row.channel,
       signedAt: row.signed_at.toISOString(),
+      ...(row.party === "witness" && witnessUrl ? { signatureUrl: witnessUrl } : {}),
       // A witness without an account is named by the agent who pressed sign for them.
       signedBy:
         row.signer_name?.trim() ||
@@ -932,7 +951,8 @@ export class AgentContractsService {
       data: c.data ?? {},
       // The snapshot taken when the contract was made wins; the room (agent or self owner) is the fallback.
       property: (c.party_snapshot?.property as string) || room?.property || NO_PROPERTY,
-      room: (c.party_snapshot?.room as string) || room?.roomNumber || null,
+      // S10: a room saved without its number falls back to the unit in the letter or the lease.
+      room: (c.party_snapshot?.room as string) || room?.roomNumber || documentRoom(c.data) || null,
       tenant:
         (c.party_snapshot?.tenantName as string) ||
         c.tenant?.name ||
@@ -1535,7 +1555,7 @@ export class AgentContractsService {
       landlordSignaturePng: "",
       tenantSignaturePng: "",
     };
-    const base = await createLeaseAgreementPdf(data);
+    const base = await createLeaseAgreementPdf(data, await this.leaseAttachmentMarks(agentId, c).catch(() => ({})));
     let pdf = base;
     if (generate) {
       const ownerPath = c.owner_signature_url!;
@@ -1736,7 +1756,13 @@ export class AgentContractsService {
       throw new BadRequestException("ไม่สามารถรับชำระหรือออกเอกสารให้สัญญาที่ปิดแล้ว");
   }
 
-  async generateFinancialDocument(agentId: DealActor | number, id: number, kindInput: string, input: unknown) {
+  async generateFinancialDocument(
+    agentId: DealActor | number,
+    id: number,
+    kindInput: string,
+    input: unknown,
+    file?: { buffer: Buffer; size: number },
+  ) {
     const kind = financialKind(kindInput);
     const c = await this.query(agentId).andWhere("c.id = :id", { id }).getOne();
     if (!c) throw new NotFoundException("ไม่พบสัญญา");
@@ -1744,7 +1770,17 @@ export class AgentContractsService {
     if (!this.documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสาร");
     const documents = this.documents;
     let storedPath: string | null = null;
+    // S24 (QA SIT 8 Dec 2026, Mos): a booking fee paid by transfer needs a slip, the tenant's or one the agent attaches.
+    const hasSlip = kind === "receipt" && Boolean(file?.buffer?.length);
+    let slipPath: string | null = null;
+    let slipSaved = false;
     try {
+      if (hasSlip) {
+        const tenantSlip = (c.data?.reservationPayment as { slipPath?: string } | undefined)?.slipPath;
+        if (tenantSlip && !c.receipt_url)
+          throw new BadRequestException("ผู้เช่าส่งสลิปแล้ว ใบเสร็จค่าจองใช้สลิปของผู้เช่า");
+        if (!c.receipt_url) slipPath = (await documents.uploadPaymentSlip(userIdOf(agentId), file)).path;
+      }
       await this.db.transaction(async (manager) => {
         const repo = manager.getRepository(LeaseContractEntity);
         const current = await repo.findOne({ where: { id, ...roomRowScope(agentId) }, lock: { mode: "pessimistic_write" } });
@@ -1765,6 +1801,9 @@ export class AgentContractsService {
             throw new BadRequestException("กรุณาสร้างใบแจ้งหนี้ก่อนสร้างใบเสร็จ");
           const body = input && typeof input === "object" && !Array.isArray(input)
             ? input as Partial<FinancialDocumentInput> : {};
+          const payment = existing.reservationPayment as { slipPath?: string } | undefined;
+          if (String(body.paymentMethod ?? "").trim() === "transfer" && !payment?.slipPath && !slipPath)
+            throw new BadRequestException("กรุณาแนบสลิปการชำระเงิน");
           // D11 (AC-3.5): the landlord receives the booking money, or the agent with a power of attorney attached.
           const receivedBy = receiptReceiver((body as { receivedBy?: unknown }).receivedBy);
           if (receivedBy === "agent" && !(await this.hasPowerOfAttorney(manager, [current.id])))
@@ -1792,10 +1831,17 @@ export class AgentContractsService {
         const bytes = await createFinancialPdf(kind, data);
         const stored = await documents.upload(c.created_by_user_id, id, kind, { buffer: bytes, size: bytes.length });
         storedPath = stored.path;
+        const agentSlip = kind === "receipt" && slipPath && !(existing.reservationPayment as { slipPath?: string } | undefined)?.slipPath
+          ? { reservationPayment: { ...((existing.reservationPayment as object) ?? {}), slipPath, submittedAt: new Date().toISOString(), attachedByAgent: true, returnNote: null } }
+          : {};
+        if (kind === "receipt" && slipPath && !("reservationPayment" in agentSlip))
+          throw new BadRequestException("ผู้เช่าส่งสลิปแล้ว ใบเสร็จค่าจองใช้สลิปของผู้เช่า");
+        slipSaved = "reservationPayment" in agentSlip;
         await repo.update({ id, ...roomRowScope(agentId) }, {
           [DOCUMENT_COLUMNS[kind]]: stored.path,
           data: {
             ...existing,
+            ...agentSlip,
             financialDocuments: { ...financial, [kind]: data },
             documentFileNames: {
               ...((existing.documentFileNames as object) ?? {}),
@@ -1806,8 +1852,11 @@ export class AgentContractsService {
       });
     } catch (error) {
       if (storedPath) await documents.remove(storedPath).catch(() => undefined);
+      if (slipPath) await documents.remove(slipPath).catch(() => undefined);
       throw error;
     }
+    // A repeat request that found the receipt already made keeps no new slip.
+    if (slipPath && !slipSaved) await documents.remove(slipPath).catch(() => undefined);
     return this.view(agentId, id);
   }
 
@@ -2087,7 +2136,9 @@ export class AgentContractsService {
       landlordInvoice(row?.invoice_kind) && Boolean(row?.payment_slip_path);
     const before = await this.db.getRepository(AgentInvoiceEntity).findOne({ where: { id: invoiceId, ...creatorOf(agentId) } });
     if (!before || !(await this.invoiceInScope(this.db.manager, agentId, before))) throw new NotFoundException("ไม่พบใบแจ้งหนี้");
-    if (!method && !hasSlip && !slipOnFile(before))
+    // S24 (QA SIT 8 Dec 2026, Mos): a deposit paid by transfer needs a slip too, whatever the method sent.
+    const needsSlip = (row: AgentInvoiceEntity | null) => !method || (method === "transfer" && landlordInvoice(row?.invoice_kind));
+    if (needsSlip(before) && !hasSlip && !slipOnFile(before))
       throw new BadRequestException("กรุณาแนบสลิปการชำระเงิน");
     if (landlordInvoice(before.invoice_kind))
       this.assertDepositReceipt(before, await this.db.getRepository(LeaseContractEntity).findOne({ where: { id: before.lease_contract_id ?? 0 } }), hasSlip);
@@ -2112,7 +2163,7 @@ export class AgentContractsService {
           lock: { mode: "pessimistic_write" },
         });
         if (!row || !(await this.invoiceInScope(manager, agentId, row))) throw new NotFoundException("ไม่พบใบแจ้งหนี้");
-        if (!method && !hasSlip && !slipOnFile(row))
+        if (needsSlip(row) && !hasSlip && !slipOnFile(row))
           throw new BadRequestException("กรุณาแนบสลิปการชำระเงิน");
         if (landlordInvoice(row.invoice_kind)) this.assertDepositReceipt(row, lease, hasSlip);
         const today = new Intl.DateTimeFormat("en-CA", {
@@ -2263,6 +2314,19 @@ export class AgentContractsService {
     // The landlord's power of attorney: one filed for the tenant does not let the agent receive for the landlord.
     return docs.some((d) => d.document_type_code === "power_of_attorney" && d.subject !== "tenant" && !d.removed_at &&
       !replaced.has(d.id) && d.review_status !== "rejected");
+  }
+  /** S36.5 (QA SIT 8 Dec 2026): which attachment boxes of the lease are ticked, from the files attached to its deal. */
+  private async leaseAttachmentMarks(agentId: DealActor | number, lease: LeaseContractEntity): Promise<LeaseAttachmentMarks> {
+    if (lease.lead_id == null) return {};
+    const ids = await this.dealAgreementIds(this.db.manager, agentId, lease);
+    const docs = await this.db.manager.find(AgreementDocumentEntity, { where: { agreement_id: In(ids) } });
+    const replaced = new Set(docs.map((d) => d.supersedes_document_id).filter((id) => id != null));
+    const marks: LeaseAttachmentMarks = {};
+    for (const d of docs) {
+      const box = LEASE_ATTACHMENT_TYPES[d.document_type_code];
+      if (box && !d.removed_at && !replaced.has(d.id) && d.review_status !== "rejected") marks[box] = true;
+    }
+    return marks;
   }
   /** D11: the lease and the not cancelled reservations of the same lead and room (where the power of attorney may be attached). */
   private async dealAgreementIds(manager: EntityManager, agentId: DealActor | number, lease: LeaseContractEntity) {
@@ -2881,7 +2945,7 @@ export class AgentContractsService {
 
   private signDocumentId(c: LeaseContractEntity) {
     // An acknowledgement from an earlier version of the contract cannot be reused.
-    const previewLayoutVersion = 2;
+    const previewLayoutVersion = ["broker_appointment", "reservation"].includes(c.agreement_type?.form_kind ?? "") ? 3 : 2;
     const version = createHash("sha256").update(JSON.stringify([
       previewLayoutVersion, c.id, c.updated_at, c.contract_no, c.template_id, c.data, c.party_snapshot,
       c.rent_room?.property?.name, c.rent_room?.listing_title, c.rent_room?.room_id,
@@ -3446,7 +3510,7 @@ export class AgentContractsService {
       where: { id: leadId, ...roomRowScope(agentId) },
       relations: {
         tenant: true,
-        rent_room: { property: true },
+        rent_room: { property: true, room_type: true, layout_values: { layout: true } },
       },
     });
     // C2.2: the deal's room, an agent's rent room or (NESTYK) a self owner room, read the same way.
@@ -3514,14 +3578,23 @@ export class AgentContractsService {
     const landlordIsUser = Boolean(ownerFull) && landlordName === ownerFull;
     // D2: the terms the landlord confirmed replace the room's numbers.
     const offer = await confirmedOffer(this.db, lead.id, room);
+    // S14 (QA SIT 8 Dec 2026): the letter shows the room's floor, size, bedrooms and bathrooms.
+    const layout = roomLayoutFields(lead.rent_room ?? (lead.self_owner_room_id != null
+      ? selfOwnerRoomForLease(await this.db.getRepository(SelfOwnerRoomEntity).findOne({
+          where: { id: lead.self_owner_room_id },
+          relations: { room_type: true },
+        }))
+      : undefined));
     const letter: ReservationLetterInput = {
       ...emptyReservationLetter(),
       issueDate: bangkokDate(),
       plannedContractDate: offer ? String(offer.contract_date).slice(0, 10) : "",
       ...reservationTenantFields(tenant),
       landlordName,
-      landlordFirstName: landlordIsUser ? ownerUser?.first_name ?? "" : "",
-      landlordLastName: landlordIsUser ? ownerUser?.last_name ?? "" : "",
+      // S14 (QA SIT 8 Dec 2026): an owner or contact saved with one name fills the first and last name too,
+      // so the form shows the room's owner instead of an empty landlord.
+      landlordFirstName: landlordIsUser ? ownerUser?.first_name ?? "" : landlordName.split(/\s+/)[0] ?? "",
+      landlordLastName: landlordIsUser ? ownerUser?.last_name ?? "" : landlordName.split(/\s+/).slice(1).join(" "),
       landlordPhone: firstText(owner?.phone, ownerUser?.phone, roomContact?.phone),
       landlordEmail: firstText(owner?.email, ownerUser?.email, roomContact?.email),
       landlordId: firstText(
@@ -3534,6 +3607,12 @@ export class AgentContractsService {
       project: property?.name || room.listing_title || "",
       address,
       unitNo: room.room_id ?? "",
+      floor: layout.floor.slice(0, 16),
+      area: layout.area.slice(0, 16),
+      beds: layout.beds.slice(0, 8),
+      baths: layout.baths.slice(0, 8),
+      // S14: the company next to the agent's name on the letter.
+      companyName: "NESTYK",
       advanceMonths:
         room.advance_rent_months != null
           ? String(room.advance_rent_months)
@@ -3682,28 +3761,25 @@ export class AgentContractsService {
       months > 0
         ? leaseTermEnd(termFrom, months)
         : "";
-    const floor =
-      room?.layout_values?.find((row) => row.layout?.code === "floor")
-        ?.value ??
-      "";
-    const area =
-      room?.layout_values?.find((row) => row.layout?.code === "area_sqm")
-        ?.value ??
-      room?.layout_values?.find((row) => row.layout?.code === "area")?.value ??
-      "";
+    // S16: a rent room keeps its size as `room_size`, which the lease did not read.
+    const { floor, area } = roomLayoutFields(room);
     const agentContact = [base.agentName, base.agentPhone, "NESTYK"]
       .filter(Boolean)
       .join(" · ");
     const offer = await confirmedOffer(this.db, lead?.id, lead?.rent_room?.id ?? (lead ? dealRoomRef(lead) : null));
+    // S15 (QA SIT 8 Dec 2026): the landlord named in the issued reservation letter is the lease's landlord.
+    const landlordName = letter?.landlordName?.trim() || base.landlordName;
+    const fromLetter = Boolean(letter?.landlordName?.trim());
     const lease: LeaseAgreementInput = {
       ...emptyLeaseAgreement(),
       issueDate: base.issueDate,
-      landlordName: base.landlordName,
-      landlordFirstName: base.landlordFirstName,
-      landlordLastName: base.landlordLastName,
-      landlordId: base.landlordId,
+      landlordName,
+      landlordFirstName: fromLetter ? letter?.landlordFirstName ?? "" : base.landlordFirstName,
+      landlordLastName: fromLetter ? letter?.landlordLastName ?? "" : base.landlordLastName,
+      landlordId: fromLetter ? letter?.landlordId ?? "" : base.landlordId,
+      landlordNationality: fromLetter ? letter?.landlordNationality ?? "" : base.landlordNationality,
       landlordAddress: base.address,
-      landlordPhone: base.landlordPhone,
+      landlordPhone: fromLetter ? letter?.landlordPhone ?? "" : base.landlordPhone,
       tenantName: base.tenantName,
       tenantFirstName: base.tenantFirstName,
       tenantLastName: base.tenantLastName,
@@ -3711,13 +3787,14 @@ export class AgentContractsService {
       tenantId: base.tenantId,
       tenantPhone: base.tenantPhone,
       tenantEmail: tenant?.email ?? "",
-      propertyType: property?.property_type?.code ?? "",
+      propertyType: propertyTypeWords(property?.property_type?.code),
       project: base.project,
-      houseNo: base.unitNo,
+      // S10: a room saved without its number keeps the unit typed in the reservation letter.
+      houseNo: base.unitNo || (letter?.unitNo ?? "").trim(),
       propertyAddress: base.address,
-      roomType: room?.room_type?.code ?? "",
-      floor,
-      area,
+      roomType: roomTypeWords(room?.room_type?.code),
+      floor: floor || (letter?.floor ?? "").trim(),
+      area: area || (letter?.area ?? "").trim(),
       termMonths,
       termFrom,
       termTo,
@@ -3727,10 +3804,11 @@ export class AgentContractsService {
       depositMonths,
       depositAmount: moneyText(booked?.deposit ?? letter?.depositAmount, Number.isFinite(depositNum) ? String(depositNum) : ""),
       bankName: room?.owner_bank_name ?? "",
-      accountName: base.landlordName,
-      accountNo: room?.owner_bank_account ?? "",
+      accountName: landlordName,
+      // S36.3: a room without the owner's bank keeps the account typed in the reservation letter.
+      accountNo: room?.owner_bank_account || (!room?.owner_bank_name ? (letter?.bankAccount ?? "").trim().slice(0, 40) : ""),
       agentContact,
-      landlordSignName: base.landlordName,
+      landlordSignName: landlordName,
       tenantSignName: base.tenantName,
       witnessSignName: base.agentName,
     };
@@ -4414,13 +4492,15 @@ export class AgentContractsService {
         })
         // AC-S.2 (step 28): a reservation already made into a lease of its deal no longer holds the room, so the
         // next tenant's reservation is not blocked by the one before (the room status skips it the same way).
+        // S17 (QA SIT 8 Dec 2026, Mos): the deal's own open reservation still blocks a new one even after its lease is
+        // made; the agent cancels it or changes the offer instead.
         .andWhere(type.form_kind === "reservation"
-          ? `NOT EXISTS (SELECT 1 FROM lease_contracts made LEFT JOIN agreement_templates madeTemplate ON madeTemplate.id = made.template_id
+          ? `(c.lead_id = :overlapLeadId OR NOT EXISTS (SELECT 1 FROM lease_contracts made LEFT JOIN agreement_templates madeTemplate ON madeTemplate.id = made.template_id
               LEFT JOIN master_agreement_types madeType ON madeType.code = made.agreement_type_code
               WHERE made.lead_id = c.lead_id AND made.rent_room_id IS NOT DISTINCT FROM c.rent_room_id
               AND made.self_owner_room_id IS NOT DISTINCT FROM c.self_owner_room_id AND made.status <> 'cancelled'
-              AND COALESCE(madeTemplate.form_kind, madeType.form_kind) = 'lease')`
-          : "TRUE")
+              AND COALESCE(madeTemplate.form_kind, madeType.form_kind) = 'lease'))`
+          : "TRUE", { overlapLeadId: lead.id })
         .andWhere(
           "(CAST(:end AS date) IS NULL OR (CASE WHEN COALESCE(contractTemplate.form_kind, agreementType.form_kind) = 'reservation' THEN COALESCE(c.move_in_date, c.start_date) ELSE c.start_date END) <= :end) AND (COALESCE(contractTemplate.form_kind, agreementType.form_kind) = 'reservation' OR COALESCE(c.effective_end_date, c.end_date) IS NULL OR COALESCE(c.effective_end_date, c.end_date) >= :start)",
           {
@@ -4438,7 +4518,9 @@ export class AgentContractsService {
         .getCount();
       if (overlap)
         throw new ConflictException(
-          "ห้องนี้มีสัญญาประเภทเดียวกันในช่วงวันที่เลือกแล้ว กรุณาตรวจสอบรายการสัญญา",
+          type.form_kind === "reservation"
+            ? "ห้องนี้มีหนังสือจองที่ยังใช้งานอยู่ ยกเลิกฉบับเดิมหรือเปลี่ยนข้อเสนอแทนการออกฉบับใหม่"
+            : "ห้องนี้มีสัญญาประเภทเดียวกันในช่วงวันที่เลือกแล้ว กรุณาตรวจสอบรายการสัญญา",
         );
       let continuedTenancy: RoomTenancyEntity | null = null;
       if (!existing && previous?.end_date && previous.room_tenancy_id) {
@@ -4661,6 +4743,12 @@ function selfOwnerRoomForLease(room: SelfOwnerRoomEntity | null) {
     room_type: room.room_type,
     owner_bank_name: null as string | null,
     owner_bank_account: null as string | null,
-    layout_values: [...layout("floor", room.floor), ...layout("area_sqm", room.size_sqm)],
+    // S14: its bedrooms and bathrooms too, read like a rent room's layout values.
+    layout_values: [
+      ...layout("floor", room.floor),
+      ...layout("area_sqm", room.size_sqm),
+      ...layout("bedroom", room.bedrooms != null ? String(room.bedrooms) : null),
+      ...layout("bathroom", room.bathrooms != null ? String(room.bathrooms) : null),
+    ],
   };
 }

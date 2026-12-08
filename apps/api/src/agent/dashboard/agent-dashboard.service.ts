@@ -61,9 +61,11 @@ export class AgentDashboardService {
       .leftJoin('room.layout_values', 'layoutValue')
       .leftJoin('layoutValue.layout', 'layout')
       .leftJoin('room.price_rows', 'price')
+      .leftJoin('room.room_type', 'roomType')
       .select(['room.id', 'room.listing_title', 'room.room_id', 'room.visibility', 'room.created_at',
         'roomStatus.id', 'roomStatus.code', 'property.id', 'property.name', 'property.district',
-        'layoutValue.id', 'layoutValue.value', 'layout.id', 'layout.code', 'price.id', 'price.price'])
+        'layoutValue.id', 'layoutValue.value', 'layout.id', 'layout.code', 'price.id', 'price.price',
+        'roomType.id', 'roomType.bedroom_count'])
       .where('room.created_by_user_id = :agentId', { agentId: userIdOf(agentId) })
       .andWhere('room.is_scout_room = true').getMany();
   }
@@ -133,7 +135,7 @@ export class AgentDashboardService {
     const followUps = openLeads.filter(lead => !futureViewingLeads.has(lead.id));
     const available = rooms.filter(room => room.dealStatus === 'available').length;
     let draft = 0;
-    let signing = 0;
+    let signingTenants = 0;
     let active = 0;
     const renewals: NonNullable<AgentDashboardData['clients']['renewal']>[] = [];
     const leadIds = [...new Set(contracts.map((c) => c.lead_id).filter((id) => id != null))];
@@ -161,7 +163,7 @@ export class AgentDashboardService {
       } else {
         const pending = documents.filter(c => !SETTLED.has(c.status));
         if ((lease?.status === 'expired' || lease?.status === 'terminated') && !pending.length) continue;
-        if (pending.some(c => c.status !== 'draft')) signing++;
+        if (pending.some(c => c.status !== 'draft')) signingTenants++;
         else draft++;
       }
     }
@@ -177,7 +179,9 @@ export class AgentDashboardService {
     };
     if (billResult.status === 'fulfilled') addWork('overdue_payment', overdue.length, moneyTotal(overdue));
     if (leadResult.status === 'fulfilled' && viewingResult.status === 'fulfilled') addWork('lead_follow_up', followUps.length);
-    if (contractResult.status === 'fulfilled') addWork('awaiting_signature', contracts.filter(c => c.status === 'awaiting_signatures' || c.status === 'awaiting_agent_review').length);
+    // S08 (QA SIT 8 Dec 2026): the Signing tile opens the awaiting-signature work list, so both count the same documents.
+    const signing = contracts.filter(c => c.status === 'awaiting_signatures' || c.status === 'awaiting_agent_review').length;
+    if (contractResult.status === 'fulfilled') addWork('awaiting_signature', signing);
     if (clientsStatus === 'available') addWork('renewal', renewals.length);
     const activity: AgentDashboardData['activity']['items'] = [];
     const event = (id: string, kind: AgentDashboardData['activity']['items'][number]['kind'], subject: string, at: Date | null, deepLink: AgentDashboardDeepLink) => {
@@ -186,15 +190,17 @@ export class AgentDashboardService {
     for (const lead of leads) event(`lead-${lead.id}`, 'lead_added', lead.name, lead.created_at, { type: 'tab', tab: 'listingLead' });
     for (const contract of contracts) {
       const subject = contract.rent_room?.property?.name || contract.rent_room?.listing_title || '';
-      event(`contract-${contract.id}-owner`, 'contract_sent', subject, contract.owner_delivered_at, { type: 'tab', tab: 'clients' });
-      event(`contract-${contract.id}-tenant`, 'contract_sent', subject, contract.tenant_delivered_at, { type: 'tab', tab: 'clients' });
+      // S08: one "contract sent" per contract (its latest delivery), not one per party.
+      const sent = [contract.owner_delivered_at, contract.tenant_delivered_at].filter((at): at is Date => !!at)
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
+      event(`contract-${contract.id}-sent`, 'contract_sent', subject, sent, { type: 'tab', tab: 'clients' });
     }
     for (const bill of bills) if (bill.status === 'paid') event(`bill-${bill.id}`, 'payment_recorded', bill.tenant?.name || '', bill.paid_at, { type: 'tab', tab: 'clients' });
     activity.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
     return {
       generatedAt: now.toISOString(),
       business: { status: sectionStatus(roomResult, leadResult, tenantResult, contractResult), availableListings: available,
-        totalListings: rooms.length, openLeads: openLeads.length, currentClients: draft + signing + active,
+        totalListings: rooms.length, openLeads: openLeads.length, currentClients: draft + signingTenants + active,
         tenantsCount: active, commissionPending: 0, currency: 'THB' },
       actionRequired: { status: sectionStatus(leadResult, viewingResult, tenantResult, contractResult, billResult), items: actionItems },
       schedule: { status: sectionStatus(viewingResult), items: viewings
@@ -207,7 +213,8 @@ export class AgentDashboardService {
         private: rooms.filter(room => room.visibility === 'private').length,
         preview: [...rooms].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime() || b.id - a.id).slice(0, 5).map(room => ({
           id: room.id, title: room.listing_title || room.property?.name || room.room_id || '',
-          beds: Number(room.layout_values?.find(v => v.layout?.code === 'bedroom')?.value || 0),
+          // S08: the room type (Studio = 0) wins, as on the room pages; the bedroom count field is the fallback.
+          beds: room.room_type?.bedroom_count ?? Number(room.layout_values?.find(v => v.layout?.code === 'bedroom')?.value || 0),
           area: room.property?.district || '',
           price: room.price_rows?.length ? Math.min(...room.price_rows.map(price => Number(price.price))) : 0,
           availability: room.dealStatus === 'available' ? 'available' : 'unavailable',

@@ -23,6 +23,8 @@ export interface WorkspaceNavItem {
    * It folds open and closed; on the folded (icon) sidebar `onPress` runs instead. Mark the current sub-page `active`.
    */
   children?: WorkspaceNavItem[];
+  /** Opening this group also shows its main page. */
+  navigateOnExpand?: boolean;
 }
 
 export interface WorkspaceNavSection {

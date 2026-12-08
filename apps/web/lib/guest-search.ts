@@ -242,10 +242,10 @@ export function publicSearchUrl(query: PublicRoomSearchQuery): string {
 
 /**
  * Whether the search has a place (Mos 27 Nov 2026): an area, a position (a picked place or station, "near me", a map
- * area) or a station filter. Typed text and filters alone are not a place; the search page sends those home.
+ * area), a station filter or an explicit keyword. Unscoped filters alone still go back to the home page.
  */
-export function hasSearchPlace(criteria: Pick<GuestSearchCriteria, 'area' | 'nearGps' | 'stationName'>): boolean {
-  return Boolean(criteria.area || criteria.nearGps || criteria.stationName);
+export function hasSearchPlace(criteria: Pick<GuestSearchCriteria, 'area' | 'nearGps' | 'stationName' | 'keyword'>): boolean {
+  return Boolean(criteria.area || criteria.nearGps || criteria.stationName || criteria.keyword?.trim());
 }
 
 /**

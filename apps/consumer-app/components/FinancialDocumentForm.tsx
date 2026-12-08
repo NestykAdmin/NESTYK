@@ -132,6 +132,8 @@ export function FinancialDocumentForm({
   const [withholding, setWithholding] = useState("");
   const saving = useRef(false);
   const isReceipt = kind === "receipt";
+  /** S24 (QA SIT 8 Dec 2026, Mos): a booking fee paid by transfer needs a slip (the tenant's or one attached here). */
+  const bookingTransfer = isReceipt && linked && form?.paymentMethod === "transfer";
   const rc = t.contracts.receipt;
   const title = { color: theme.textHeading };
   const muted = { color: theme.textSecondary };
@@ -390,7 +392,7 @@ export function FinancialDocumentForm({
     if (isReceipt) {
       if (!linked && invoiceId == null) return;
       const markingPaid = fixedInvoiceId != null;
-      if (markingPaid && !slip && !slipOnFile) {
+      if ((markingPaid || bookingTransfer) && !slip && !slipOnFile) {
         setError(labels.slipRequired);
         return;
       }
@@ -420,7 +422,7 @@ export function FinancialDocumentForm({
             paymentDetails: form.paymentDetails,
             receiverName: form.receiverName,
             ...receiver,
-          }));
+          }, bookingTransfer && !slipOnFile ? (slip ?? undefined) : undefined));
           return;
         }
         if (!onStandaloneCreated) return;
@@ -796,6 +798,27 @@ export function FinancialDocumentForm({
                 </MobileButton>
               ))}
               {input("paymentDetails", 200, true)}
+              {bookingTransfer ? (
+                <>
+                  <Text style={{ color: theme.textHeading, lineHeight: 24 }}>
+                    {labels.paymentSlip}{slipOnFile ? "" : " *"}
+                  </Text>
+                  {slipOnFile ? (
+                    <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>
+                      {t.contracts.deposit.slipOnFile}
+                    </Text>
+                  ) : (
+                    <>
+                      <MobileButton variant="outline" disabled={busy} onPress={() => setSlipSourceOpen(true)}>
+                        {labels.attachSlip}
+                      </MobileButton>
+                      {slip ? (
+                        <Text style={{ color: theme.textSecondary, lineHeight: 22 }}>{slip.name}</Text>
+                      ) : null}
+                    </>
+                  )}
+                </>
+              ) : null}
             </>
           )}
           {input("notes", 300, true)}

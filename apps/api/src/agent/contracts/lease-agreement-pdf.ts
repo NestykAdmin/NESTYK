@@ -16,6 +16,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LeaseAgreementInput } from "@nestyk/types";
 import { leaseInitialPaymentTotal } from "./lease-agreement";
+import { bahtText } from "./financial-document";
 import { appendContractTerms, bahtInEnglish, wrapContractText } from "./contract-pdf-text";
 
 export const LEASE_AGREEMENT_VERSION = "v1";
@@ -156,6 +157,14 @@ function formatDate(iso: string) {
   return `${d}/${m}/${y}`;
 }
 
+function amountWords(value: string | undefined) {
+  const clean = (value ?? "").replace(/[,\s]/g, "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return "";
+  const amount = Number(clean);
+  // The blank is already followed by "บาทถ้วน" on the form, so a whole amount gives the number only.
+  return amount > 0 ? bahtText(amount).replace(/บาทถ้วน$/, "") : "";
+}
+
 function formatMoney(value: string) {
   const clean = value.replace(/[,\s]/g, "").trim();
   if (!clean) return "";
@@ -212,8 +221,30 @@ async function readAsset(name: string): Promise<Buffer> {
   }
 }
 
+/** S36.5 (QA SIT 8 Dec 2026): the attachment boxes on page 7, ticked for the files attached to the deal. */
+export type LeaseAttachmentMarks = Partial<Record<"inventory" | "handover" | "rightToLet" | "signer" | "buildingRules" | "other", boolean>>;
+const ATTACHMENT_BOXES: Record<keyof LeaseAttachmentMarks, { x: number; y: number }> = {
+  inventory: { x: 147, y: 432 },
+  handover: { x: 282.5, y: 432 },
+  rightToLet: { x: 384, y: 432 },
+  signer: { x: 147, y: 391 },
+  buildingRules: { x: 282.5, y: 391 },
+  other: { x: 384, y: 391 },
+};
+/** The master document types that each box on page 7 stands for. */
+export const LEASE_ATTACHMENT_TYPES: Record<string, keyof LeaseAttachmentMarks> = {
+  lease_annex_1: "inventory",
+  lease_annex_2: "handover",
+  ownership_proof: "rightToLet",
+  national_id: "signer",
+  passport: "signer",
+  power_of_attorney: "signer",
+  other: "other",
+};
+
 export async function createLeaseAgreementPdf(
   data: LeaseAgreementInput,
+  attachments: LeaseAttachmentMarks = {},
 ): Promise<Buffer> {
   const template = await readAsset("lease-agreement.pdf");
   const pdf = await PDFDocument.load(template);
@@ -302,6 +333,9 @@ export async function createLeaseAgreementPdf(
     termFrom: formatDate(data.termFrom),
     termTo: formatDate(data.termTo),
     monthlyRent: formatMoney(data.monthlyRent),
+    // S36.3 (QA SIT 8 Dec 2026): the amounts in Thai words, when the form left them empty.
+    monthlyRentWords: data.monthlyRentWords?.trim() || amountWords(data.monthlyRent),
+    latePenaltyWords: data.latePenaltyWords?.trim() || amountWords(data.latePenalty),
     advanceAmount: formatMoney(data.advanceAmount),
     depositAmount: formatMoney(data.depositAmount),
     latePenalty: formatMoney(data.latePenalty),
@@ -365,6 +399,14 @@ export async function createLeaseAgreementPdf(
     const join = { x: x + 1.6, y: y - 1.9 };
     page.drawLine({ start: { x, y }, end: join, thickness: 0.8, color: ink });
     page.drawLine({ start: join, end: { x: x + 4.4, y: y + 2.8 }, thickness: 0.8, color: ink });
+  }
+
+  const attachmentPage = pages[6];
+  for (const [key, box] of Object.entries(ATTACHMENT_BOXES) as [keyof LeaseAttachmentMarks, { x: number; y: number }][]) {
+    if (!attachments[key] || !attachmentPage) continue;
+    const join = { x: box.x + 1.6, y: box.y - 1.9 };
+    attachmentPage.drawLine({ start: box, end: join, thickness: 0.8, color: ink });
+    attachmentPage.drawLine({ start: join, end: { x: box.x + 4.4, y: box.y + 2.8 }, thickness: 0.8, color: ink });
   }
 
   const signatureImages = new Map<
