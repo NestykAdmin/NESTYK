@@ -77,7 +77,7 @@ import {
 import { asIsoDate, isIsoDate, leaseTermEnd, shiftIsoDate } from "./lease-term";
 import { validateReservationLetter, emptyReservationLetter, stampReservationDocumentHeader, bangkokDate, reservationTenantFields } from "./reservation-letter";
 import { ensurePartyLogin } from "./party-login";
-import { CO_BROKE_REQUIRED, confirmedOffer, hasCoBrokeFile, offerLeaseFields, offerReservationFields, roomLeaseLastDay } from "./deal-offers.service";
+import { CO_BROKE_REQUIRED, confirmedOffer, hasCoBrokeFile, offerLeaseFields, offerReservationFields, plainAmount, roomLeaseLastDay } from "./deal-offers.service";
 import { hasSignature, refreshReservationDraft, type DraftFiles } from "./offer-drafts";
 import { upcomingRentPeriod } from "../../billing/tenant-billing.service";
 import { closeEndedLease, closeLeaseContract, contractEndReasons } from "./contract-closure";
@@ -3395,10 +3395,14 @@ export class AgentContractsService {
           relations: { prices: { contract_type: true } },
         }))
       : undefined);
-    const { monthlyRent, leaseMonths } = pickBrokerRentFromRoom(
+    const fromRoom = pickBrokerRentFromRoom(
       room,
       lead?.lease_duration_months,
     );
+    // QA item 7: the rent and term the landlord confirmed in the offer come before the room's price rows.
+    const offer = await this.leadOffer(agentId, leadId);
+    const monthlyRent = offer ? plainAmount(offer.monthly_rent) : fromRoom.monthlyRent;
+    const leaseMonths = offer ? String(offer.term_months) : fromRoom.leaseMonths;
     const propertyLine = [
       base.project,
       base.unitNo ? `ห้อง ${base.unitNo}` : "",

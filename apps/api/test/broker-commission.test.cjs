@@ -44,6 +44,10 @@ test('the save path requires it for self owner leads and the defaults start at 1
   const defaults = src.slice(src.indexOf('async brokerAppointmentDefaults('), src.indexOf('async leaseDefaults('));
   assert.match(defaults, /selfOwnerRoomForLease\(/);
   assert.match(defaults, /commissionMonths: selfOwner \? "1" : ""/);
+  // QA 14 item 7 (Dec 2026): the rent and term the landlord confirmed in the offer come before the room's price rows.
+  assert.match(defaults, /const offer = await this\.leadOffer\(agentId, leadId\);/);
+  assert.match(defaults, /offer \? plainAmount\(offer\.monthly_rent\) : fromRoom\.monthlyRent/);
+  assert.match(defaults, /offer \? String\(offer\.term_months\) : fromRoom\.leaseMonths/);
   const tenants = fs.readFileSync(path.join(__dirname, '../src/agent/tenants/agent-tenants.service.ts'), 'utf8');
   assert.match(tenants, /selfOwnerRoomId: t\.lead\?\.self_owner_room_id \?\? null/);
 });
