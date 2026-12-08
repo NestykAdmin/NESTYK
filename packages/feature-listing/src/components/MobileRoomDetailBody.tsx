@@ -741,18 +741,6 @@ export function MobileRoomDetailBody({
           ) : (
             <Text style={styles.muted}>{copy.notSpecified}</Text>
           )}
-
-          <Text style={[styles.sectionHeading, { marginTop: 16 }]}>{rd.houseRules}</Text>
-          <View style={styles.rulesRow}>
-            <View style={styles.ruleCard}>
-              <MobileIcon name="paw" size={18} color={tokens.colors.primary} />
-              <Text style={styles.ruleText}>{rd.petsInquire}</Text>
-            </View>
-            <View style={styles.ruleCard}>
-              <MobileIcon name="warning" size={18} color={tokens.colors.primary} />
-              <Text style={styles.ruleText}>{rd.smokingUnspecified}</Text>
-            </View>
-          </View>
         </View>
         ) : null}
 
@@ -1385,21 +1373,6 @@ const styles = StyleSheet.create({
     fontFamily: tokens.typography.native.body,
     fontSize: 14,
     lineHeight: 21,
-    color: tokens.colors.textHeading,
-  },
-  rulesRow: { flexDirection: 'row', gap: 10 },
-  ruleCard: {
-    flex: 1,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    borderRadius: 12,
-    padding: 12,
-  },
-  ruleText: {
-    fontFamily: tokens.typography.native.body,
-    fontSize: 13,
-    lineHeight: 20,
     color: tokens.colors.textHeading,
   },
   mapWrap: { gap: 10, borderRadius: 12, overflow: 'hidden' },

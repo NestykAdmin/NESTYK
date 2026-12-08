@@ -435,21 +435,6 @@ export function RoomDesktopBody({
                   ) : (
                     <p className="ard-muted">{c.notSpecified}</p>
                   )}
-                  <div className="ard-rules">
-                    <h4>{rd.houseRules}</h4>
-                    <span>
-                      <MobileIcon name="paw" size={17} color="currentColor" />
-                      {rd.petsInquire}
-                    </span>
-                    <span>
-                      <MobileIcon
-                        name="warning"
-                        size={17}
-                        color="currentColor"
-                      />
-                      {rd.smokingUnspecified}
-                    </span>
-                  </div>
                 </section>
               )}
 
