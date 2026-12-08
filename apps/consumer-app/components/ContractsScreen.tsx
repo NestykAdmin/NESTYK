@@ -3656,11 +3656,13 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     setBusy(true);
     try {
       const latest = await getAgentContract(entry.value.id);
-      const url = entry.kind === "booking_receipt" ? latest.receiptUrl : latest.invoiceUrl;
+      const url = entry.kind === "booking_receipt" ? latest.receiptUrl : entry.kind === "reservation_commission" ? latest.commission?.url : latest.invoiceUrl;
       if (entry.kind !== "contract" && !url) throw new Error(entry.kind === "booking_invoice" ? cn.invoiceNotFound : cn.openDocumentFailed);
       setSelected(latest);
       setContracts(current => current.map(item => item.id === latest.id ? latest : item));
-      if (entry.kind !== "contract" && url) {
+      if (entry.kind === "reservation_commission" && url) {
+        openDocumentPreview(`${docs.commissionConfirmation.title} ${latest.commission?.documentNo ?? ""}`.trim(), url, "commission_confirmation");
+      } else if (entry.kind !== "contract" && url) {
         const receipt = entry.kind === "booking_receipt";
         openDocumentPreview(`${receipt ? tc.screen.library.receipt : tc.screen.library.bookingInvoice} ${receipt ? latest.reservationPayment?.receiptDocumentNo : latest.reservationPayment?.invoiceDocumentNo}`, url, receipt ? "receipt" : "invoice");
       }

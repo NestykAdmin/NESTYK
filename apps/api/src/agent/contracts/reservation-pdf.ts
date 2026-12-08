@@ -90,6 +90,18 @@ const CHECKS = {
   credit: { x: 184.7, y: 310.8 },
 } as const;
 
+/**
+ * S45: missing ไม้โท in the template's clause 04 line 3 ("หากผูเช่า").
+ * Line starts x 60.6, y 159.0 at ~7.68pt; "ผ" begins near x 165.15 and the
+ * mark sits at the ผ advance (648/1000 em) like a shaped "ผู้".
+ */
+export const TEMPLATE_TYPO_FIX = {
+  mark: "้",
+  x: 170.13,
+  y: 159.0,
+  size: 7.677,
+} as const;
+
 /** Template signature lines L→R: tenant, landlord, agent. */
 const SIGNATURE_SLOTS: Record<
   "tenant" | "owner" | "agent",
@@ -218,6 +230,18 @@ export async function createReservationLetterPdf(
     });
     page.pushOperators(endText());
   }
+
+  // S45 (QA SIT 8 Dec 2026): the template prints clause 04 line 3 as
+  // "…หากผูเช่า…" (missing ไม้โท). Draw the mark over "ผู" so it reads "ผู้"
+  // until the designer ships a corrected template.
+  page.pushOperators(
+    beginText(),
+    setFontAndSize(fontKey, TEMPLATE_TYPO_FIX.size),
+    setFillingRgbColor(0, 0, 0),
+    setTextMatrix(1, 0, 0, 1, TEMPLATE_TYPO_FIX.x, TEMPLATE_TYPO_FIX.y),
+    showText(PDFHexString.of(font.encodeText(TEMPLATE_TYPO_FIX.mark).asString())),
+    endText(),
+  );
 
   function fit(value: string, maxWidth: number, preferredSize: number) {
     const clean = value.replace(/[\r\n\t]+/g, " ").trim();

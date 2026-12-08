@@ -61,3 +61,15 @@ test('the commission confirmation\'s fields: the letter\'s parties and room, the
   assert.equal(long.propertyAddress, 'Aria', 'no address: the project');
   assert.equal(reservationCommissionInput(letter({ monthlyRent: '' }), { issueDate: '2026-10-20', landlordSignDate: '', agentSignDate: '' }), null);
 });
+
+test('S40 (QA SIT 8 Dec 2026): blanks the letter leaves are filled from the deal; the letter wins; the agent bank account stays blank', () => {
+  const dates = { issueDate: '2026-10-20', landlordSignDate: '', agentSignDate: '' };
+  const extras = { propertyType: 'คอนโด (Condo)', landlordNationality: 'ไทย', landlordId: 'BA-L', agentNationality: 'ไทย', agentId: 'BA-A',
+    tenantNationality: 'อังกฤษ', tenantIdentity: 'SNAP-T' };
+  const filled = reservationCommissionInput(letter({ landlordId: '', landlordNationality: '', tenantId: '', tenantNationality: '' }), dates, extras);
+  assert.deepEqual(
+    [filled.propertyType, filled.landlordNationality, filled.landlordId, filled.agentNationality, filled.agentId, filled.tenantNationality, filled.tenantIdentity, filled.bankAccount],
+    ['คอนโด (Condo)', 'ไทย', 'BA-L', 'ไทย', 'BA-A', 'อังกฤษ', 'SNAP-T', '']);
+  const kept = reservationCommissionInput(letter(), dates, extras);
+  assert.deepEqual([kept.landlordNationality, kept.landlordId, kept.tenantNationality, kept.tenantIdentity], ['Thai', 'L1', 'British', 'T1']);
+});

@@ -57,35 +57,42 @@ export function reservationCommission(c: ReservationRow): Omit<ReservationCommis
   };
 }
 
+/** S40 (QA SIT 8 Dec 2026): what the letter does not hold, from the room and the deal's broker appointment. */
+export type CommissionExtras = Partial<Pick<CommissionConfirmationInput,
+  "propertyType" | "landlordNationality" | "landlordId" | "agentNationality" | "agentId" | "tenantNationality" | "tenantIdentity">>;
+
 /** The fields of the commission confirmation PDF of a reservation letter (landlord and agent sign it with the letter). */
 export function reservationCommissionInput(
   c: ReservationRow,
   dates: { issueDate: string; landlordSignDate: string; agentSignDate: string },
+  extras: CommissionExtras = {},
 ): CommissionConfirmationInput | null {
   const commission = reservationCommission(c);
   const letter = c.data?.reservationLetter as Partial<ReservationLetterInput> | undefined;
   if (!commission || !letter) return null;
   const text = (value: unknown) => String(value ?? "").replace(/[\x00-\x08\x0b-\x1f]/g, " ").trim();
+  // The letter's own value first; a blank one falls back to the room or the broker appointment.
+  const either = (value: unknown, fallback: unknown) => text(value) || text(fallback);
   const input: CommissionConfirmationInput = {
     documentNo: commission.documentNo,
     issueDate: dates.issueDate,
     landlordName: text(letter.landlordName),
     landlordFirstName: text(letter.landlordFirstName),
     landlordLastName: text(letter.landlordLastName),
-    landlordNationality: text(letter.landlordNationality),
-    landlordId: text(letter.landlordId),
+    landlordNationality: either(letter.landlordNationality, extras.landlordNationality),
+    landlordId: either(letter.landlordId, extras.landlordId),
     agentName: text(letter.agentName),
-    agentNationality: "",
-    agentId: "",
-    propertyType: "",
+    agentNationality: text(extras.agentNationality),
+    agentId: text(extras.agentId),
+    propertyType: text(extras.propertyType),
     project: text(letter.project),
     unitNo: text(letter.unitNo),
     propertyAddress: text(letter.address) || text(letter.project),
     tenantName: text(letter.tenantName),
     tenantFirstName: text(letter.tenantFirstName),
     tenantLastName: text(letter.tenantLastName),
-    tenantNationality: text(letter.tenantNationality),
-    tenantIdentity: text(letter.tenantId),
+    tenantNationality: either(letter.tenantNationality, extras.tenantNationality),
+    tenantIdentity: either(letter.tenantId, extras.tenantIdentity),
     leasePeriod: text(letter.termMonths) ? `${text(letter.termMonths)} เดือน` : "",
     leaseStart: commission.leaseStart,
     leaseEnd: commission.leaseEnd,

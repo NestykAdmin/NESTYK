@@ -11,7 +11,7 @@ import { lateFeeReceiptNo } from "../../billing/late-fee-invoice";
 import { tenantDraftPatch } from "../tenants/tenant-draft-sync";
 import { validateCommissionConfirmation } from "./commission-confirmation";
 import { createCommissionConfirmationPdf, stampCommissionSignatures } from "./commission-confirmation-pdf";
-import { reservationCommission, reservationCommissionInput } from "./reservation-commission";
+import { reservationCommission, reservationCommissionInput, type CommissionExtras } from "./reservation-commission";
 import {
   AgreementAttachmentsService,
   reservationLetterFinalized,
@@ -1218,6 +1218,42 @@ export class AgentContractsService {
     if (!c) throw new NotFoundException("ไม่พบสัญญา");
     return this.serialize(c, await this.signedFor([c]));
   }
+  /**
+   * S40 (QA SIT 8 Dec 2026): the commission confirmation's property type comes from the room, and the landlord's and
+   * the agent's nationality and ID number from the deal's broker appointment (same agent, room and tenant; the
+   * active one first) when the reservation letter leaves them blank.
+   */
+  private async commissionExtras(c: LeaseContractEntity, snap: Record<string, unknown>): Promise<CommissionExtras> {
+    if (c.rent_room_id == null) return {};
+    const [room, appointment] = await Promise.all([
+      this.db.getRepository(RentRoomEntity).findOne({
+        where: { id: c.rent_room_id },
+        relations: { property: { property_type: true } },
+      }),
+      c.tenant_id == null ? null : this.db.getRepository(LeaseContractEntity)
+        .createQueryBuilder("b")
+        .leftJoin("b.agreement_type", "agreementType")
+        .leftJoin("b.template", "template")
+        .where("b.rent_room_id = :room AND b.tenant_id = :tenant AND b.created_by_user_id = :agent",
+          { room: c.rent_room_id, tenant: c.tenant_id, agent: c.created_by_user_id })
+        .andWhere("COALESCE(template.form_kind, agreementType.form_kind) = 'broker_appointment'")
+        .andWhere("b.status <> 'cancelled'")
+        .orderBy("CASE WHEN b.status = 'active' THEN 0 ELSE 1 END", "ASC")
+        .addOrderBy("b.id", "DESC")
+        .getOne(),
+    ]);
+    const ba = (appointment?.data?.brokerAppointment ?? {}) as Partial<BrokerAppointmentInput>;
+    const text = (value: unknown) => (typeof value === "string" ? value : "");
+    return {
+      propertyType: propertyTypeWords(room?.property?.property_type?.code),
+      landlordNationality: text(ba.landlordNationality),
+      landlordId: text(ba.landlordId) || text(snap.ownerIdNumber),
+      agentNationality: text(ba.brokerNationality),
+      agentId: text(ba.brokerId),
+      tenantNationality: text(snap.tenantNationality),
+      tenantIdentity: text(snap.tenantIdNumber),
+    };
+  }
   async reservationPdf(agentId: DealActor | number, id: number, generate: boolean) {
     const c = await this.query(agentId).andWhere("c.id = :id", { id }).getOne();
     if (!c) throw new NotFoundException("ไม่พบสัญญา");
@@ -1293,7 +1329,7 @@ export class AgentContractsService {
             issueDate: isIsoDate(letter.issueDate) ? letter.issueDate : day(c.created_at),
             landlordSignDate: day(c.owner_signed_at),
             agentSignDate: day(c.agent_signed_at),
-          })
+          }, await this.commissionExtras(c, snap))
         : null;
       if (letter && !commission && c.self_owner_room_id == null)
         throw new BadRequestException("ค่าเช่าหรือระยะเวลาเช่าในหนังสือจองไม่ครบ จึงสร้างหนังสือยืนยันค่าคอมไม่ได้");

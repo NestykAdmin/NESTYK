@@ -10,6 +10,8 @@ export type ContractLibraryEntry = EntryMeta & (
   | { kind: 'contract'; value: AgentContract }
   | { kind: 'booking_invoice'; value: AgentContract }
   | { kind: 'booking_receipt'; value: AgentContract }
+  /** S40 (QA SIT 8 Dec 2026): the commission confirmation issued with a reservation letter (CCM-RS…). */
+  | { kind: 'reservation_commission'; value: AgentContract }
   | { kind: 'invoice'; value: StandaloneInvoice }
   | { kind: 'receipt'; value: StandaloneInvoice }
   | { kind: 'commission'; value: CommissionConfirmation }
@@ -33,6 +35,8 @@ export function contractLibraryEntries(contracts: AgentContract[], invoices: Sta
       search: `${search} ${payment.invoiceDocumentNo}`, kind: 'booking_invoice', value });
     if (value.receiptUrl && payment?.receiptDocumentNo) entries.push({ key: `booking-receipt:${value.id}`, folder: 'finance', type: 'receipt',
       state: 'active', date, search: `${search} ${payment.receiptDocumentNo} ${payment.invoiceDocumentNo}`, kind: 'booking_receipt', value });
+    if (value.commission?.url) entries.push({ key: `reservation-commission:${value.id}`, folder: 'brokerage', type: 'agent_commission',
+      state: 'active', date, search: `${search} ${value.commission.documentNo}`, kind: 'reservation_commission', value });
   }
   for (const value of invoices) {
     const search = `${value.documentNo} ${value.customerName}`;

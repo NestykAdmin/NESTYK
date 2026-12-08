@@ -3,9 +3,10 @@ import {
   GoneException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import {
   createShareLinkToken,
   hashShareLinkToken,
@@ -20,6 +21,7 @@ import {
 } from '../../entities/room-share-link.entity';
 import { RentRoomEntity } from '../../entities/rent-room.entity';
 import { RentRoomContactEntity } from '../../entities/rent-room-contact.entity';
+import { roomDealStatusesByRoomIds, type RoomStatusResult } from '../rooms/room-deal-status';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_EXPIRES_DAYS = 7;
@@ -66,7 +68,14 @@ export class RoomShareLinksService {
     private readonly roomsRepo: Repository<RentRoomEntity>,
     @InjectRepository(RentRoomContactEntity)
     private readonly roomContactsRepo: Repository<RentRoomContactEntity>,
+    /** D8: the room status from its deals (without it, the stored code, as the unit tests build it). */
+    @Optional() private readonly db?: DataSource,
   ) {}
+
+  /** QA SIT S38: the public link shows the same status as the agent's views (a booked room is not "available"). */
+  protected async dealStatus(roomId: number): Promise<RoomStatusResult | undefined> {
+    return this.db ? (await roomDealStatusesByRoomIds(this.db, [roomId])).get(roomId) : undefined;
+  }
 
   private async assertOwnedScoutRoom(agentId: number, roomId: number) {
     const room = await this.roomsRepo.findOne({
@@ -221,17 +230,18 @@ export class RoomShareLinksService {
     });
     if (!room) throw new NotFoundException('Share link not found');
 
-    return this.toPublicDto(room, link);
+    return this.toPublicDto(room, link, await this.dealStatus(room.id));
   }
 
-  private toPublicDto(room: RentRoomEntity, link: RoomShareLinkEntity) {
+  private toPublicDto(room: RentRoomEntity, link: RoomShareLinkEntity, deal?: RoomStatusResult) {
     const sections = normalizeSections(link.share_sections);
     const p = room.property;
     const dto: Record<string, unknown> = {
       id: room.id,
       promoTitle: room.promo_title,
       description: room.listing_description,
-      roomStatusCode: room.room_status?.code ?? null,
+      roomStatusCode: deal?.status ?? room.room_status?.code ?? null,
+      vacantFrom: deal?.vacantFrom ?? null,
       roomTypeCode: room.room_type?.code ?? null,
       availableFromDate: room.available_from_date,
       layout: (room.layout_values ?? []).map((v) => ({

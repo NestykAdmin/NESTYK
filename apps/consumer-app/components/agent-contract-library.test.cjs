@@ -127,3 +127,17 @@ test('a booking letter its lease took over shows "used" on the letter and on its
   assert.ok(!ended.includes(contractsTh.common.statusFulfilled));
   assert.ok(ended.includes(contractsTh.payment.closed));
 });
+test('S40 (QA SIT 8 Dec 2026): a reservation\'s own commission confirmation (CCM-RS…) is listed under the commission filter', () => {
+  const reserved = { ...booking, id: 9, contractNo: 'RS202600003', status: 'terminated',
+    commission: { documentNo: 'CCM-RS202600003', amount: '12345', url: 'ccm.pdf' } };
+  const all = lib.contractLibraryEntries([reserved, { ...booking, commission: { documentNo: 'CCM-RS007', amount: '1', url: null } }], [], []);
+  const view = { ...lib.emptyLibraryView(), folder: 'brokerage', type: 'agent_commission' };
+  const shown = lib.filterContractLibrary(all, view);
+  assert.deepEqual(shown.map(e => [e.kind, e.value.id, e.state]), [['reservation_commission', 9, 'active']]);
+  assert.equal(lib.filterContractLibrary(all, { ...view, query: 'ccm-rs2026' }).length, 1);
+  const card = render(view, { contracts: [reserved], commissions: [] });
+  const button = card.nodes.find(n => n.props?.accessibilityLabel?.includes('CCM-RS202600003'));
+  assert.ok(button);
+  button.props.onPress();
+  assert.equal(card.opened.kind, 'reservation_commission');
+});
