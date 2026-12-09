@@ -29,15 +29,17 @@ export function ReservationPaymentCard({
   const { t, locale } = useLocale();
   const pc = t.contracts.payment;
   const payment = contract.reservationPayment;
-  const paymentStatus = contract.receiptUrl ? "paid" : payment?.status ?? "unpaid";
+  const closed = ["cancelled", "expired", "terminated"].includes(
+    contract.status,
+  );
+  // Q14 (QA SIT 8 Dec 2026): a closed letter's unpaid invoice is cancelled with it, never "awaiting payment".
+  const paymentStatus = contract.receiptUrl ? "paid" : contract.status === "cancelled" ? "cancelled" : payment?.status ?? "unpaid";
   const status = {
     unpaid: { label: pc.status.unpaid, color: "#92400E", background: "#FFFBEB" },
     submitted: { label: pc.status.submitted, color: "#1E3A8A", background: "#EFF6FF" },
     paid: { label: pc.status.paid, color: "#166534", background: "#F0FDF4" },
+    cancelled: { label: pc.status.cancelled, color: "#475569", background: "#F1F5F9" },
   }[paymentStatus];
-  const closed = ["cancelled", "expired", "terminated"].includes(
-    contract.status,
-  );
   const text = {
     color: theme.textSecondary,
     fontFamily: tokens.typography.native.body,
@@ -84,7 +86,7 @@ export function ReservationPaymentCard({
           )}`,
         })}
       </Text>
-      {paymentStatus !== "unpaid" && (
+      {(paymentStatus === "paid" || paymentStatus === "submitted") && (
         <Text style={text}>
           {paymentStatus === "paid"
             ? pc.paidHint

@@ -343,6 +343,7 @@ export const contractsJa: ContractCopy = {
       unpaid: '未払い',
       submitted: '確認中',
       paid: '支払い済み',
+      cancelled: '取消済み',
     },
     title: '予約金の支払い',
     statusA11y: '予約金の支払い状況：{status}',

@@ -343,6 +343,7 @@ export const contractsZh: ContractCopy = {
       unpaid: '待付款',
       submitted: '审核中',
       paid: '已付款',
+      cancelled: '已作废',
     },
     title: '订金付款',
     statusA11y: '订金付款状态：{status}',

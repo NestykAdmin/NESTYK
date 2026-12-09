@@ -90,7 +90,8 @@ export interface AgentContract {
     invoiceDocumentNo: string;
     receiptDocumentNo: string | null;
     total: number;
-    status: "unpaid" | "submitted" | "paid";
+    /** `cancelled`: the letter was cancelled before its receipt, so nothing is due (Q14). */
+    status: "unpaid" | "submitted" | "paid" | "cancelled";
     paymentSlipUrl: string | null;
     submittedAt: string | null;
     /** D11 (AC-3.4): why the agent returned the tenant's slip; null once a new slip is sent. */

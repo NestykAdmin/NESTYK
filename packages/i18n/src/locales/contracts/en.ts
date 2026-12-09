@@ -343,6 +343,7 @@ export const contractsEn: ContractCopy = {
       unpaid: 'Unpaid',
       submitted: 'Under review',
       paid: 'Paid',
+      cancelled: 'Cancelled',
     },
     title: 'Reservation payment',
     statusA11y: 'Reservation payment status: {status}',

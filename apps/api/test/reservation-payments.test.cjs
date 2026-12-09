@@ -484,3 +484,17 @@ test('D4: the handover day is the lease start until moved with a reason; each mo
   const letter = fixture();
   await assert.rejects(() => letter.service.moveHandoverDue(7, 11, { date: '2026-11-20', reason: 'x' }), (e) => e.getStatus() === 400 && /สัญญาเช่า/.test(e.message));
 });
+
+test('Q14: a cancelled letter shows its unpaid booking invoice as cancelled; a paid one stays paid', async () => {
+  const unpaid = fixture();
+  unpaid.row.status = 'cancelled';
+  assert.equal((await unpaid.service.view(7, 11)).reservationPayment.status, 'cancelled');
+  const sent = fixture();
+  await sent.service.uploadReservationPaymentSlip(8, 11, file);
+  sent.row.status = 'cancelled';
+  assert.equal((await sent.service.view(7, 11)).reservationPayment.status, 'cancelled', 'a slip on a cancelled letter is not waiting for a check');
+  const paid = fixture();
+  await paid.service.generateFinancialDocument(7, 11, 'receipt', { paymentMethod: 'cash' });
+  paid.row.status = 'cancelled';
+  assert.equal((await paid.service.view(7, 11)).reservationPayment.status, 'paid', 'the refund is kept on the deal cancellation');
+});

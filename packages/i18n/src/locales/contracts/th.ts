@@ -343,6 +343,7 @@ export const contractsTh = {
       unpaid: 'รอชำระ',
       submitted: 'รอตรวจสอบ',
       paid: 'ชำระแล้ว',
+      cancelled: 'ยกเลิกแล้ว',
     },
     title: 'การชำระค่าจอง',
     statusA11y: 'สถานะการชำระค่าจอง: {status}',

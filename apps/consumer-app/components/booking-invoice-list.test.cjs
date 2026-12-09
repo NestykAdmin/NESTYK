@@ -43,7 +43,9 @@ test('list card shows invoice number, linked booking, room, amount and correct p
   assert.match(markup, /รอชำระเงิน/);
   assert.match(render({ reservationPayment: { ...booking.reservationPayment, status: 'submitted' } }), /ส่งสลิปแล้ว · รอตรวจสอบ/);
   assert.match(render({ reservationPayment: { ...booking.reservationPayment, status: 'paid' } }), /ชำระแล้ว/);
-  assert.match(render({ status: 'cancelled' }), /หนังสือจองปิดแล้ว/);
+  // Q14: an unpaid booking invoice ends with its cancelled letter; a paid one says the letter is closed.
+  assert.match(render({ status: 'cancelled' }), /ยกเลิกแล้ว/);
+  assert.match(render({ status: 'cancelled', receiptUrl: 'receipt.pdf', reservationPayment: { ...booking.reservationPayment, status: 'paid' } }), /หนังสือจองปิดแล้ว/);
 });
 
 test('the booking invoice of a letter its lease took over says it is used', () => {

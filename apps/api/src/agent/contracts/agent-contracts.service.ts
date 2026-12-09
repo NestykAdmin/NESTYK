@@ -1018,7 +1018,9 @@ export class AgentContractsService {
         invoiceDocumentNo: financial.invoice.documentNo,
         receiptDocumentNo: financial.receipt?.documentNo ?? null,
         total: financialTotals(financial.invoice).total,
-        status: c.receipt_url ? "paid" : payment?.slipPath ? "submitted" : "unpaid",
+        // Q14 (QA SIT 8 Dec 2026): an unpaid booking invoice ends with its cancelled letter; a paid one stays paid
+        // (the deal cancellation records the refund).
+        status: c.receipt_url ? "paid" : c.status === "cancelled" ? "cancelled" : payment?.slipPath ? "submitted" : "unpaid",
         paymentSlipUrl: url(payment?.slipPath),
         submittedAt: payment?.submittedAt ?? null,
         slipReturnReason: !c.receipt_url && !payment?.slipPath ? payment?.returnNote ?? null : null,
