@@ -766,3 +766,42 @@ test('rule ข: the calendar gets three columns when the month keeps ~700px: fro
   const cal = read(path.join(web, 'AgentCalendarPage.web.tsx'));
   for (const id of ['calendar.picker', 'calendar.status', 'calendar.dayList']) assert.match(cal, new RegExp(`data-testid="${id.replace('.', '\\.')}"`));
 });
+
+// ---- Room detail window (Mos 9 Dec 2026): the window sits outside the shell's <main>, so it needs its own role ----
+test('room detail: the window carries the agent role when the C4 palette is on, so C4 applies inside it', () => {
+  const modal = read(path.join(__dirname, 'AgentRoomDetailModal.web.tsx'));
+  assert.match(modal, /import \{ useStatusPalette \} from "\.\/agent-web\/ui\/StatusPalette";/);
+  assert.match(modal, /const c4 = useStatusPalette\(\) === "c4";/);
+  assert.match(modal, /className="aw-shell ard-dialog"\s*data-role=\{c4 && !sharePreviewing \? "agent" : undefined\}/);
+});
+
+test('room detail C4: cards lift, the chosen contract and the share progress use the role green, position marks stay yellow', () => {
+  const card = rule(css, `${AGENT} .ard-card`);
+  assert.equal(prop(card, 'border'), '1px solid var(--aw-card-line)');
+  assert.equal(prop(card, 'box-shadow'), 'var(--aw-card-shadow)');
+  const chosen = rule(css, `${AGENT} .ard-contracts button[aria-pressed="true"]`);
+  assert.equal(prop(chosen, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(chosen, 'background'), 'var(--aw-primary-soft)');
+  const tick = rule(css, `${AGENT} .ard-contracts button[aria-pressed="true"] .ard-contract-check`);
+  assert.equal(prop(tick, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(tick, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(tick, 'color'), 'var(--aw-on-primary)');
+  assert.equal(prop(rule(css, `${AGENT} .ard-share-readiness progress::-webkit-progress-value`), 'background'), 'var(--aw-primary)');
+  assert.equal(prop(rule(css, `${AGENT} .ard-share-readiness progress::-moz-progress-bar`), 'background'), 'var(--aw-primary)');
+  assert.equal(prop(rule(css, `${AGENT} .ard-share-readiness button`), 'color'), 'var(--aw-link)');
+  assert.equal(prop(rule(css, `${AGENT} .ard-loading-indicator`), 'border-top-color'), 'var(--aw-primary)');
+  // dark mode: the frozen body sets a gold pick (.ard-dialog[data-theme="dark"] …); the agent rule must outrank it
+  const darkChosen = rule(css, `${AGENT_DARK} .ard-contracts button[aria-pressed="true"], ${AGENT_DARK} .ard-nearby-filters > button[aria-pressed="true"]`);
+  assert.equal(prop(darkChosen, 'background'), 'var(--aw-primary-soft)');
+  assert.equal(prop(darkChosen, 'color'), 'var(--aw-ink)');
+  // the nearby-places filter that is on is a user choice too
+  const near = rule(css, `${AGENT} .ard-nearby-filters > button[aria-pressed="true"]`);
+  assert.equal(prop(near, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(near, 'background'), 'var(--aw-primary-soft)');
+  assert.equal(prop(near, 'color'), 'var(--aw-ink)');
+  // the title bar and the section tabs are position marks: no agent override, they stay CI yellow
+  assert.equal(rule(css, `${AGENT} .ard-header-title`), null);
+  assert.equal(rule(css, `${AGENT} .ard-section-nav button:hover`), null);
+  // all of it after the C4 marker
+  assert.ok(css.indexOf(`${AGENT} .ard-card`) > css.indexOf('/* ===== Design C4'));
+});

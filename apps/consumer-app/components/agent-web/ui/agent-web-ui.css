@@ -926,3 +926,42 @@
     grid-area: main;
   }
 }
+
+/* ===== C4 room detail window (Mos 9 Dec 2026): agent only =====
+   The body comes from packages/feature-listing (agent-room-desktop.css, frozen); these rules restyle it from here.
+   User choices and progress take the role green; the title bar and the section tabs stay yellow (position marks). */
+.aw-shell[data-role="agent"] .ard-card {
+  border: 1px solid var(--aw-card-line);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .ard-contracts button[aria-pressed="true"] {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .ard-contracts button[aria-pressed="true"] .ard-contract-check {
+  background: var(--aw-primary);
+  border-color: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .ard-nearby-filters > button[aria-pressed="true"] {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+  color: var(--aw-ink);
+}
+/* The frozen body picks gold in dark mode (.ard-dialog[data-theme="dark"] …, same weight as the rules above). */
+.aw-shell[data-role="agent"][data-theme="dark"] .ard-contracts button[aria-pressed="true"], .aw-shell[data-role="agent"][data-theme="dark"] .ard-nearby-filters > button[aria-pressed="true"] {
+  background: var(--aw-primary-soft);
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness progress::-webkit-progress-value {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness progress::-moz-progress-bar {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness button {
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .ard-loading-indicator {
+  border-top-color: var(--aw-primary);
+}
