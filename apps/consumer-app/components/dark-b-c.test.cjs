@@ -103,7 +103,8 @@ test('colors.json (package + doc copy) carries lift, liftHover and textOnDark wi
 
 test('web shell: lifted hover uses --aw-lift-hover, sidebar icons are the body step #E2E8F0 in dark mode', () => {
   const css = read(path.join(web, 'agent-workspace.css'));
-  assert.match(css, /\[data-theme="dark"\] \.aw-nav-item\.is-active:hover \{[^}]*background: var\(--aw-lift-hover\);/);
+  // design ฒ (Mos 9 Dec 2026): the selected card keeps its fill on hover
+  assert.match(css, /\[data-theme="dark"\] \.aw-nav-item\.is-active:hover,\s*\.aw-shell\[data-theme="dark"\] \.aw-nav-subitem\.is-active:hover,\s*\.aw-shell\[data-theme="dark"\]\.aw-collapsed \.aw-nav-item\.is-current-group:hover \{[^}]*background: var\(--aw-surface\);/);
   assert.match(css, /\[data-theme="dark"\] \.aw-switcher:hover \{[^}]*background: var\(--aw-lift-hover\);/);
   assert.doesNotMatch(css, /#575151/);
   const shell = read(path.join(web, 'AgentWorkspace.web.tsx'));

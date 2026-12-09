@@ -68,13 +68,16 @@ test('sidebar groups (design จ2): Menu with Calendar, Documents and finance, o
   const tree = render(props({ onNavigate: tab => calls.push(tab), activeTab: 'createLead' }));
   const items = byClass(tree, 'aw-nav-item');
   items.filter(node => !node.props.disabled).forEach(node => node.props.onClick());
-  // Listing and Tenants toggle their sub-pages instead of navigating while the sidebar is open
-  assert.deepEqual(calls, ['dashboard', 'listingLead', 'calendar']);
+  // Listing, Leads and Tenants toggle their sub-pages instead of navigating while the sidebar is open (Leads is a group
+  // since design ฒ, Mos 9 Dec 2026)
+  assert.deepEqual(calls, ['dashboard', 'calendar']);
   const soon = items.filter(node => node.props.disabled).map(node => node.props.title);
   assert.deepEqual(soon, ['Contracts archive · Coming soon', 'Commission · Coming soon', 'Contacts · Services · Team · Coming soon']);
-  assert.equal(items.find(node => node.props['aria-current'] === 'page').props.title, 'Leads');
+  // the page is the "Create Lead" sub-page of the open Leads group
+  assert.equal(items.some(node => node.props['aria-current'] === 'page'), false);
+  assert.ok(items.find(node => node.props.title === 'Leads').props.className.split(' ').includes('is-current-group'));
   assert.deepEqual(byClass(tree, 'aw-nav').map(node => node.props['aria-label']), ['Menu', 'Documents and finance']);
-  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children + (node.props['aria-current'] ? '*' : '')), ['Leads', 'Create Lead*']);
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Create Lead');
 });
 
@@ -153,6 +156,57 @@ test('review R1 (Mos 9 Dec 2026): coming back to a page opens its group again; o
   assert.deepEqual(subs(render(owner(true))), []);
   render(owner(false));
   assert.deepEqual(subs(render(owner(true))), ['View rooms']);
+});
+
+test('design ฒ (Mos 9 Dec 2026): Leads is a group with the list and Add lead; a group holding the page is not drawn as selected', () => {
+  locale = 'th';
+  state = [];
+  const th = load(`${root}/packages/i18n/src/locales/th.ts`).th;
+  const calls = [];
+  const subs = (tree) => byClass(tree, 'aw-nav-subitem').map(node => node.props.children + (node.props['aria-current'] ? '*' : ''));
+  const leadsGroup = (tree) => byClass(tree, 'aw-nav-item').find(node => node.props.title === th.mobile.tabs.listingLead);
+  // on the leads list the Leads group opens with its two sub-pages
+  let tree = render(props({ activeTab: 'listingLead', onNavigate: tab => calls.push(tab), onCreate: kind => calls.push(`create:${kind}`) }));
+  assert.deepEqual(subs(tree), [`${th.agent.leads.web.tableLabel}*`, th.agent.leads.create]);
+  assert.equal(leadsGroup(tree).props['aria-expanded'], true);
+  // the group row is the current group, not the selected item (one highlight only)
+  const cls = leadsGroup(tree).props.className.split(' ');
+  assert.ok(cls.includes('is-current-group'));
+  assert.ok(!cls.includes('is-active'));
+  byClass(tree, 'aw-nav-subitem').forEach(node => node.props.onClick());
+  assert.deepEqual(calls, ['listingLead', 'create:lead']);
+  // Add lead page marks Add lead; editing a lead marks the list
+  assert.deepEqual(subs(render(props({ activeTab: 'createLead', onCreate() {} }))), [th.agent.leads.web.tableLabel, `${th.agent.leads.create}*`]);
+  assert.deepEqual(subs(render(props({ activeTab: 'createLead', editingLead: true, onCreate() {} }))), [`${th.agent.leads.web.tableLabel}*`, th.agent.leads.create]);
+  // a single item that is the page is the selected card; no dot any more
+  tree = render(props({ activeTab: 'calendar' }));
+  const cal = byClass(tree, 'aw-nav-item').find(node => node.props['aria-current'] === 'page');
+  assert.ok(cal.props.className.split(' ').includes('is-active'));
+  assert.equal(byClass(tree, 'aw-active-dot').length, 0);
+  locale = 'en';
+});
+
+test('design ฒ: the shell passes the role colours to the menu (deep text in light; the role ring for the mark and in dark)', () => {
+  state = [];
+  const tokens = load(`${root}/packages/ui/src/theme/tokens.ts`);
+  for (const role of ['agent', 'tenant', 'admin']) {
+    const shell = render(props({ activeRole: role })).find(node => node?.props?.className?.split(' ').includes('aw-shell'));
+    const tile = tokens.roleTileColors(role, false);
+    assert.equal(shell.props.style['--aw-nav-accent'], tile.bg, role);
+    assert.equal(shell.props.style['--aw-nav-mark'], tile.ring, role);
+  }
+  // readable text and bar (review R2): role deep on the white card, role ring on the dark card #2F2B2B
+  const lum = (hex) => {
+    const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const role of ['agent', 'tenant', 'landlord', 'self_owner', 'admin']) {
+    assert.ok(contrast(tokens.roleTileColors(role, false).bg, '#FFFFFF') >= 4.5, `${role} light`);
+    assert.ok(contrast(tokens.roleTileColors(role, true).ring, '#2F2B2B') >= 4.5, `${role} dark`);
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'agent-web/AgentWorkspace.web.tsx'), 'utf8');
+  assert.match(src, /const itemColor = \(active: boolean\) =>\s*active \? navTile\.(?:ring|accent)|active \? \(isDark \? navTile\.ring : navTile\.bg\)/);
 });
 
 test('collapsed sidebar: a group icon goes straight to its first page', () => {
@@ -668,7 +722,8 @@ test('review R3: settings opened from a form page marks no sidebar item and uses
   state = [];
   const tree = render(props({ activeTab: 'createListing', settingsSection: 'profile' }));
   assert.equal(tree.some((node) => node?.props?.['aria-current'] === 'page' && !String(node.props['data-testid'] ?? '').startsWith('settings.nav.')), false);
-  assert.equal(byClass(tree, 'aw-active-dot').length, 0);
+  // nothing in the menu is drawn as the page or its group (review R2, design ฒ)
+  assert.equal([...byClass(tree, 'aw-nav-item'), ...byClass(tree, 'aw-nav-subitem')].some((node) => /\bis-(?:active|current-group)\b/.test(node.props.className)), false);
   assert.equal(tree.find((node) => node?.type === 'main').props['data-page-width'], 'wide');
 });
 
@@ -776,7 +831,8 @@ test('a custom sidebar item with children opens as a group with its sub-pages', 
   assert.equal(subs[1].props['aria-current'], 'page');
   const group = byClass(tree, 'aw-nav-item').find((node) => node.props.title === 'Rooms and listings');
   assert.equal(group.props['aria-expanded'], true);
-  assert.ok(group.props.className.split(' ').includes('is-active'));
+  // design ฒ: the group holding the page is the current group; only the sub-page is drawn as selected
+  assert.ok(group.props.className.split(' ').includes('is-current-group'));
   assert.equal(tree.find((node) => node?.type === 'h1').props.children, 'Add room');
   subs.forEach((node) => node.props.onClick());
   assert.deepEqual(calls, ['listingRoom', 'createListing']);

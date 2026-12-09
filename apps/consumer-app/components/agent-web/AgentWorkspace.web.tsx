@@ -373,7 +373,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     ? (props.navSections.flatMap((section) => section.items).find((item) => item.children?.length && item.active)?.id ?? null)
     : agentTabGroup === "listingRoom"
       ? "listing"
-      : agentTabGroup === "clients"
+      : agentTabGroup === "listingLead"
+        ? "leads"
+        : agentTabGroup === "clients"
         ? "tenants"
         : null;
   // Group open by default: the page's group; none while the agent has settings open (no page is marked then).
@@ -393,11 +395,12 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const currentMenu = [...AGENT_WEB_PRIMARY, ...AGENT_WEB_MORE].find(
     (item) => item.tab === props.activeTab,
   );
-  // Selected item (design ก, Mos 17 Nov 2026): slate fill + yellow bar in light, lifted grey + yellow bar in dark.
-  // Its icon is dark gold on the light fill (CI yellow is too faint there) and CI yellow in dark mode;
-  // other icons are slate 700 / the dark body step #E2E8F0 (v1.2 B+C) so they no longer look faded.
+  // Design ฒ "floating card" (Mos 9 Dec 2026): the current page is a white card with a short bar in the role colour, and
+  // a group that holds it is only bold with its icon in the role colour (no second highlight). Role deep in light, the
+  // role ring (its light tone) in dark. Other icons stay slate 700 / the dark body step #E2E8F0 (v1.2 B+C).
+  const navTile = roleTileColors(shellRole, isDark);
   const itemColor = (active: boolean) =>
-    active ? (isDark ? "#F8B615" : "#795719") : isDark ? "#E2E8F0" : "#334155";
+    active ? (isDark ? navTile.ring : navTile.bg) : isDark ? "#E2E8F0" : "#334155";
   const customItem = (item: WorkspaceNavItem): React.ReactNode => {
     if (item.children?.length) return customGroup(item, item.children);
     return customLeaf(item);
@@ -422,7 +425,6 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       <span className="aw-nav-label">{item.label}</span>
       {item.badge ? <span className="aw-soon aw-nav-label">{item.badge}</span> : null}
       {item.count ? <span className="aw-nav-count">{item.count > 99 ? "99+" : item.count}</span> : null}
-      {item.active && !settingsOpen ? <span className="aw-active-dot" /> : null}
     </button>
   );
   const navItem = (item: (typeof AGENT_WEB_PRIMARY)[number]) =>
@@ -454,7 +456,6 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
         color={itemColor(parent === item.tab)}
       />
       <span className="aw-nav-label">{menuLabel(item)}</span>
-      {parent === item.tab ? <span className="aw-active-dot" /> : null}
     </button>
   );
 
@@ -466,7 +467,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       <React.Fragment key={item.id}>
         <button
           type="button"
-          className={`aw-nav-item ${active ? "is-active" : ""}`}
+          className={`aw-nav-item ${active ? "is-current-group" : ""}`}
           aria-expanded={isCollapsed ? undefined : open}
           disabled={props.navigationDisabled || item.disabled}
           title={item.title ?? item.label}
@@ -498,7 +499,8 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
 
   const listingOpen = groupOpen("listing");
   const tenantsOpen = groupOpen("tenants");
-  const toggleGroup = (id: "listing" | "tenants", open: boolean, first: () => void) => {
+  const leadsOpen = groupOpen("leads");
+  const toggleGroup = (id: "listing" | "leads" | "tenants", open: boolean, first: () => void) => {
     if (isCollapsed) {
       first();
       return;
@@ -522,17 +524,17 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     </button>
   );
   const groupItem = (
-    id: "listing" | "tenants",
+    id: "listing" | "leads" | "tenants",
     icon: AppIconName,
     label: string,
-    tab: "listingRoom" | "clients",
+    tab: "listingRoom" | "listingLead" | "clients",
     open: boolean,
     subs: React.ReactNode,
   ) => (
     <React.Fragment key={id}>
       <button
         type="button"
-        className={`aw-nav-item ${parent === tab ? "is-active" : ""}`}
+        className={`aw-nav-item ${parent === tab ? "is-current-group" : ""}`}
         aria-expanded={isCollapsed ? undefined : open}
         disabled={props.navigationDisabled}
         title={label}
@@ -1177,6 +1179,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
             // C4 (8 Dec 2026): agent muted text #5E6E82 reads 4.5:1+ on the grey page; #64748B was 4.34:1.
             "--aw-muted": !isDark && shellRole === "agent" ? "#5E6E82" : theme.textSecondary,
             "--aw-border": theme.border,
+            // Design ฒ: selected menu text (light) and its bar, in the role colour.
+            "--aw-nav-accent": navTile.bg,
+            "--aw-nav-mark": navTile.ring,
           } as React.CSSProperties
         }
       >
@@ -1492,7 +1497,21 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                     subItem("rooms", t.mobile.drawerMenu.listingRoom, props.activeTab === "listingRoom", () => navigate("listingRoom")),
                     subItem("add", t.agent.dashboard.addListing, props.activeTab === "createListing", () => (create ? create("room") : navigate("createListing"))),
                   ])}
-                  {navItem(AGENT_WEB_PRIMARY[2])}
+                  {/* Design ฒ (Mos 9 Dec 2026): Leads is a group like Listing and Tenants; editing a lead marks the list. */}
+                  {groupItem("leads", "clipboard", menuLabel(AGENT_WEB_PRIMARY[2]), "listingLead", leadsOpen, [
+                    subItem(
+                      "leadList",
+                      t.agent.leads.web.tableLabel,
+                      parent === "listingLead" && (props.activeTab !== "createLead" || Boolean(props.editingLead)),
+                      () => navigate("listingLead"),
+                    ),
+                    subItem(
+                      "leadCreate",
+                      t.agent.leads.create,
+                      props.activeTab === "createLead" && !props.editingLead,
+                      () => (create ? create("lead") : navigate("createLead")),
+                    ),
+                  ])}
                   {groupItem("tenants", "handshake", t.mobile.drawerMenu.clients, "clients", tenantsOpen, [
                     subItem("list", t.agent.tenants.list.tabAll, parent === "clients" && !creatingTenant, () => navigate("clients")),
                     ...(create ? [subItem("create", t.agent.tenants.create, creatingTenant, () => create("tenant"))] : []),
