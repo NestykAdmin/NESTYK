@@ -78,6 +78,8 @@ export const contractsEn: ContractCopy = {
     landlordIdMissing: "Enter the landlord's Thai ID number (Thai nationals) or passport number (foreigners)",
     landlordIdThai: 'A Thai landlord must use a valid 13-digit Thai ID number',
     landlordIdFormat: "Invalid landlord passport number",
+    tenantNationalityMissing: 'Add the nationality in the tenant details first',
+    nationalityMissing: 'Enter the nationality',
     maxLength: 'Must be {max} characters or fewer',
     nameMaxLength: 'First and last name together must be {max} characters or fewer',
     endAfterStart: 'End date must be after the start date',

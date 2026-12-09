@@ -19,14 +19,12 @@ const OPTIONAL = new Set<Field>([
   "documentNo",
   "landlordLastName",
   "tenantLastName",
-  "landlordNationality",
   "landlordId",
   "agentNationality",
   "agentId",
   "propertyType",
   "project",
   "unitNo",
-  "tenantNationality",
   "tenantIdentity",
   "leasePeriod",
   "leaseStart",
@@ -100,6 +98,22 @@ const EMPTY: CommissionConfirmationInput = {
   agentSignDate: "",
 };
 
+/**
+ * The fields a commission confirmation still needs. A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's
+ * nationality are required (the agent's stays optional); the API refuses them blank too (NATIONALITY_REQUIRED).
+ */
+export function commissionConfirmationFieldErrors(
+  form: CommissionConfirmationInput,
+  messages: { required: string; nationalityMissing: string },
+): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {};
+  for (const key of ORDER) {
+    if (OPTIONAL.has(key) || String(form[key] ?? "").trim()) continue;
+    errors[key] = key === "landlordNationality" || key === "tenantNationality" ? messages.nationalityMissing : messages.required;
+  }
+  return errors;
+}
+
 function today() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Bangkok",
@@ -147,6 +161,7 @@ export function CommissionConfirmationForm({
     tenantIdentity: tenant?.identityNumber ?? "",
   }));
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -185,10 +200,12 @@ export function CommissionConfirmationForm({
         : labels[key];
   async function submit() {
     if (saving.current) return;
-    const missing = ORDER.some(
-      (key) => !OPTIONAL.has(key) && !form[key].trim(),
-    );
-    if (missing || !form.documentNo.trim()) {
+    const errors = commissionConfirmationFieldErrors(form, {
+      required: t.contracts.validation.required,
+      nationalityMissing: t.contracts.validation.nationalityMissing,
+    });
+    setFieldErrors(errors);
+    if (Object.keys(errors).length || !form.documentNo.trim()) {
       setError(shared.required);
       return;
     }
@@ -203,7 +220,10 @@ export function CommissionConfirmationForm({
         }),
       );
     } catch (e) {
-      setError(localizedError(e, t.common.errorGeneric, locale));
+      const code = (e as { code?: unknown } | null)?.code;
+      setError(code === "NATIONALITY_REQUIRED"
+        ? t.contracts.validation.nationalityMissing
+        : localizedError(e, t.common.errorGeneric, locale));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -237,6 +257,7 @@ export function CommissionConfirmationForm({
               <MobileInput
                 label={fieldLabel(key)}
                 required={!OPTIONAL.has(key)}
+                error={fieldErrors[key]}
                 value={form[key]}
                 editable={!busy && key !== "documentNo"}
                 maxLength={key === "propertyAddress" || key === "bankAccount" ? 180 : 80}
@@ -255,7 +276,8 @@ export function CommissionConfirmationForm({
                     ? "decimal-pad"
                     : "default"
                 }
-                onChangeText={(value) =>
+                onChangeText={(value) => {
+                  if (fieldErrors[key]) setFieldErrors((current) => ({ ...current, [key]: undefined }));
                   setForm((current) => {
                     const next = { ...current, [key]: value };
                     if (key === "landlordFirstName" || key === "landlordLastName") {
@@ -274,8 +296,8 @@ export function CommissionConfirmationForm({
                         .join(" ");
                     }
                     return next;
-                  })
-                }
+                  });
+                }}
               />
             </DesktopGridField>
           ))}

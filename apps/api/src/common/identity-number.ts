@@ -59,3 +59,29 @@ export function landlordIdentityError(value: string, nationality?: string | null
   const problem = identityNumberProblem(value, nationality);
   return problem ? { code: LANDLORD_ID_INVALID, message: LANDLORD_ID_MESSAGES[problem] } : null;
 }
+
+export const NATIONALITY_REQUIRED = "NATIONALITY_REQUIRED";
+export type NationalityParty = "tenant" | "landlord";
+export const NATIONALITY_MESSAGES: Record<NationalityParty | "tenantRecord", string> = {
+  tenant: "กรุณาระบุสัญชาติของผู้เช่า",
+  landlord: "กรุณาระบุสัญชาติของผู้ให้เช่า",
+  tenantRecord: "กรุณาเพิ่มสัญชาติในข้อมูลผู้เช่าก่อน",
+};
+
+/**
+ * A8 (Mos, QA SIT 8 Dec 2026): the reservation letter, broker appointment, lease and commission confirmation need the
+ * nationality of the tenant and the landlord. Checked only when a document is saved, so an older document with no
+ * nationality still opens and keeps its PDF. `fromTenantRecord`: the field is locked to the tenant details.
+ */
+export function nationalityError(
+  value: string | null | undefined,
+  party: NationalityParty,
+  options: { fromTenantRecord?: boolean } = {},
+): { code: string; message: string; field: string } | null {
+  if ((value ?? "").trim()) return null;
+  return {
+    code: NATIONALITY_REQUIRED,
+    message: party === "tenant" && options.fromTenantRecord ? NATIONALITY_MESSAGES.tenantRecord : NATIONALITY_MESSAGES[party],
+    field: `${party}Nationality`,
+  };
+}

@@ -1,7 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { contractAmount } from './contract-money';
 import { isIsoDate, leaseTermEnd } from "./lease-term";
-import { landlordIdentityError } from "../../common/identity-number";
+import { landlordIdentityError, nationalityError } from "../../common/identity-number";
 import type { LeaseAgreementInput, LeaseUsePolicy } from "@nestyk/types";
 
 const TEXT = [
@@ -211,6 +211,9 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
   }
   if (out.termTo <= out.termFrom)
     throw new BadRequestException("วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า");
+  // A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's nationality are required.
+  const nationalityProblem = nationalityError(out.landlordNationality, "landlord") ?? nationalityError(out.tenantNationality, "tenant");
+  if (nationalityProblem) throw new BadRequestException(nationalityProblem);
   const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
   if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   contractAmount(out.monthlyRent, 'ค่าเช่า', true);

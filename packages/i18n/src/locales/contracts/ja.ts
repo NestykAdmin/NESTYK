@@ -78,6 +78,8 @@ export const contractsJa: ContractCopy = {
     landlordIdMissing: '貸主のタイ身分証番号（タイ国籍）またはパスポート番号（外国籍）を入力してください',
     landlordIdThai: 'タイ国籍の貸主は有効な13桁のタイ身分証番号を使用してください',
     landlordIdFormat: '貸主のパスポート番号が正しくありません',
+    tenantNationalityMissing: '先に入居者情報で国籍を追加してください',
+    nationalityMissing: '国籍を入力してください',
     maxLength: '{max} 文字以内で入力してください',
     nameMaxLength: '姓名の合計は {max} 文字以内にしてください',
     endAfterStart: '終了日は開始日より後にしてください',

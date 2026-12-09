@@ -120,6 +120,9 @@ export function reservationLetterFieldErrors(
   // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
   const landlordProblem = landlordIdError(value, messages);
   if (landlordProblem) errors.landlordId = landlordProblem;
+  // A8 (Mos, QA SIT 8 Dec 2026): both nationalities are required; the tenant's is locked to the tenant details.
+  if (!value.tenantNationality.trim()) errors.tenantNationality = messages.tenantNationalityMissing;
+  if (!value.landlordNationality.trim()) errors.landlordNationality = messages.nationalityMissing;
   return errors;
 }
 
@@ -138,7 +141,7 @@ const TENANT_FIELDS: PartyField[] = [
   { key: "tenantPhone", required: true, locked: true },
   { key: "tenantEmail", email: true, required: true, locked: true },
   { key: "tenantId", locked: true },
-  { key: "tenantNationality", locked: true },
+  { key: "tenantNationality", required: true, locked: true },
 ];
 
 const LANDLORD_FIELDS: PartyField[] = [
@@ -147,7 +150,7 @@ const LANDLORD_FIELDS: PartyField[] = [
   { key: "landlordPhone", required: true },
   { key: "landlordEmail", email: true, required: true },
   { key: "landlordId", required: true },
-  { key: "landlordNationality" },
+  { key: "landlordNationality", required: true },
 ];
 
 const AGENT_FIELDS: PartyField[] = [

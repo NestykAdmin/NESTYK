@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { BrokerAppointmentInput } from "@nestyk/types";
-import { landlordIdentityError } from "../../common/identity-number";
+import { landlordIdentityError, nationalityError } from "../../common/identity-number";
 
 const TEXT = [
   ["documentNo", 40],
@@ -102,6 +102,9 @@ export function validateBrokerAppointment(
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.issueDate))
     throw new BadRequestException("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
+  // A8 (Mos, QA SIT 8 Dec 2026): the landlord's nationality is required (the broker's defaults to ไทย).
+  const nationalityProblem = nationalityError(out.landlordNationality, "landlord");
+  if (nationalityProblem) throw new BadRequestException(nationalityProblem);
   const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
   if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
   if (out.commissionFee && out.commissionMonths)

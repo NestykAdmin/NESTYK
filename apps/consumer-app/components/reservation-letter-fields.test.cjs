@@ -73,8 +73,8 @@ test('payment allocation supports both independent choices and every existing pa
   assert.match(markup, /ตัวอักษร/);
 });
 
-test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3, and the landlord ID number, QA 14 item 10)', () => {
-  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', landlordFirstName: 'Owner', landlordId: '1101700203450', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+test('required-field rules do not expand with the redesign (apart from the tenant ID number, C3, the landlord ID number, QA 14 item 10, and both nationalities, A8)', () => {
+  const value = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', tenantNationality: 'ไทย', landlordFirstName: 'Owner', landlordId: '1101700203450', landlordNationality: 'ไทย', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
   assert.deepEqual(reservationLetterFieldErrors(value, contractsTh.validation), {});
   const invalid = reservationLetterFieldErrors({ ...value, tenantEmail: 'invalid', project: '', termFrom: '15/10/2026' }, contractsTh.validation);
   assert.deepEqual(Object.keys(invalid).sort(), ['project', 'tenantEmail', 'termFrom']);
@@ -107,6 +107,21 @@ test('QA 14 item 10: the landlord ID number is required, and a Thai landlord nee
   assert.equal(error({ landlordId: '1234567890123' }), contractsTh.validation.landlordIdThai, '13 digits are checked as a Thai ID');
   assert.equal(error({ landlordId: 'AA1234567', landlordNationality: 'Japanese' }), undefined, 'a passport for a foreigner');
   assert.equal(error({ landlordId: 'A1', landlordNationality: 'Japanese' }), contractsTh.validation.landlordIdFormat);
+});
+
+// A8 (Mos, QA SIT 8 Dec 2026): both nationalities are required. The tenant's is locked to the tenant details, so its
+// message sends the agent there; the landlord's is typed here. Both fields show *.
+test('A8: the tenant and the landlord nationality are required, and both fields show *', () => {
+  const base = { ...emptyReservationLetterForm(), tenantFirstName: 'Tenant', tenantPhone: '0800000000', tenantEmail: 'tenant@example.com', tenantId: '1-2345-67890-12-1', tenantNationality: 'ไทย', landlordFirstName: 'Owner', landlordId: '1101700203450', landlordNationality: 'ไทย', landlordPhone: '0800000001', landlordEmail: 'owner@example.com', project: 'Nest', reservationPayment: '5000' };
+  for (const blank of ['', '   ']) {
+    assert.deepEqual(reservationLetterFieldErrors({ ...base, tenantNationality: blank }, contractsTh.validation), { tenantNationality: contractsTh.validation.tenantNationalityMissing });
+    assert.deepEqual(reservationLetterFieldErrors({ ...base, landlordNationality: blank }, contractsTh.validation), { landlordNationality: contractsTh.validation.nationalityMissing });
+  }
+  assert.equal(contractsTh.validation.tenantNationalityMissing, 'เพิ่มสัญชาติในข้อมูลผู้เช่าก่อน');
+  assert.equal(contractsTh.validation.nationalityMissing, 'กรุณาระบุสัญชาติ');
+  const src = fs.readFileSync(path.join(__dirname, 'ReservationLetterFields.tsx'), 'utf8');
+  assert.match(src, /\{ key: "tenantNationality", required: true, locked: true \}/);
+  assert.match(src, /\{ key: "landlordNationality", required: true \}/);
 });
 
 test('D2: numbers from the offer the landlord confirmed are read-only, and the form says where they come from', () => {

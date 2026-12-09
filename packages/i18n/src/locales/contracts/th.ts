@@ -78,6 +78,8 @@ export const contractsTh = {
     landlordIdMissing: 'กรอกเลขบัตรประชาชน (คนไทย) หรือเลขพาสปอร์ต (ต่างชาติ) ของผู้ให้เช่า',
     landlordIdThai: 'ผู้ให้เช่าสัญชาติไทยต้องใช้เลขบัตรประชาชน 13 หลักที่ถูกต้อง',
     landlordIdFormat: 'เลขพาสปอร์ตของผู้ให้เช่าไม่ถูกต้อง',
+    tenantNationalityMissing: 'เพิ่มสัญชาติในข้อมูลผู้เช่าก่อน',
+    nationalityMissing: 'กรุณาระบุสัญชาติ',
     maxLength: 'ต้องไม่เกิน {max} ตัวอักษร',
     nameMaxLength: 'ชื่อและนามสกุลรวมกันต้องไม่เกิน {max} ตัวอักษร',
     endAfterStart: 'วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า',

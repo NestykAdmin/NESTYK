@@ -75,3 +75,20 @@ test("commission confirmation PDF keeps a single stamped page", async () => {
   assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
   assert.ok(bytes.length > 1000);
 });
+
+// A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's nationality are required; the agent's stays optional.
+test("commission confirmation needs the landlord's and the tenant's nationality, not the agent's", () => {
+  for (const [key, message] of [["landlordNationality", "กรุณาระบุสัญชาติของผู้ให้เช่า"], ["tenantNationality", "กรุณาระบุสัญชาติของผู้เช่า"]])
+    for (const value of ["", "   ", undefined])
+      assert.throws(
+        () => validateCommissionConfirmation({ ...sample, [key]: value }),
+        (e) => e.getStatus() === 400 && e.getResponse().code === "NATIONALITY_REQUIRED" && e.getResponse().field === key && e.message === message,
+        `${key} ${JSON.stringify(value)}`,
+      );
+  assert.equal(validateCommissionConfirmation({ ...sample, agentNationality: "" }).agentNationality, "");
+});
+
+test("an older commission confirmation without nationality still makes its PDF", async () => {
+  const bytes = await createCommissionConfirmationPdf({ ...validateCommissionConfirmation(sample), landlordNationality: "", tenantNationality: "" });
+  assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+});

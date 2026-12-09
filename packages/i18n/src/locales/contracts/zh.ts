@@ -78,6 +78,8 @@ export const contractsZh: ContractCopy = {
     landlordIdMissing: '请填写房东的泰国身份证号（泰国籍）或护照号（外籍）',
     landlordIdThai: '泰国籍房东必须填写有效的13位泰国身份证号',
     landlordIdFormat: '房东护照号无效',
+    tenantNationalityMissing: '请先在租客资料中添加国籍',
+    nationalityMissing: '请填写国籍',
     maxLength: '不能超过 {max} 个字符',
     nameMaxLength: '姓名合计不能超过 {max} 个字符',
     endAfterStart: '结束日期必须晚于开始日期',

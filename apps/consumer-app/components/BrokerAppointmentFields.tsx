@@ -85,6 +85,8 @@ export function brokerAppointmentFieldErrors(
   // QA 14 item 10 (8 Dec 2026): the landlord's number is required; a Thai landlord uses the Thai ID only.
   const landlordProblem = landlordIdError(value, messages);
   if (landlordProblem) errors.landlordId = landlordProblem;
+  // A8 (Mos, QA SIT 8 Dec 2026): the landlord's nationality is required (the broker's defaults to ไทย).
+  if (!value.landlordNationality.trim()) errors.landlordNationality = messages.nationalityMissing;
   const fee = value.commissionFee.trim();
   const months = value.commissionMonths.trim();
   if (fee && months) errors.commissionFee = messages.commissionEither;
@@ -109,7 +111,7 @@ const FIELDS: Array<{
   },
   { key: "landlordFirstName", required: true },
   { key: "landlordLastName" },
-  { key: "landlordNationality" },
+  { key: "landlordNationality", required: true },
   { key: "landlordId", required: true },
   { key: "landlordAddress", multiline: true },
   { key: "landlordPhone" },

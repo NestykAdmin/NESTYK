@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { CommissionConfirmationInput } from "@nestyk/types";
+import { nationalityError } from "../../common/identity-number";
 
 export const COMMISSION_LIMITS: Record<keyof CommissionConfirmationInput, number> = {
   documentNo: 40,
@@ -93,6 +94,9 @@ export function validateCommissionConfirmation(
       );
     result[key] = value;
   }
+  // A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's nationality are required (the agent's stays optional).
+  const nationalityProblem = nationalityError(result.landlordNationality, "landlord") ?? nationalityError(result.tenantNationality, "tenant");
+  if (nationalityProblem) throw new BadRequestException(nationalityProblem);
   for (const key of DATES) {
     if (result[key] && !validDate(result[key]))
       throw new BadRequestException("วันที่ไม่ถูกต้อง");

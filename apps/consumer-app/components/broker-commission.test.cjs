@@ -31,9 +31,9 @@ function loadFields() {
 }
 
 const { brokerAppointmentFieldErrors, emptyBrokerAppointmentForm } = loadFields();
-const messages = { required: 'required', dateFormat: 'date', commissionEither: 'either', commissionPositive: 'positive', landlordIdMissing: 'landlordId', landlordIdThai: 'thaiId', landlordIdFormat: 'idFormat' };
+const messages = { required: 'required', dateFormat: 'date', commissionEither: 'either', commissionPositive: 'positive', landlordIdMissing: 'landlordId', landlordIdThai: 'thaiId', landlordIdFormat: 'idFormat', nationalityMissing: 'nationality' };
 const form = (commission) => ({
-  ...emptyBrokerAppointmentForm(), issueDate: '2026-12-04', landlordFirstName: 'QA', landlordId: '1101700203450', brokerCompany: 'NESTYK',
+  ...emptyBrokerAppointmentForm(), issueDate: '2026-12-04', landlordFirstName: 'QA', landlordNationality: 'ไทย', landlordId: '1101700203450', brokerCompany: 'NESTYK',
   brokerContact: 'QA Admin', propertyLine: 'E2E-SO-DEV-1', ...commission,
 });
 const selfOwner = { requireCommission: true };
@@ -70,4 +70,14 @@ test('the landlord ID number is required, Thai ID only for a Thai landlord', () 
   assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: '' }), messages, selfOwner), { landlordId: 'landlordId' });
   assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: 'AA1234567', landlordNationality: 'Thai' }), messages, selfOwner), { landlordId: 'thaiId' });
   assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordId: 'AA1234567', landlordNationality: 'Japanese' }), messages, selfOwner), {});
+});
+
+// A8 (Mos, QA SIT 8 Dec 2026): the landlord's nationality is required; the broker's stays optional (defaults to ไทย).
+test('the landlord nationality is required, the broker nationality is not', () => {
+  for (const landlordNationality of ['', '   '])
+    assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', landlordNationality }), messages, selfOwner), { landlordNationality: 'nationality' });
+  assert.deepEqual(brokerAppointmentFieldErrors(form({ commissionMonths: '1', brokerNationality: '' }), messages, selfOwner), {});
+  const src = fs.readFileSync(path.join(__dirname, 'BrokerAppointmentFields.tsx'), 'utf8');
+  assert.match(src, /\{ key: "landlordNationality", required: true \}/, 'the field shows *');
+  assert.match(src, /\{ key: "brokerNationality" \}/);
 });

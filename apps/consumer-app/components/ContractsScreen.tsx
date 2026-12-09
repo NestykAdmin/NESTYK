@@ -275,6 +275,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     if (code === "WITNESS_SIGNATURE_REQUIRED") return docs.witnessRequired;
     if (code === "CO_BROKE_REQUIRED") return tc.offer.coBrokeRequired;
     if (code === "SLIP_CHANGED") return tc.slipReturn.changed;
+    if (code === "NATIONALITY_REQUIRED") return tc.validation.nationalityMissing;
     return localizedError(error, cn.connectError, locale);
   };
   const labels = tc.common.status;
@@ -1530,6 +1531,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
       // A4/Q15 (QA SIT 8 Dec 2026): a draft letter shows the room's owner, locked, as the server saves it.
       if (latest.formKind === "reservation" && latest.leadId) {
         const owner = await getReservationDefaults(latest.leadId).catch(() => null);
+        if (owner?.tenantNationality != null) {
+          setLetter((current) => ({ ...current, tenantNationality: owner.tenantNationality }));
+        }
         if (owner?.landlordName?.trim()) {
           setLetter((current) => ({
             ...current,

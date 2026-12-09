@@ -203,6 +203,9 @@ export function leaseAgreementFieldErrors(
     const landlordProblem = landlordIdError(value, messages);
     if (landlordProblem) errors.landlordId = landlordProblem;
   }
+  // A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's nationality are required.
+  for (const key of ["landlordNationality", "tenantNationality"] as const)
+    if (!errors[key] && !value[key].trim()) errors[key] = messages.nationalityMissing;
   const otherAmount = value.otherInitialPaymentAmount?.trim();
   if (otherAmount) {
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(otherAmount) || Number(otherAmount.replace(/,/g, "")) >= 1e10)
@@ -227,14 +230,14 @@ const FIELDS: Array<{
   },
   { key: "landlordFirstName", required: true },
   { key: "landlordLastName" },
-  { key: "landlordNationality" },
+  { key: "landlordNationality", required: true },
   { key: "landlordId", required: true },
   { key: "landlordAddress", multiline: true },
   { key: "landlordPhone" },
   { key: "landlordEmail" },
   { key: "tenantFirstName", required: true },
   { key: "tenantLastName" },
-  { key: "tenantNationality" },
+  { key: "tenantNationality", required: true },
   { key: "tenantId" },
   { key: "tenantAddress", multiline: true },
   { key: "tenantPhone" },
