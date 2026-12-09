@@ -504,33 +504,59 @@ export function AgentTenantCreatePage({
     return null;
   };
 
+  const rail = (
+    <aside className="awtc-rail" aria-label={web.stepsLabel}>
+      <div className="awtc-progress">
+        <span className="awtc-progress-text">
+          <b>{c.create}</b>
+          <span>{web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}</span>
+        </span>
+        <span
+          role="progressbar"
+          aria-label={web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}
+          aria-valuemin={1}
+          aria-valuemax={3}
+          aria-valuenow={step}
+          aria-valuetext={web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}
+          className="awtc-bar"
+        >
+          <span style={{ width: `${Math.round((step / 3) * 100)}%` }} />
+        </span>
+      </div>
+      <ol className="awtc-steps">
+        {stepItem(1, c.stepLead, web.leadSub, lead?.name ?? null, () => setStep(1))}
+        {stepItem(2, c.stepRoom, web.roomSub, room ? roomLine : null, () => setStep(2))}
+        {stepItem(3, c.reserveTitle, web.confirmSub, null, () => undefined)}
+      </ol>
+    </aside>
+  );
+  const after = (
+    <aside className="awtc-after" aria-labelledby={`${uid}-after-h`} data-testid="tenantCreate.after">
+      <h2 id={`${uid}-after-h`}>{c.nextStepTitle}</h2>
+      {/* Same rule as TenantDetailHub: "ready" only once email and ID are there. */}
+      <p className="awtc-muted">
+        {!form.email.trim()
+          ? c.reservedNeedsEmail
+          : !form.identityNumber.trim()
+            ? c.reservedNeedsIdentity
+            : c.nextStepBody}
+      </p>
+    </aside>
+  );
+
   return (
     <div className="awtc-page" ref={rootRef} data-testid="tenantCreate.page">
       <div className="awtc-layout" inert={!!booked}>
-        <aside className="awtc-rail" aria-label={web.stepsLabel}>
-          <div className="awtc-progress">
-            <span className="awtc-progress-text">
-              <b>{c.create}</b>
-              <span>{web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}</span>
-            </span>
-            <span
-              role="progressbar"
-              aria-label={web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}
-              aria-valuemin={1}
-              aria-valuemax={3}
-              aria-valuenow={step}
-              aria-valuetext={web.stepOf.replace("{step}", String(step)).replace("{total}", "3")}
-              className="awtc-bar"
-            >
-              <span style={{ width: `${Math.round((step / 3) * 100)}%` }} />
-            </span>
+        {/* Create pages keep their side boxes on the right (Mos 9 Dec 2026): for the agent the steps and "next step"
+            share one right column; the steps still come first in the page and sit on top when the screen is narrow. */}
+        {c4 ? (
+          <div className="awtc-side">
+            {rail}
+            {step === 3 && confirmSection ? after : null}
           </div>
-          <ol className="awtc-steps">
-            {stepItem(1, c.stepLead, web.leadSub, lead?.name ?? null, () => setStep(1))}
-            {stepItem(2, c.stepRoom, web.roomSub, room ? roomLine : null, () => setStep(2))}
-            {stepItem(3, c.reserveTitle, web.confirmSub, null, () => undefined)}
-          </ol>
-        </aside>
+        ) : (
+          rail
+        )}
 
         <div className="awtc-main">
           {step === 1 ? (
@@ -656,26 +682,7 @@ export function AgentTenantCreatePage({
             </section>
           ) : null}
 
-          {step === 3 && confirmSection ? (
-            c4 ? (
-              <div className="awtc-step3">
-                {confirmSection}
-                <aside className="awtc-after" aria-labelledby={`${uid}-after-h`} data-testid="tenantCreate.after">
-                  <h2 id={`${uid}-after-h`}>{c.nextStepTitle}</h2>
-                  {/* Same rule as TenantDetailHub: "ready" only once email and ID are there. */}
-                  <p className="awtc-muted">
-                    {!form.email.trim()
-                      ? c.reservedNeedsEmail
-                      : !form.identityNumber.trim()
-                        ? c.reservedNeedsIdentity
-                        : c.nextStepBody}
-                  </p>
-                </aside>
-              </div>
-            ) : (
-              confirmSection
-            )
-          ) : null}
+          {step === 3 && confirmSection ? confirmSection : null}
         </div>
       </div>
 

@@ -559,7 +559,7 @@
   background: var(--aw-row-selected);
   box-shadow: inset 3px 0 0 #f8b615;
 }
-/* Step 3: customer + room summary on top; "next step" panel on the right from 1280px. */
+/* Step 3: customer + room summary on top; "next step" sits under the steps in the right column (see .awtc-side). */
 .aw-shell[data-role="agent"] .awtc-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -601,15 +601,30 @@
   overflow: hidden;
   border-radius: 999px;
 }
-.aw-shell[data-role="agent"] .awtc-step3 {
-  display: grid;
-  grid-template-columns: minmax(0, 720px) 280px;
-  gap: var(--aw-s6);
-  align-items: start;
+/* Create pages keep side boxes on the right (Mos 9 Dec 2026): the form on the left; the steps and "next step" share
+   one right column. The steps come first in the page, so they sit on top when the screen is narrow. */
+.aw-shell[data-role="agent"] .awtc-layout {
+  grid-template-columns: minmax(0, 1fr) 264px;
 }
-.aw-shell[data-role="agent"] .awtc-after {
+.aw-shell[data-role="agent"] .awtc-side {
+  grid-column: 2;
+  grid-row: 1;
   position: sticky;
   top: var(--aw-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s4);
+  min-width: 0;
+}
+.aw-shell[data-role="agent"] .awtc-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.aw-shell[data-role="agent"] .awtc-side > .awtc-rail {
+  position: static;
+}
+.aw-shell[data-role="agent"] .awtc-after {
   display: flex;
   flex-direction: column;
   gap: var(--aw-s2);
@@ -625,20 +640,34 @@
   font-size: var(--aw-t-title);
   font-weight: 600;
 }
-/* With the main menu open on this page the form would get too narrow: drop the panel under 1440px. */
-@media (max-width: 1439px) {
-  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-step3 {
+/* Narrow (same widths as agent-tenant-create.css puts the steps in a row on top): one column, "next step" hidden. */
+@media (max-width: 1100px) {
+  .aw-shell[data-role="agent"] .awtc-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-after {
+  .aw-shell[data-role="agent"] .awtc-side, .aw-shell[data-role="agent"] .awtc-main {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .aw-shell[data-role="agent"] .awtc-side {
+    position: static;
+  }
+  .aw-shell[data-role="agent"] .awtc-after {
     display: none;
   }
 }
 @media (max-width: 1279px) {
-  .aw-shell[data-role="agent"] .awtc-step3 {
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .aw-shell[data-role="agent"] .awtc-after {
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-side, .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-main {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-side {
+    position: static;
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-after {
     display: none;
   }
 }

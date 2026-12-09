@@ -493,17 +493,42 @@ test('create tenant: step 3 opens with a customer + room summary; the lower card
   assert.equal(prop(rule(css, `${AGENT} .awtc-summary`), 'display'), 'grid');
 });
 
-test('create tenant: from 1280px step 3 has a "next step" side panel with existing words; narrower it hides', () => {
-  assert.match(createTsx, /c4 \? \(\s*<div className="awtc-step3">\s*\{confirmSection\}\s*<aside className="awtc-after" aria-labelledby=\{`\$\{uid\}-after-h`\}/);
+test('create tenant: step 3 has a "next step" box under the steps, with existing words; it hides when the steps go on top', () => {
   // review R1: "ready" only when email and ID are there (same rule as TenantDetailHub); the doc hint is not repeated
   assert.match(createTsx, /\{!form\.email\.trim\(\)\s*\? c\.reservedNeedsEmail\s*: !form\.identityNumber\.trim\(\)\s*\? c\.reservedNeedsIdentity\s*: c\.nextStepBody\}/);
-  const aside = createTsx.slice(createTsx.indexOf('<aside className="awtc-after"'), createTsx.indexOf('</aside>'));
+  const aside = createTsx.slice(createTsx.indexOf('<aside className="awtc-after"'), createTsx.indexOf('</aside>', createTsx.indexOf('<aside className="awtc-after"')));
   assert.doesNotMatch(aside, /web\.docHint/);
-  // review R2: the form column stops at 720px so the panel sits next to it on wide screens
-  assert.equal(prop(rule(css, `${AGENT} .awtc-step3`), 'grid-template-columns'), 'minmax(0, 720px) 280px');
-  // review R2: with the main menu opened on the create page (narrower than 1440px) the panel hides so the form keeps its width
-  assert.match(css, /@media \(max-width: 1439px\) \{\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-after \{\s*display: none;/);
-  assert.match(css, /@media \(max-width: 1279px\) \{\s*\.aw-shell\[data-role="agent"\] \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\] \.awtc-after \{\s*display: none;/);
+  assert.doesNotMatch(createTsx, /awtc-step3/);
+  assert.equal(rule(css, `${AGENT} .awtc-step3`), null);
+});
+
+// ---- Create pages (Mos 9 Dec 2026): every create page keeps its side boxes on the RIGHT, the form on the left.
+// Create lead already did (readiness panel); create tenant moves its steps and "next step" to one right column.
+test('create pages: side boxes on the right; create tenant stacks steps and "next step" in one right column (agent)', () => {
+  // the steps come first in the page (read first, on top when narrow); the grid puts them on the right when wide
+  assert.match(createTsx, /\{c4 \? \(\s*<div className="awtc-side">\s*\{rail\}\s*\{step === 3 && confirmSection \? after : null\}\s*<\/div>\s*\) : \(\s*rail\s*\)\}\s*<div className="awtc-main">/);
+  assert.match(createTsx, /\{step === 3 && confirmSection \? confirmSection : null\}/);
+  assert.equal(prop(rule(css, `${AGENT} .awtc-layout`), 'grid-template-columns'), 'minmax(0, 1fr) 264px');
+  const side = rule(css, `${AGENT} .awtc-side`);
+  assert.equal(prop(side, 'grid-column'), '2');
+  assert.equal(prop(side, 'grid-row'), '1');
+  assert.equal(prop(side, 'position'), 'sticky');
+  const main = rule(css, `${AGENT} .awtc-main`);
+  assert.equal(prop(main, 'grid-column'), '1');
+  assert.equal(prop(main, 'grid-row'), '1');
+  assert.equal(prop(rule(css, `${AGENT} .awtc-side > .awtc-rail`), 'position'), 'static');
+  // narrow (steps as a row on top): one column, the side box first, "next step" hidden
+  for (const [media, shell] of [['@media (max-width: 1100px) {', '\\.aw-shell\\[data-role="agent"\\]'], ['@media (max-width: 1279px) {', '\\.aw-shell\\[data-role="agent"\\]:not\\(\\.aw-collapsed\\)']]) {
+    const at = css.indexOf(media, css.indexOf(`${AGENT} .awtc-side`));
+    assert.ok(at > 0, media);
+    const block = css.slice(at, css.indexOf('\n}\n', at));
+    assert.match(block, new RegExp(`${shell} \\.awtc-layout \\{\\s*grid-template-columns: minmax\\(0, 1fr\\);`), media);
+    assert.match(block, new RegExp(`${shell} \\.awtc-side, ${shell} \\.awtc-main \\{\\s*grid-column: auto;\\s*grid-row: auto;`), media);
+    assert.match(block, new RegExp(`${shell} \\.awtc-side \\{\\s*position: static;`), media);
+    assert.match(block, new RegExp(`${shell} \\.awtc-after \\{\\s*display: none;`), media);
+  }
+  // create lead: its readiness panel already sits right of the form
+  assert.equal(prop(rule(read(path.join(web, 'agent-lead-form.css')), '.awlf-layout'), 'grid-template-areas'), '"form panel"');
 });
 
 // ---- Tenants /agent/clients (Mos, 8 Dec 2026): C4 urgency colours on the "To do" tiles and rows, C4 badges and chips on
@@ -722,10 +747,9 @@ test('lead form: the show / hide button (under 1280) is a C4 secondary button; f
 // ---- Side boxes by job (Mos, 9 Dec 2026, rule ข): boxes that take you somewhere (steps, page menu, day picker) on the
 // left; boxes that sum up what you are looking at (price, lead card, checklist, next step, the day's viewings) on the right.
 
-test('rule ข: pages that already follow it keep their sides (steps / menu left; checklist, next step, price right)', () => {
+test('rule ข: view pages keep their sides (page menu left; price right); create pages are all right (test above)', () => {
+  // other roles still see the create tenant steps on the left (base layout); the agent rule moves them (test above)
   assert.equal(prop(rule(read(path.join(web, 'agent-tenant-create.css')), '.awtc-layout'), 'grid-template-columns'), '264px minmax(0, 1fr)');
-  assert.equal(prop(rule(css, `${AGENT} .awtc-step3`), 'grid-template-columns'), 'minmax(0, 720px) 280px');
-  assert.equal(prop(rule(read(path.join(web, 'agent-lead-form.css')), '.awlf-layout'), 'grid-template-areas'), '"form panel"');
   assert.equal(prop(rule(read(path.join(web, 'agent-tenants.css')), '.awt-detail'), 'grid-template-columns'), '260px minmax(0, 1fr)');
   // room page: the price box is the base layout's second column; no agent rule moves it
   const roomCss = read(path.join(__dirname, '../../../packages/feature-listing/src/components/agent-room-desktop.css'));
