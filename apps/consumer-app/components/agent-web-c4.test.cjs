@@ -671,3 +671,50 @@ test('settings: the chosen language / theme and the role in use take the role co
   // the open tab keeps the yellow underline: it says where you are, like the left menu
   assert.equal(rule(css, `${AGENT} .aw-settings-tab.is-current`), null);
 });
+
+// ---- Create / edit lead /agent/leads/new (Mos, 9 Dec 2026): the readiness panel and the form frame, CSS only.
+// The form itself is the app's CreateLeadForm (shared with the phone app, code freeze): unchanged.
+
+test('lead form: the form frame and the readiness panel are C4 cards', () => {
+  const cardRule = rule(css, `${AGENT} .awlf-panel, ${AGENT} .awlf-form`);
+  assert.equal(prop(cardRule, 'border'), '1px solid var(--aw-card-line)');
+  assert.equal(prop(cardRule, 'border-radius'), '12px');
+  assert.equal(prop(cardRule, 'box-shadow'), 'var(--aw-card-shadow)');
+});
+
+test('lead form: missing is amber, done is an emerald tick, the open tab\'s item is a selected row', () => {
+  const icon = rule(css, `${AGENT} .awlf-panel-icon`);
+  assert.equal(prop(icon, 'background'), '#fef3c7');
+  assert.equal(prop(icon, 'color'), '#92400e');
+  // ready keeps the green it had (light: the .is-ready rule is more specific)
+  assert.equal(prop(rule(css, `${AGENT} .awlf-panel-icon.is-ready`), 'background'), 'var(--aw-success-soft)');
+  assert.equal(prop(rule(css, `${AGENT} .awlf-item`), 'color'), 'var(--aw-ink)');
+  // review R1: amber-700 keeps 3:1 on the grey of the selected row too
+  const mark = prop(rule(css, `${AGENT} .awlf-mark`), 'border-color');
+  assert.equal(mark, '#b45309');
+  assert.ok(contrast(mark, '#f1f5f9') >= 3 && contrast(mark, '#ffffff') >= 3);
+  assert.ok(contrast('#ffffff', '#065f46') >= 4.5 && contrast('#ffffff', '#0f7a57') >= 4.5);
+  const done = rule(css, `${AGENT} .awlf-item.is-done .awlf-mark`);
+  assert.equal(prop(done, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(done, 'color'), 'var(--aw-on-primary)');
+  const cur = rule(css, `${AGENT} .awlf-item.is-current, ${AGENT} .awlf-item.is-current:hover`);
+  assert.equal(prop(cur, 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(cur, 'box-shadow'), 'inset 3px 0 0 #f8b615');
+  // dark
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awlf-panel-icon`), 'color'), '#fcd34d');
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awlf-mark`), 'border-color'), '#fbbf24');
+  // review R3/R4: dark ready is the C4 green (same specificity as the dark amber rule, so it must come later)
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awlf-panel-icon.is-ready`), 'color'), '#86efac');
+  assert.ok(css.indexOf(`${AGENT_DARK} .awlf-panel-icon.is-ready`) > css.indexOf(`${AGENT_DARK} .awlf-panel-icon {`));
+  // review R5: hovering another item is lighter than the selected grey
+  assert.equal(prop(rule(css, `${AGENT} .awlf-item:not(.is-current):hover`), 'background'), 'var(--aw-btn-hover)');
+});
+
+test('lead form: the show / hide button (under 1280) is a C4 secondary button; focus rings in the role colour', () => {
+  const btn = rule(css, `${AGENT} .awlf-toggle`);
+  assert.equal(prop(btn, 'border-color'), 'var(--aw-btn-line)');
+  assert.equal(prop(btn, 'background'), 'var(--aw-btn-bg)');
+  assert.equal(prop(btn, 'box-shadow'), 'var(--aw-btn-shadow)');
+  assert.equal(prop(btn, 'display'), null);
+  assert.equal(prop(rule(css, `${AGENT} .awlf-toggle:focus-visible, ${AGENT} .awlf-item:focus-visible`), 'outline-color'), 'var(--aw-link)');
+});

@@ -804,3 +804,59 @@
 .aw-shell[data-role="agent"] .aw-settings .aw-profile-form input.is-readonly {
   background: var(--aw-bg);
 }
+
+/* ===== C4 (Mos, 9 Dec 2026): create / edit lead /agent/leads/new =====
+   The form frame and the "room matching readiness" panel as C4 cards; missing items amber, done items an emerald tick,
+   the item of the open tab like a selected row. The form inside is the app's CreateLeadForm (code freeze): unchanged. */
+.aw-shell[data-role="agent"] .awlf-panel, .aw-shell[data-role="agent"] .awlf-form {
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awlf-panel-icon {
+  background: #fef3c7;
+  color: #92400e;
+}
+.aw-shell[data-role="agent"] .awlf-panel-icon.is-ready {
+  background: var(--aw-success-soft);
+  color: var(--aw-success);
+}
+.aw-shell[data-role="agent"] .awlf-item {
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awlf-mark {
+  border-color: #b45309;
+}
+.aw-shell[data-role="agent"] .awlf-item:not(.is-current):hover {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awlf-item.is-done .awlf-mark {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awlf-item.is-current, .aw-shell[data-role="agent"] .awlf-item.is-current:hover {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-panel-icon {
+  background: rgba(245, 158, 11, 0.3);
+  color: #fcd34d;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-panel-icon.is-ready {
+  background: rgba(34, 197, 94, 0.3);
+  color: #86efac;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-mark {
+  border-color: #fbbf24;
+}
+.aw-shell[data-role="agent"] .awlf-toggle {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-bg);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awlf-toggle:hover {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awlf-toggle:focus-visible, .aw-shell[data-role="agent"] .awlf-item:focus-visible {
+  outline-color: var(--aw-link);
+}
