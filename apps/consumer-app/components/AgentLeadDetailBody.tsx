@@ -72,6 +72,7 @@ import {
 } from '../lib/lead-format';
 import { formatPhoneDisplay, phoneDialString } from '../lib/phone';
 import { DesktopActions } from './DesktopActions';
+import { LeadDealCancel } from './TenantDealCancel';
 
 export { leadAvatarInitials };
 
@@ -191,6 +192,7 @@ export function AgentLeadDetailBody({
   const [lostReason, setLostReason] = useState('');
   const [statusBusy, setStatusBusy] = useState(false);
   const [viewings, setViewings] = useState<LeadViewing[]>([]);
+  const [cancellingDeal, setCancellingDeal] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -501,16 +503,50 @@ export function AgentLeadDetailBody({
     if (nestykDeal && !booked) return null;
     if (booked) {
       const tenantId = lead.tenantId;
+      const openTenant =
+        tenantId && onOpenTenant ? (
+          <MobileButton onPress={() => onOpenTenant(tenantId)}>{c.bookedOpenTenant}</MobileButton>
+        ) : null;
+      // Q13: a released booking (deal cancelled, or the stay ended) no longer reads as booked.
+      if (lead.bookingReleasedAt)
+        return (
+          <StateCard
+            icon="close"
+            title={c.bookingClosedTitle}
+            body={lead.lostReason ? fillTemplate(c.bookingClosedReason, { reason: lead.lostReason }) : undefined}
+            action={openTenant ?? undefined}
+          />
+        );
+      // S41/Q12: the deal can be cancelled from here as well, with or without a booking letter.
       return (
-        <StateCard
-          icon="check"
-          title={c.bookedTitle}
-          action={
-            tenantId && onOpenTenant ? (
-              <MobileButton onPress={() => onOpenTenant(tenantId)}>{c.bookedOpenTenant}</MobileButton>
-            ) : undefined
-          }
-        />
+        <View style={styles.dealCancel}>
+          <StateCard
+            icon="check"
+            title={c.bookedTitle}
+            action={
+              openTenant || tenantId ? (
+                <View style={styles.dealCancel}>
+                  {openTenant}
+                  {tenantId && cancellingDeal !== lead.id ? (
+                    <MobileButton variant="outline" onPress={() => setCancellingDeal(lead.id)}>
+                      {c.bookedCancelDeal}
+                    </MobileButton>
+                  ) : null}
+                </View>
+              ) : undefined
+            }
+          />
+          {tenantId && cancellingDeal === lead.id ? (
+            <LeadDealCancel
+              tenantId={tenantId}
+              onChanged={() => {
+                getAgentLead(lead.id)
+                  .then(onLeadChange)
+                  .catch(() => {});
+              }}
+            />
+          ) : null}
+        </View>
       );
     }
     if (!ready) {
@@ -1197,6 +1233,7 @@ const iosPressed = (pressed: boolean) => (pressed && Platform.OS === 'ios' ? { o
 const androidRipple = Platform.OS === 'android' ? { android_ripple: { color: 'rgba(33,30,30,0.08)' } } : {};
 
 const styles = StyleSheet.create({
+  dealCancel: { gap: 12 },
   root: { gap: 14, paddingBottom: 24 },
   flex1: { flex: 1 },
   flexShrink: { flexShrink: 1 },

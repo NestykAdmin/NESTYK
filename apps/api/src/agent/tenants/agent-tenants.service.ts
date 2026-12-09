@@ -19,11 +19,24 @@ import { AgentContractsService, brokerAppointmentKey } from "../contracts/agent-
 import { DealOfferEntity } from "../../entities/deal-offer.entity";
 import { OFFER_NOT_CONFIRMED, closeOffersOfBookedRoom } from "../contracts/deal-offers.service";
 import { isNestyk, roomRowScope, roomRowScopeSql, tenantScopeSql, userIdOf, type DealActor } from "../deal-scope";
-import { actorRoomRef, assertLeadRoom, dealRoomRef, findDealRoom, roomColumns, roomWhere } from "../deal-room";
+import { actorRoomRef, assertLeadRoom, dealRoomRef, findDealRoom, roomColumnSql, roomColumns, roomWhere } from "../deal-room";
+import { LeaseContractEntity } from "../../entities/lease-contract.entity";
 import { SelfOwnerRoomEntity } from "../../entities/self-owner-room.entity";
 import { TENANT_EMAIL_IN_USE_ON_TENANT, assertTenantEmailNotShared } from "../contracts/party-login";
 
 const ROOM_ALREADY_BOOKED = "ห้องนี้มีผู้จองแล้ว";
+export const DEAL_ALREADY_CLOSED = "ดีลนี้ยกเลิกหรือสิ้นสุดแล้ว";
+export const DEAL_HAS_CONTRACT = "ดีลนี้มีหนังสือจองหรือสัญญาเช่าแล้ว ให้ยกเลิกดีลจากเอกสารนั้น";
+
+/** S41/Q12: the reason typed when a deal without a booking letter is cancelled (kept on the lead, up to 500). */
+export function validateBookingCancel(input: unknown): { reason: string } {
+  const b = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  if (Object.keys(b).some((key) => key !== "reason")) throw new BadRequestException("ข้อมูลยกเลิกดีลมีฟิลด์ที่ไม่รองรับ");
+  const reason = typeof b.reason === "string" ? b.reason.trim() : "";
+  if (!reason) throw new BadRequestException({ code: "CANCELLATION_INCOMPLETE", missing: ["reason"], message: "กรุณากรอกเหตุผล" });
+  if (reason.length > 500) throw new BadRequestException("เหตุผลต้องไม่เกิน 500 ตัวอักษร");
+  return { reason };
+}
 export const TENANT_EMAIL_LOCKED =
   "ผู้เช่ามีบัญชีเข้าใช้งานแล้ว จึงเปลี่ยนอีเมลไม่ได้ แก้ข้อมูลอื่นได้ตามปกติ";
 
@@ -190,6 +203,8 @@ export class AgentTenantsService {
       email: t.email,
       hasAccount: t.user_id != null,
       brokerAppointmentReady: ref != null && appointments.has(brokerAppointmentKey(ref.id, t.id)),
+      // Q13 (QA SIT 8 Dec 2026): the deal was cancelled or the stay ended, so the room is no longer held for them.
+      bookingReleased: t.lead?.tenant_id === t.id && t.lead.status === "booked" && t.lead.booking_released_at != null,
       note: t.note,
       identityNumber: t.identity_number ?? null,
       nationality: t.nationality ?? null,
@@ -463,6 +478,41 @@ export class AgentTenantsService {
       await closeOffersOfBookedRoom(manager, ref, lead.id, new Date());
       return tenant.id;
     });
+  }
+  /**
+   * S41/Q12 (QA SIT 8 Dec 2026, Mos): cancel a booked deal that has no booking letter or lease yet, from the tenant
+   * or the lead page (POST /agent/tenants/:id/cancel-booking). No money was taken, so only a reason is asked; it is
+   * kept on the lead and the room is released as the contract cancellation does (deal-cancellation.ts). A deal with a
+   * letter or lease is cancelled through it instead (POST /agent/contracts/:id/cancel-deal: fault, evidence, money).
+   */
+  async cancelBooking(agentId: DealActor | number, id: number, input: unknown) {
+    const { reason } = validateBookingCancel(input);
+    const tenant = await this.query(agentId).andWhere("tenant.id = :id", { id }).getOne();
+    if (!tenant) throw new NotFoundException("ไม่พบผู้เช่า");
+    await this.db.transaction(async (manager) => {
+      // Lead then room, the order booking and the contract flows lock them in.
+      const lead = await manager.findOne(LeadEntity, {
+        where: { id: tenant.lead_id, ...roomRowScope(agentId) },
+        lock: { mode: "pessimistic_write" },
+      });
+      const ref = lead ? dealRoomRef(lead) : null;
+      if (!lead || lead.tenant_id !== tenant.id || !ref) throw new NotFoundException("ไม่พบลีดหรือห้องของดีลนี้");
+      if (lead.status !== "booked" || lead.booking_released_at)
+        throw new ConflictException({ code: "DEAL_ALREADY_CLOSED", message: DEAL_ALREADY_CLOSED });
+      if (!(await findDealRoom(manager, agentId, ref, true))) throw new NotFoundException("ไม่พบลีดหรือห้องของดีลนี้");
+      const room = roomColumnSql(ref, "c");
+      const open = await manager.getRepository(LeaseContractEntity).createQueryBuilder("c")
+        .leftJoin("c.template", "template").leftJoin("c.agreement_type", "agreementType")
+        .where(`c.lead_id = :leadId AND c.tenant_id = :tenantId AND ${room.sql}`, { leadId: lead.id, tenantId: tenant.id, ...room.params })
+        .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('reservation', 'lease', 'renewal')")
+        .andWhere("c.status NOT IN ('cancelled', 'expired', 'terminated')")
+        .orderBy("c.id", "DESC")
+        .getOne();
+      if (open)
+        throw new ConflictException({ code: "DEAL_HAS_CONTRACT", contractId: open.id, message: DEAL_HAS_CONTRACT });
+      await manager.update(LeadEntity, { id: lead.id }, { booking_released_at: new Date(), lost_reason: reason });
+    });
+    return this.view(agentId, id);
   }
   async update(agentId: DealActor | number, id: number, input: unknown) {
     const b = validateTenantProfile(input);

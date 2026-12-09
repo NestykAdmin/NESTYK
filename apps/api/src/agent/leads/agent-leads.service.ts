@@ -541,6 +541,7 @@ export function toLead(row: LeadEntity) {
     updatedAt: row.updated_at,
     // Set by booking (POST /agent/tenants): the tenant made from this lead and the room it took.
     tenantId: row.tenant_id ?? null, rentRoomId: row.rent_room_id ?? null,
+    bookingReleasedAt: row.booking_released_at ? new Date(row.booking_released_at).toISOString() : null,
     selfOwnerRoomId: row.self_owner_room_id ?? null,
     // Loaded by list and view only (other callers leave it null).
     selfOwnerRoom: row.self_owner_room

@@ -84,6 +84,11 @@ export type AgentLead = Required<Omit<CreateLeadInput, 'budgetMin' | 'budgetMax'
   tenantId?: number | null;
   /** Set once the lead is booked: the room it took. */
   rentRoomId?: number | null;
+  /**
+   * Q13/S41: when a booked lead's room stopped being held (the deal was cancelled, or the stay ended); null while
+   * held. A deal cancelled before its booking letter keeps its reason in `lostReason`.
+   */
+  bookingReleasedAt?: string | null;
   /** C2.2: the self owner room a NESTYK (admin) lead was opened for; null on agent leads. */
   selfOwnerRoomId?: number | null;
   /** C2 (admin web): that room's names, for the deals list and deal page (list and view; null elsewhere). */

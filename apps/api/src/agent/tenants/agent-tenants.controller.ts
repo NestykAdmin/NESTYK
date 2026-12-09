@@ -58,6 +58,14 @@ export class AgentTenantsController {
   @Post() create(@CurrentUser() u: AuthRequestUser, @Body() body: unknown) {
     return this.tenants.create(u.id, body);
   }
+  /** S41/Q12: cancel a booked deal that has no booking letter or lease yet (a reason only). */
+  @Post(":id/cancel-booking") cancelBooking(
+    @CurrentUser() u: AuthRequestUser,
+    @Param("id", DatabaseIdPipe) id: number,
+    @Body() body: unknown,
+  ) {
+    return this.tenants.cancelBooking(u.id, id, body);
+  }
   @Patch(":id") update(
     @CurrentUser() u: AuthRequestUser,
     @Param("id", DatabaseIdPipe) id: number,

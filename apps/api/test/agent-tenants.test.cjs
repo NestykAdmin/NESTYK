@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const ts = require('typescript');
 require('reflect-metadata');
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(require('node:fs').readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, emitDecoratorMetadata: true, esModuleInterop: true }, fileName: filename }).outputText, filename);
-const { AgentTenantsService, validateTenant, validateTenantProfile } = require('../src/agent/tenants/agent-tenants.service.ts');
+const { AgentTenantsService, validateTenant, validateTenantProfile, validateBookingCancel } = require('../src/agent/tenants/agent-tenants.service.ts');
 const { AgentTenantsController } = require('../src/agent/tenants/agent-tenants.controller.ts');
 const { LeadEntity } = require('../src/entities/lead.entity.ts');
 const { TenantEntity } = require('../src/entities/tenant.entity.ts');
@@ -206,6 +206,7 @@ test('tenant HTTP routes require agent role and pass current identity to service
       roomOptions: async (id, q, options) => (q === undefined ? [] : [{ q, ...options }]),
       create: async (id, input) => ({ ...validateTenant(input), agentId: id }),
       update: async (id, tenantId, input) => ({ ...validateTenantProfile(input), agentId: id, id: tenantId }),
+      cancelBooking: async (id, tenantId, input) => ({ ...validateBookingCancel(input), agentId: id, id: tenantId }),
     } },
     { provide: AuthService, useValue: { findBySupabaseUserId: async id => ({ id: Number(id) }), loadUserWithRoles: async id => ({ id, roleNames: id === 7 ? ['agent'] : ['tenant'] }) } },
   ] })(TestModule);
@@ -222,6 +223,13 @@ test('tenant HTTP routes require agent role and pass current identity to service
   assert.equal(patched.status, 200);
   assert.deepEqual(await patched.json(), { ...profile, ...names, agentId: 7, id: 8 });
   assert.equal((await fetch(`${path}/8`, { method: 'PATCH', headers: headers(8), body: JSON.stringify(profile) })).status, 403);
+  // S41/Q12: cancelling a deal without a letter is the agent's, with a reason.
+  const cancel = (id, body) => fetch(`${path}/8/cancel-booking`, { method: 'POST', headers: headers(id), body: JSON.stringify(body) });
+  assert.equal((await cancel(8, { reason: 'x' })).status, 403);
+  assert.equal((await cancel(7, {})).status, 400);
+  const cancelled = await cancel(7, { reason: ' changed mind ' });
+  assert.equal(cancelled.status, 201);
+  assert.deepEqual(await cancelled.json(), { reason: 'changed mind', agentId: 7, id: 8 });
 });
 
 const { AgentContractsService } = require('../src/agent/contracts/agent-contracts.service.ts');
@@ -558,4 +566,54 @@ test('S51: editing a tenant without a login refuses another person\'s account em
   await service.update(7, 8, { ...profile, name: 'Pim Sukjai', email: 'pim@example.invalid' });
   assert.deepEqual(refreshed, ['pim@example.invalid']);
   assert.deepEqual(asked, ['wei@example.invalid'], 'no second lookup');
+});
+
+test('S41/Q12: a booked deal without a letter is cancelled with a reason; the room is freed and the tenant reads as cancelled', async () => {
+  for (const bad of [{}, { reason: '  ' }, { reason: 'a'.repeat(501) }, { reason: 'x', fault: 'tenant' }, null]) assert.throws(() => validateBookingCancel(bad), (e) => e.getStatus() === 400);
+  assert.deepEqual(validateBookingCancel({ reason: ' เปลี่ยนใจ ' }), { reason: 'เปลี่ยนใจ' });
+  function harness({ lead: leadPatch = {}, open = null, tenant = { id: 8, lead_id: 1 } } = {}) {
+    const lead = { id: 1, tenant_id: 8, status: 'booked', rent_room_id: 2, self_owner_room_id: null, booking_released_at: null, ...leadPatch };
+    const updates = []; const contractWhere = [];
+    const tq = {}; for (const k of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) tq[k] = () => tq; tq.getOne = async () => tenant;
+    const cq = {}; for (const k of ['leftJoin', 'orderBy']) cq[k] = () => cq;
+    cq.where = (sql, params) => { contractWhere.push(params); return cq; }; cq.andWhere = () => cq; cq.getOne = async () => open;
+    const manager = {
+      findOne: async (entity, q) => {
+        assert.equal(q.lock.mode, 'pessimistic_write');
+        if (entity === LeadEntity) { assert.equal(q.where.id, 1); assert.equal(q.where.created_by_user_id, 7); return lead; }
+        assert.equal(entity, RentRoomEntity); assert.deepEqual(q.where, { id: 2, created_by_user_id: 7 }); return { id: 2 };
+      },
+      getRepository: (entity) => { assert.equal(entity, LeaseContractEntity); return { createQueryBuilder: () => cq }; },
+      update: async (entity, where, patch) => { assert.equal(entity, LeadEntity); updates.push({ where, patch }); },
+    };
+    const service = new AgentTenantsService({ getRepository: () => ({ createQueryBuilder: () => tq }), transaction: async (fn) => fn(manager) }, {});
+    service.view = async (agent, id) => ({ agent, id });
+    return { service, updates, contractWhere };
+  }
+  const ok = harness();
+  assert.deepEqual(await ok.service.cancelBooking(7, 8, { reason: 'ผู้เช่าเปลี่ยนใจ' }), { agent: 7, id: 8 });
+  assert.equal(ok.updates.length, 1);
+  assert.deepEqual(ok.updates[0].where, { id: 1 });
+  assert.equal(ok.updates[0].patch.lost_reason, 'ผู้เช่าเปลี่ยนใจ');
+  assert.ok(ok.updates[0].patch.booking_released_at instanceof Date);
+  assert.equal(ok.contractWhere[0].leadId, 1); assert.equal(ok.contractWhere[0].tenantId, 8);
+  // A deal with a letter or lease goes through that document's cancel-deal; nothing is written.
+  const withLetter = harness({ open: { id: 44 } });
+  await assert.rejects(() => withLetter.service.cancelBooking(7, 8, { reason: 'x' }), (e) => e.getStatus() === 409 && e.getResponse().code === 'DEAL_HAS_CONTRACT' && e.getResponse().contractId === 44);
+  assert.equal(withLetter.updates.length, 0);
+  for (const lead of [{ booking_released_at: new Date('2026-12-01') }, { status: 'lost' }]) {
+    const closed = harness({ lead });
+    await assert.rejects(() => closed.service.cancelBooking(7, 8, { reason: 'x' }), (e) => e.getStatus() === 409 && e.getResponse().code === 'DEAL_ALREADY_CLOSED');
+    assert.equal(closed.updates.length, 0);
+  }
+  for (const options of [{ tenant: null }, { lead: { tenant_id: 9 } }, { lead: { rent_room_id: null } }]) {
+    const missing = harness(options);
+    await assert.rejects(() => missing.service.cancelBooking(7, 8, { reason: 'x' }), (e) => e.getStatus() === 404);
+    assert.equal(missing.updates.length, 0);
+  }
+  // Q13: the tenant list and page read the cancelled deal from the lead.
+  const row = (lead) => ok.service.serialize({ id: 8, lead_id: 1, name: 'Pim', phone: '0811111111', email: null, note: null, identity_number: null, nationality: null, user_id: null, created_at: new Date('2026-12-01'), lead }, []);
+  assert.equal(row({ id: 1, tenant_id: 8, status: 'booked', booking_released_at: new Date('2026-12-08') }).bookingReleased, true);
+  assert.equal(row({ id: 1, tenant_id: 8, status: 'booked', booking_released_at: null }).bookingReleased, false);
+  assert.equal(row(null).bookingReleased, false);
 });

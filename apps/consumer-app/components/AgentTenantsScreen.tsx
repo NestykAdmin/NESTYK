@@ -657,6 +657,7 @@ export function AgentTenantsScreen({
               setSection(next);
             }}
             onAction={runAction}
+            onDealChanged={() => void refreshTenant(selected.id)}
             onNotRenewing={(contractId, notRenewing) => {
               setError("");
               void setNotRenewing(contractId, notRenewing)

@@ -63,6 +63,7 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
     }
     if (kind === "active") return { label: l.pillActive, tone: STATUS_PILL_TONES.green };
     if (kind === "ended") return { label: l.pillEnded, tone: STATUS_PILL_TONES.slate };
+    if (kind === "cancelled") return { label: l.pillCancelled, tone: STATUS_PILL_TONES.slate };
     return { label: l.pillSigningContract, tone: STATUS_PILL_TONES.slate };
   };
 

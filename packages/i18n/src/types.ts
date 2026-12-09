@@ -1134,6 +1134,15 @@ export interface TranslationSchema {
         statusActive: string;
         statusSigning: string;
         statusEnded: string;
+        statusCancelled: string;
+        dealCancelTitle: string;
+        dealCancelNoLetterHint: string;
+        dealCancelReason: string;
+        dealCancelConfirm: string;
+        dealCancelKeep: string;
+        dealCancelDone: string;
+        dealCancelFailed: string;
+        dealCancelLoadFailed: string;
         tenantSince: string;
         demoNotice: string;
         nowTitle: string;
@@ -1341,6 +1350,7 @@ export interface TranslationSchema {
         pillActive: string;
         pillSigningContract: string;
         pillEnded: string;
+        pillCancelled: string;
         metaRoom: string;
         metaRent: string;
         metaUntil: string;
@@ -1713,6 +1723,9 @@ export interface TranslationSchema {
       };
       bookedTitle: string;
       bookedOpenTenant: string;
+      bookedCancelDeal: string;
+      bookingClosedTitle: string;
+      bookingClosedReason: string;
       roomDistance: string;
       scoreCriteria: string;
       scoreCriteriaTitle: string;

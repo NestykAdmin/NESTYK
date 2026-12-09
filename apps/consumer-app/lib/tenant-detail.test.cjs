@@ -260,3 +260,18 @@ test('D7: a lease waiting for the deposit or the handover is the next action, an
   assert.equal(tenantNextAction(tenant({ contracts: [handover, deposit] }), null).kind, 'deposit');
   assert.equal(tenantNextAction(tenant({ contracts: [deposit, contract({ id: 14, formKind: 'renewal', status: 'awaiting_signatures' })] }), null).kind, 'sign');
 });
+
+test('S41/Q13: a released booking with nothing left in progress is a cancelled deal with no next step', () => {
+  const today = new Date(2026, 11, 9);
+  const dropped = contract({ id: 8, formKind: 'reservation', status: 'cancelled' });
+  const cancelled = tenant({ bookingReleased: true, contracts: [dropped] });
+  assert.equal(tenantStage(cancelled, today), 'cancelled');
+  assert.equal(tenantNextAction(cancelled, null, today), null, 'no new reservation for a released booking');
+  assert.equal(tenantStage(tenant({ bookingReleased: true, contracts: [] }), today), 'cancelled', 'cancelled before any letter');
+  // An ended lease stays ended, and a booked deal still in progress stays signing.
+  assert.equal(tenantStage(tenant({ bookingReleased: true, contracts: [contract({ status: 'terminated' })] }), today), 'ended');
+  assert.equal(tenantStage(tenant({ bookingReleased: false, contracts: [dropped] }), today), 'signing');
+  // A slip waiting for review still comes first.
+  const billing = { bills: [{ id: 1, status: 'awaiting_review', dueDate: '2026-12-05' }], payments: [] };
+  assert.equal(tenantNextAction(cancelled, billing, today).kind, 'review_slip');
+});
