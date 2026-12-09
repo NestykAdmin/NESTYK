@@ -74,7 +74,8 @@ const WORK: Record<TenantWorkKind, StatusIntent> = {
   slip: "attn",
   overdue: "crit",
   signing: "prog",
-  renewal: "attn",
+  // C4 (Mos, 8 Dec 2026): slate like the dashboard's renewal row; a lease past its end turns red per row (below).
+  renewal: "neutral",
 };
 
 /** Room listing status code (`available`, `booked`, `rented`, `needs_edit`). Unknown → neutral. */
@@ -92,6 +93,17 @@ export function billStatusIntent(status: AgentTenantBillStatus | string | null |
 
 export function tenantWorkIntent(kind: TenantWorkKind | string | null | undefined): StatusIntent {
   return (kind && WORK[kind as TenantWorkKind]) || "neutral";
+}
+
+/**
+ * One row of the tenants "To do" list (C4, 8 Dec 2026): a document everyone signed that waits for the agent is done
+ * (green "ลงนามครบ รอคุณยืนยัน", as in the C4 board Mos approved: the signing part is complete, the button names the
+ * one step left); a renewal past the lease end is critical; otherwise the kind's intent.
+ */
+export function tenantWorkItemIntent(item: { kind: TenantWorkKind | string; contract?: { status?: string | null }; daysLeft?: number }): StatusIntent {
+  if (item.kind === "signing" && item.contract?.status === "awaiting_agent_review") return "done";
+  if (item.kind === "renewal" && typeof item.daysLeft === "number" && item.daysLeft < 0) return "crit";
+  return tenantWorkIntent(item.kind);
 }
 
 /** Admin viewing request queue: admin must act on new ones and on the ones NESTYK handles; agents' work is in progress. */

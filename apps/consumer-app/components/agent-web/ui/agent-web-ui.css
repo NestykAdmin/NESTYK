@@ -322,8 +322,9 @@
 .aw-shell[data-role="agent"] .awt-tile:hover:not(:disabled) {
   border-color: var(--aw-brand-text);
 }
-.aw-shell[data-role="agent"] .awt-tile.is-selected {
-  border-color: #f8b615;
+.aw-shell[data-role="agent"] .awt-tile.is-selected, .aw-shell[data-role="agent"] .awt-tile.is-selected:hover:not(:disabled) {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
 }
 /* Calendar dots carry the light dot inline; in dark mode use the dark pill dots (appt keeps its yellow dot). */
 .aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="attn"] { background: #F59E0B !important; }
@@ -645,4 +646,75 @@
   .aw-shell[data-role="agent"] .awtc-summary {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ===== C4 (Mos, 8 Dec 2026): tenants /agent/clients =====
+   "To do" tiles and rows carry an urgency bar like the dashboard (amber act, blue waiting, green ready, slate later,
+   red late); the icon chip takes the same intent. The tenant page menu marks the open section like a selected row.
+   Admin opens the same tables: these rules and the data-intent attributes are agent only. */
+.aw-shell[data-role="agent"] .awt-tile[data-intent="attn"], .aw-shell[data-role="agent"] .awt-work[data-intent="attn"] { --awt-bar: #d97706; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="prog"], .aw-shell[data-role="agent"] .awt-work[data-intent="prog"] { --awt-bar: #2563eb; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="done"], .aw-shell[data-role="agent"] .awt-work[data-intent="done"] { --awt-bar: #16a34a; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="neutral"], .aw-shell[data-role="agent"] .awt-work[data-intent="neutral"] { --awt-bar: #94a3b8; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="crit"], .aw-shell[data-role="agent"] .awt-work[data-intent="crit"] { --awt-bar: #dc2626; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="attn"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="attn"] { --awt-bar: #fbbf24; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="prog"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="prog"] { --awt-bar: #60a5fa; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="done"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="done"] { --awt-bar: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="neutral"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="neutral"] { --awt-bar: #78716c; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="crit"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="crit"] { --awt-bar: #f87171; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="attn"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="attn"] .awt-work-icon { background: #fef3c7; color: #92400e; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="prog"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="prog"] .awt-work-icon { background: #dbeafe; color: #1e3a8a; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="done"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="done"] .awt-work-icon { background: #dcfce7; color: #166534; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="neutral"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="neutral"] .awt-work-icon { background: #e2e8f0; color: #334155; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="crit"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="crit"] .awt-work-icon { background: #fee2e2; color: #991b1b; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="attn"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="attn"] .awt-work-icon { background: rgba(245, 158, 11, 0.3); color: #fcd34d; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="prog"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="prog"] .awt-work-icon { background: rgba(96, 165, 250, 0.3); color: #93c5fd; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="done"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="done"] .awt-work-icon { background: rgba(34, 197, 94, 0.3); color: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="neutral"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="neutral"] .awt-work-icon { background: #4a4545; color: #e7e5e4; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="crit"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="crit"] .awt-work-icon { background: rgba(220, 38, 38, 0.34); color: #fca5a5; }
+.aw-shell[data-role="agent"] .awt-tile {
+  box-shadow: inset 3px 0 0 var(--awt-bar, transparent), var(--aw-card-shadow);
+}
+/* Overdue waits for the billing link: slate, like the other things that are not live yet. */
+.aw-shell[data-role="agent"] .awt-tile:disabled {
+  --awt-bar: #94a3b8;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile:disabled {
+  --awt-bar: #78716c;
+}
+.aw-shell[data-role="agent"] .awt-tile[data-intent] .awt-tile-count {
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awt-tile:disabled .awt-tile-count {
+  color: var(--aw-muted);
+}
+.aw-shell[data-role="agent"] .awt-tile:disabled .awt-work-icon {
+  background: var(--aw-bg);
+  color: var(--aw-muted);
+}
+.aw-shell[data-role="agent"] .awt-filtered {
+  border-color: var(--aw-primary);
+}
+/* Rows: the work cell names the intent; the row sets the bar colour, the first cell draws it. */
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="attn"]) { --awt-bar: #d97706; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="prog"]) { --awt-bar: #2563eb; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="done"]) { --awt-bar: #16a34a; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="neutral"]) { --awt-bar: #94a3b8; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="crit"]) { --awt-bar: #dc2626; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="attn"]) { --awt-bar: #fbbf24; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="prog"]) { --awt-bar: #60a5fa; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="done"]) { --awt-bar: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="neutral"]) { --awt-bar: #78716c; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="crit"]) { --awt-bar: #f87171; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent]) td:first-child {
+  box-shadow: inset 3px 0 0 var(--awt-bar);
+}
+/* Tenant page side menu */
+.aw-shell[data-role="agent"] .awt-detail-link:hover:not(:disabled) {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awt-detail-link.is-current, .aw-shell[data-role="agent"] .awt-detail-link.is-current:hover:not(:disabled) {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+  color: var(--aw-ink);
 }

@@ -176,7 +176,12 @@ test('C4 cards keep their own hover and selected states (the agent card rule out
   assert.equal(prop(hover, 'border-color'), 'var(--aw-btn-line)');
   assert.equal(prop(hover, 'box-shadow'), 'var(--aw-card-shadow-hover)');
   assert.equal(prop(rule(css, `${AGENT} .awt-tile:hover:not(:disabled)`), 'border-color'), 'var(--aw-brand-text)');
-  assert.equal(prop(rule(css, `${AGENT} .awt-tile.is-selected`), 'border-color'), '#f8b615');
+  // tenants round (Mos, 8 Dec 2026): the picked tile takes the role colour, like a filter that is on
+  const picked = rule(css, `${AGENT} .awt-tile.is-selected, ${AGENT} .awt-tile.is-selected:hover:not(:disabled)`);
+  assert.equal(prop(picked, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(picked, 'background'), 'var(--aw-primary-soft)');
+  // review R1 (tenants): the hover rule must not take the green away while the pointer rests on the picked tile
+  assert.ok(css.indexOf('.awt-tile.is-selected, ') > css.indexOf(`${AGENT} .awt-tile:hover:not(:disabled) {`));
   for (const block of [rule(css, AGENT), rule(css, AGENT_DARK)]) assert.ok(prop(block, '--aw-card-shadow-hover'));
 });
 
@@ -499,4 +504,80 @@ test('create tenant: from 1280px step 3 has a "next step" side panel with existi
   // review R2: with the main menu opened on the create page (narrower than 1440px) the panel hides so the form keeps its width
   assert.match(css, /@media \(max-width: 1439px\) \{\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\]:not\(\.aw-collapsed\) \.awtc-after \{\s*display: none;/);
   assert.match(css, /@media \(max-width: 1279px\) \{\s*\.aw-shell\[data-role="agent"\] \.awtc-step3 \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\.aw-shell\[data-role="agent"\] \.awtc-after \{\s*display: none;/);
+});
+
+// ---- Tenants /agent/clients (Mos, 8 Dec 2026): C4 urgency colours on the "To do" tiles and rows, C4 badges and chips on
+// "All tenants", the tenant page menu like a selected row. Admin opens the same tables: everything new sits behind c4 / AGENT.
+
+const workTsx = read(path.join(web, 'TenantWorkTable.web.tsx'));
+const dirTsx = read(path.join(web, 'TenantDirectoryTable.web.tsx'));
+
+test('tenants: renewal is slate like the dashboard; a row reads green when the signed document waits for the agent and red when the lease is past its end', () => {
+  assert.equal(intents.tenantWorkIntent('renewal'), 'neutral');
+  const row = intents.tenantWorkItemIntent;
+  assert.equal(row({ kind: 'slip' }), 'attn');
+  assert.equal(row({ kind: 'overdue' }), 'crit');
+  assert.equal(row({ kind: 'signing', contract: { status: 'awaiting_signatures' } }), 'prog');
+  assert.equal(row({ kind: 'signing', contract: { status: 'awaiting_agent_review' } }), 'done');
+  assert.equal(row({ kind: 'renewal', daysLeft: 12 }), 'neutral');
+  assert.equal(row({ kind: 'renewal', daysLeft: 0 }), 'neutral');
+  assert.equal(row({ kind: 'renewal', daysLeft: -2 }), 'crit');
+});
+
+test('tenants: "To do" tiles carry their intent; icon and count colours come from CSS (agent), inline tones stay for admin', () => {
+  assert.match(workTsx, /const c4 = useStatusPalette\(\) === "c4";/);
+  assert.match(workTsx, /data-intent=\{c4 \? tenantWorkIntent\(k\) : undefined\}/);
+  assert.match(workTsx, /<span className="awt-work-icon" style=\{c4 \? undefined : \{ background: tone\.bg \}\} aria-hidden="true">\s*<MobileIcon name=\{WORK_ICON\[k\]\} size=\{18\} color=\{c4 \? "currentColor" : tone\.fg\} \/>/);
+  assert.match(workTsx, /<span className="awt-tile-count" style=\{c4 \? undefined : \{ color: disabled \? theme\.textSecondary : tone\.fg \}\}>/);
+  // the bar + chip per intent, light and dark; the off tile (overdue, waits for billing) is slate
+  for (const [intent, bar] of [['attn', '#d97706'], ['prog', '#2563eb'], ['done', '#16a34a'], ['neutral', '#94a3b8'], ['crit', '#dc2626']]) {
+    // review R4: only tiles and work cells (other pages put data-intent on calendar dots)
+    const on = (pre, tail = '') => `${pre} .awt-tile[data-intent="${intent}"]${tail}, ${pre} .awt-work[data-intent="${intent}"]${tail}`;
+    assert.equal(prop(rule(css, on(AGENT)), '--awt-bar'), bar, intent);
+    assert.ok(prop(rule(css, on(AGENT_DARK)), '--awt-bar'), intent);
+    assert.ok(prop(rule(css, on(AGENT, ' .awt-work-icon')), 'background'), intent);
+    assert.ok(prop(rule(css, on(AGENT_DARK, ' .awt-work-icon')), 'color'), intent);
+  }
+  assert.equal(prop(rule(css, `${AGENT} .awt-tile`), 'box-shadow'), 'inset 3px 0 0 var(--awt-bar, transparent), var(--aw-card-shadow)');
+  assert.equal(prop(rule(css, `${AGENT} .awt-tile:disabled`), '--awt-bar'), '#94a3b8');
+  assert.ok(css.indexOf(`${AGENT} .awt-tile:disabled {`) > css.indexOf(`${AGENT_DARK} .awt-tile[data-intent="crit"], `));
+  // review R5: in dark mode the off tile uses the dark slate, not a bar brighter than the live ones
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awt-tile:disabled`), '--awt-bar'), '#78716c');
+  assert.ok(css.indexOf(`${AGENT_DARK} .awt-tile:disabled`) > css.indexOf(`${AGENT} .awt-tile:disabled {`));
+  assert.equal(prop(rule(css, `${AGENT} .awt-tile[data-intent] .awt-tile-count`), 'color'), 'var(--aw-ink)');
+  // the off tile's chip is slate too (not the red of its intent)
+  const offChip = rule(css, `${AGENT} .awt-tile:disabled .awt-work-icon`);
+  assert.equal(prop(offChip, 'background'), 'var(--aw-bg)');
+  assert.equal(prop(offChip, 'color'), 'var(--aw-muted)');
+  assert.ok(css.indexOf(`${AGENT} .awt-tile:disabled .awt-work-icon`) > css.indexOf(`${AGENT_DARK} .awt-tile[data-intent="crit"] .awt-work-icon`));
+  assert.equal(prop(rule(css, `${AGENT} .awt-filtered`), 'border-color'), 'var(--aw-primary)');
+});
+
+test('tenants: "To do" rows use the C4 badge with the row intent and a bar on the first cell (agent only)', () => {
+  assert.match(workTsx, /const intent = tenantWorkItemIntent\(item\);/);
+  assert.match(workTsx, /c4 \? \(\s*<span className="awt-work" data-intent=\{intent\}>[\s\S]{0,300}<StatusBadge label=\{pill\(item\)\} intent=\{intent\} \/>/);
+  assert.match(workTsx, /<MobileStatusPill label=\{pill\(item\)\} tone=\{tone\} \/>/);
+  assert.equal(prop(rule(css, `${AGENT} .awu-table tr:has(.awt-work[data-intent]) td:first-child`), 'box-shadow'), 'inset 3px 0 0 var(--awt-bar)');
+  assert.equal(prop(rule(css, `${AGENT} .awu-table tr:has(.awt-work[data-intent="attn"])`), '--awt-bar'), '#d97706');
+});
+
+test('tenants: "All tenants" uses C4 badges and chips for the agent; admin keeps the app pill and chip', () => {
+  assert.match(dirTsx, /const c4 = useStatusPalette\(\) === "c4";/);
+  assert.match(dirTsx, /c4 \? <StatusBadge label=\{pill\.label\} intent=\{pill\.intent\} \/> : <MobileStatusPill label=\{pill\.label\} tone=\{pill\.tone\} \/>/);
+  for (const [kind, intent] of [['slip', 'attn'], ['active', 'done'], ['ended', 'neutral']]) {
+    assert.match(dirTsx, new RegExp(`kind === "${kind}"\\) return \\{[^}]*intent: "${intent}" \\}`), kind);
+  }
+  assert.match(dirTsx, /tone: WORK_TONE\.signing, intent: signed \? "done" : "prog" \}/);
+  // review R2: past the lease end the tenant is red here too, like its "To do" row
+  assert.match(dirTsx, /tone: WORK_TONE\.renewal, intent: days < 0 \? "crit" : "neutral" \}/);
+  assert.match(dirTsx, /c4 \? \(\s*<StatusFilterChip[\s\S]{0,300}intent=\{FILTER_INTENT\[item\.key\]\}/);
+  assert.match(dirTsx, /const FILTER_INTENT: Record<TenantDirectoryFilter, StatusIntent> = \{ all: "neutral", signing: "prog", active: "done" \};/);
+});
+
+test('tenant page: the open section in the side menu is a selected row (grey + yellow bar), also on hover', () => {
+  const cur = rule(css, `${AGENT} .awt-detail-link.is-current, ${AGENT} .awt-detail-link.is-current:hover:not(:disabled)`);
+  assert.equal(prop(cur, 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(cur, 'box-shadow'), 'inset 3px 0 0 #f8b615');
+  assert.equal(prop(cur, 'color'), 'var(--aw-ink)');
+  assert.ok(css.indexOf('.awt-detail-link.is-current, ') > css.indexOf(`${AGENT} .awt-detail-link:hover:not(:disabled) {`));
 });

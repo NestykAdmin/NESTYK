@@ -50,7 +50,7 @@ test('status intents map every app status and fall back to neutral', () => {
   assert.deepEqual(['available', 'booked', 'rented', 'needs_edit', 'draft', null].map(ui.roomStatusIntent), ['done', 'prog', 'neutral', 'crit', 'neutral', 'neutral']);
   assert.deepEqual(['new', 'inprogress', 'viewing', 'booked', 'lost'].map(ui.leadStatusIntent), ['neutral', 'prog', 'appt', 'done', 'neutral']);
   assert.deepEqual(['pending', 'awaiting_review', 'overdue', 'paid'].map(ui.billStatusIntent), ['prog', 'attn', 'crit', 'done']);
-  assert.deepEqual(['slip', 'overdue', 'signing', 'renewal'].map(ui.tenantWorkIntent), ['attn', 'crit', 'prog', 'attn']);
+  assert.deepEqual(['slip', 'overdue', 'signing', 'renewal'].map(ui.tenantWorkIntent), ['attn', 'crit', 'prog', 'neutral']);
   const now = new Date('2026-11-03T10:00:00+07:00');
   assert.equal(ui.viewingIntent('scheduled', '2026-11-03T09:00:00+07:00', now), 'attn');
   assert.equal(ui.viewingIntent('scheduled', '2026-11-03T11:00:00+07:00', now), 'appt');

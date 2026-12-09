@@ -5,7 +5,7 @@ import { billFormatters } from "../../lib/bill-format";
 import { tenantLease } from "../../lib/tenant-detail";
 import { TENANT_WORK_KINDS, workCounts, type TenantWorkItem, type TenantWorkKind } from "../../lib/tenant-work";
 import { WORK_TONE } from "../TenantWorkBody";
-import { WebTable, type WebTableColumn } from "./ui";
+import { StatusBadge, WebTable, tenantWorkIntent, tenantWorkItemIntent, useStatusPalette, type WebTableColumn } from "./ui";
 import type { TenantWorkTableProps } from "./TenantWorkTable.types";
 import "./agent-rooms.css";
 import "./agent-tenants.css";
@@ -29,6 +29,8 @@ export function TenantWorkTable({ items, kind, onKindChange, query, onQueryChang
   const l = t.agent.tenants.list;
   const web = l.web;
   const { theme } = useMobileTheme();
+  // C4 (Mos, 8 Dec 2026): agent web only; admin opens the same table and keeps the app tones.
+  const c4 = useStatusPalette() === "c4";
   const fmt = billFormatters(locale);
   const counts = workCounts(items);
 
@@ -93,7 +95,15 @@ export function TenantWorkTable({ items, kind, onKindChange, query, onQueryChang
       header: web.colWork,
       cell: (item) => {
         const tone = WORK_TONE[item.kind];
-        return (
+        const intent = tenantWorkItemIntent(item);
+        return c4 ? (
+          <span className="awt-work" data-intent={intent}>
+            <span className="awt-work-icon" aria-hidden="true">
+              <MobileIcon name={WORK_ICON[item.kind]} size={18} color="currentColor" />
+            </span>
+            <StatusBadge label={pill(item)} intent={intent} />
+          </span>
+        ) : (
           <span className="awt-work">
             <span className="awt-work-icon" style={{ background: tone.bg, color: tone.fg }} aria-hidden="true">
               <MobileIcon name={WORK_ICON[item.kind]} size={18} color={tone.fg} />
@@ -160,13 +170,14 @@ export function TenantWorkTable({ items, kind, onKindChange, query, onQueryChang
               disabled={disabled}
               aria-pressed={selected}
               aria-label={`${label[k]} ${counts[k]}, ${hint(k)}`}
+              data-intent={c4 ? tenantWorkIntent(k) : undefined}
               onClick={() => onKindChange(selected ? null : k)}
             >
               <span className="awt-tile-top">
-                <span className="awt-work-icon" style={{ background: tone.bg }} aria-hidden="true">
-                  <MobileIcon name={WORK_ICON[k]} size={18} color={tone.fg} />
+                <span className="awt-work-icon" style={c4 ? undefined : { background: tone.bg }} aria-hidden="true">
+                  <MobileIcon name={WORK_ICON[k]} size={18} color={c4 ? "currentColor" : tone.fg} />
                 </span>
-                <span className="awt-tile-count" style={{ color: disabled ? theme.textSecondary : tone.fg }}>
+                <span className="awt-tile-count" style={c4 ? undefined : { color: disabled ? theme.textSecondary : tone.fg }}>
                   {counts[k]}
                 </span>
               </span>
