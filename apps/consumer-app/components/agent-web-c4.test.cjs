@@ -581,3 +581,93 @@ test('tenant page: the open section in the side menu is a selected row (grey + y
   assert.equal(prop(cur, 'color'), 'var(--aw-ink)');
   assert.ok(css.indexOf('.awt-detail-link.is-current, ') > css.indexOf(`${AGENT} .awt-detail-link:hover:not(:disabled) {`));
 });
+
+// ---- Calendar /agent/calendar and settings /agent/settings (Mos, 9 Dec 2026): CSS only, agent only.
+// self_owner opens the same calendar and every role opens the same settings: all rules sit under AGENT.
+
+test('calendar: today is an emerald number, the picked day a selected cell (grey + yellow ring), the mini picker picks in emerald', () => {
+  // the agenda's today circle matches the month grid
+  const today = rule(css, `${AGENT} .awc-cell.is-today .awc-num, ${AGENT} .awc-ag.is-today .awc-ag-num`);
+  assert.equal(prop(today, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(today, 'color'), 'var(--aw-on-primary)');
+  const cell = rule(css, `${AGENT} .awc-cell.is-selected`);
+  assert.equal(prop(cell, 'background'), 'var(--aw-row-selected)');
+  assert.equal(prop(cell, 'box-shadow'), 'inset 0 0 0 2px #f8b615');
+  assert.equal(prop(rule(css, `${AGENT} .awc-mini-day.is-today`), 'box-shadow'), 'inset 0 0 0 2px var(--aw-primary)');
+  const mini = rule(css, `${AGENT} .awc-mini-day.is-selected`);
+  assert.equal(prop(mini, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(mini, 'color'), 'var(--aw-on-primary)');
+  assert.equal(prop(mini, 'box-shadow'), 'none');
+  // picked wins over today (same specificity, later rule)
+  assert.ok(css.indexOf(`${AGENT} .awc-mini-day.is-selected`) > css.indexOf(`${AGENT} .awc-mini-day.is-today`));
+  // review R4: a picked day from the next / last month is not faded on emerald
+  assert.equal(prop(rule(css, `${AGENT} .awc-mini-day.is-selected.is-out`), 'opacity'), '1');
+});
+
+test('calendar: month chips take the badge colours (scheduled ink, done green, past the time amber), light and dark', () => {
+  // review R3: read the colours from the rules, so a later edit cannot slip below AA unnoticed
+  for (const [state, bg] of [['scheduled', '#211e1e'], ['done', '#dcfce7'], ['overdue', '#fef3c7']]) {
+    const chip = rule(css, `${AGENT} .awc-chip.is-${state}`);
+    assert.equal(prop(chip, 'background'), bg, state);
+    assert.ok(contrast(prop(chip, 'color'), prop(chip, 'background')) >= 4.5, state);
+  }
+  // dark chips are see-through: measure them over the picked cell (#3a3535), the darkest place they sit
+  const over = (rgba, base) => {
+    const [r, g, b, a] = rgba.match(/[\d.]+/g).map(Number);
+    const mix = (c, i) => Math.round(c * a + parseInt(base.slice(1 + i * 2, 3 + i * 2), 16) * (1 - a));
+    return '#' + [r, g, b].map((c, i) => mix(c, i).toString(16).padStart(2, '0')).join('');
+  };
+  const darkDone = rule(css, `${AGENT_DARK} .awc-chip.is-done`);
+  assert.equal(prop(darkDone, 'color'), '#86efac');
+  assert.ok(contrast(prop(darkDone, 'color'), over(prop(darkDone, 'background'), '#3a3535')) >= 4.5);
+  const darkLate = rule(css, `${AGENT_DARK} .awc-chip.is-overdue`);
+  assert.equal(prop(darkLate, 'color'), '#fcd34d');
+  assert.ok(contrast(prop(darkLate, 'color'), over(prop(darkLate, 'background'), '#3a3535')) >= 4.5);
+  assert.equal(prop(rule(css, `${AGENT_DARK} .awc-chip.is-scheduled`), 'color'), '#ffffff');
+  assert.equal(prop(rule(css, `${AGENT} .awc-more`), 'color'), 'var(--aw-link)');
+});
+
+test('calendar: search, view switch and status checkboxes look like the Listing controls', () => {
+  const field = rule(css, `${AGENT} .awc-search`);
+  assert.equal(prop(field, 'border-color'), 'var(--aw-field-line)');
+  assert.equal(prop(field, 'background'), 'var(--aw-field-bg)');
+  const focus = rule(css, `${AGENT} .awc-search:focus-within`);
+  assert.equal(prop(focus, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(focus, 'box-shadow'), '0 0 0 3px var(--aw-focus-ring)');
+  const on = rule(css, `${AGENT} .awc-view-btn.is-active`);
+  assert.equal(prop(on, 'background'), 'var(--aw-primary)');
+  assert.equal(prop(on, 'color'), 'var(--aw-on-primary)');
+  const box = rule(css, `${AGENT} .awc-check input:checked`);
+  assert.equal(prop(box, 'background-color'), 'var(--aw-primary)');
+  assert.equal(prop(box, 'border-color'), 'var(--aw-primary)');
+  // dark: the base rule draws a dark tick for the ink box; on emerald the tick stays white
+  assert.match(prop(rule(css, `${AGENT_DARK} .awc-check input:checked`), 'background-image') || '', /stroke='%23ffffff'/);
+});
+
+test('settings: the chosen language / theme and the role in use take the role colour; profile fields like the other forms', () => {
+  const choice = rule(css, `${AGENT} .aw-settings-choice.is-current`);
+  assert.equal(prop(choice, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(choice, 'box-shadow'), '0 0 0 1px var(--aw-primary)');
+  assert.equal(prop(choice, 'background'), 'var(--aw-primary-soft)');
+  const radio = rule(css, `${AGENT} .aw-settings-choice.is-current .aw-settings-radio`);
+  assert.equal(prop(radio, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(radio, 'background'), 'var(--aw-primary)');
+  // review R1: the tick takes the radio's text colour: ink for other roles (as before), white on the agent's emerald
+  const shellTsx = read(path.join(web, 'AgentWorkspace.web.tsx'));
+  assert.equal((shellTsx.match(/<span className="aw-settings-radio" aria-hidden="true">\s*\{current \? <MobileIcon name="check" size=\{12\} color="currentColor" weight="bold" \/> : null\}/g) || []).length, 2);
+  assert.doesNotMatch(shellTsx, /size=\{12\} color="#211E1E" weight="bold"/);
+  assert.equal(prop(rule(read(path.join(web, 'agent-workspace.css')), '.aw-settings-radio'), 'color'), '#211e1e');
+  assert.equal(prop(radio, 'color'), 'var(--aw-on-primary)');
+  assert.ok(contrast('#ffffff', '#065f46') >= 4.5);
+  assert.equal(prop(rule(css, `${AGENT} .aw-settings-role-row.is-current`), 'background'), 'var(--aw-primary-soft)');
+  const field = rule(css, `${AGENT} .aw-settings .aw-profile-form input:not(.aw-photo-file)`);
+  assert.equal(prop(field, 'border-color'), 'var(--aw-field-line)');
+  const focus = rule(css, `${AGENT} .aw-settings .aw-profile-form input:not(.aw-photo-file):focus-visible`);
+  assert.equal(prop(focus, 'border-color'), 'var(--aw-primary)');
+  assert.equal(prop(focus, 'box-shadow'), '0 0 0 3px var(--aw-focus-ring)');
+  assert.equal(prop(focus, 'outline'), '2px solid transparent');
+  // review R5: the read-only email looks read-only (grey), not like a field to type in
+  assert.equal(prop(rule(css, `${AGENT} .aw-settings .aw-profile-form input.is-readonly`), 'background'), 'var(--aw-bg)');
+  // the open tab keeps the yellow underline: it says where you are, like the left menu
+  assert.equal(rule(css, `${AGENT} .aw-settings-tab.is-current`), null);
+});

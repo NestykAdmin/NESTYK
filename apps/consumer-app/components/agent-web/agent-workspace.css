@@ -1863,6 +1863,8 @@
   font-family: "NotoSansThai_600SemiBold", sans-serif;
 }
 .aw-settings-radio {
+  /* The tick inside uses currentColor: ink on the yellow radio; the agent's emerald radio sets white (agent-web-ui.css). */
+  color: #211e1e;
   display: flex;
   align-items: center;
   justify-content: center;

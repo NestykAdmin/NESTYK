@@ -718,3 +718,89 @@
   box-shadow: inset 3px 0 0 #f8b615;
   color: var(--aw-ink);
 }
+
+/* ===== C4 (Mos, 9 Dec 2026): calendar /agent/calendar =====
+   Today in emerald, the picked day like a selected row (grey + yellow ring), chips in the badge colours (scheduled ink,
+   done green, past the time amber), fields and switches like the Listing. self_owner opens the same page: agent only. */
+.aw-shell[data-role="agent"] .awc-cell.is-today .awc-num, .aw-shell[data-role="agent"] .awc-ag.is-today .awc-ag-num {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awc-cell.is-selected {
+  background: var(--aw-row-selected);
+  box-shadow: inset 0 0 0 2px #f8b615;
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-selected {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+  box-shadow: none;
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-selected.is-out {
+  opacity: 1;
+}
+.aw-shell[data-role="agent"] .awc-chip.is-scheduled { background: #211e1e; color: #ffffff; }
+.aw-shell[data-role="agent"] .awc-chip.is-done { background: #dcfce7; color: #166534; }
+.aw-shell[data-role="agent"] .awc-chip.is-overdue { background: #fef3c7; color: #92400e; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-scheduled { background: #4a4545; color: #ffffff; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-done { background: rgba(34, 197, 94, 0.3); color: #86efac; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-overdue { background: rgba(245, 158, 11, 0.3); color: #fcd34d; }
+.aw-shell[data-role="agent"] .awc-more {
+  color: var(--aw-link);
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awc-search {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awc-search:focus-within {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+}
+.aw-shell[data-role="agent"] .awc-view {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awc-view-btn.is-active {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awc-check input:checked {
+  background-color: var(--aw-primary);
+  border-color: var(--aw-primary);
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-check input:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E");
+}
+
+/* ===== C4 (Mos, 9 Dec 2026): settings /agent/settings =====
+   What the user chose (language, theme, the role in use) takes the role colour; fields like the other forms.
+   The open tab keeps its yellow underline (it says where you are, like the left menu). Every role opens these pages. */
+.aw-shell[data-role="agent"] .aw-settings-choice.is-current {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 1px var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .aw-settings-choice.is-current .aw-settings-radio {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .aw-settings-role-row.is-current {
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input:not(.aw-photo-file) {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input:not(.aw-photo-file):focus-visible {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+  outline: 2px solid transparent;
+}
+/* After the field rule above (same specificity): the read-only email stays grey. */
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input.is-readonly {
+  background: var(--aw-bg);
+}

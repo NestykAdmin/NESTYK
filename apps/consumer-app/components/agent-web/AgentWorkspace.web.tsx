@@ -1021,7 +1021,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               <MobileIcon name="globe" size={18} color={theme.textSecondary} />
               <span>{label}</span>
               <span className="aw-settings-radio" aria-hidden="true">
-                {current ? <MobileIcon name="check" size={12} color="#211E1E" weight="bold" /> : null}
+                {current ? <MobileIcon name="check" size={12} color="currentColor" weight="bold" /> : null}
               </span>
             </button>
           );
@@ -1046,7 +1046,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                 {option.key === "system" ? <MonitorIcon /> : option.key === "dark" ? <MoonIcon /> : <SunIcon />}
                 <span>{option.label}</span>
                 <span className="aw-settings-radio" aria-hidden="true">
-                  {current ? <MobileIcon name="check" size={12} color="#211E1E" weight="bold" /> : null}
+                  {current ? <MobileIcon name="check" size={12} color="currentColor" weight="bold" /> : null}
                 </span>
               </span>
             </button>
