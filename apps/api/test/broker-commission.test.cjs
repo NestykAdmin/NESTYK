@@ -11,7 +11,7 @@ const { commissionBlanks } = require('../src/agent/contracts/broker-appointment-
 
 const form = (commission) => ({
   documentNo: '', issueDate: '2026-12-04', landlordName: 'QA Self Owner', landlordFirstName: 'QA', landlordLastName: 'Self Owner',
-  landlordNationality: 'ไทย', landlordId: '1101700203450', landlordAddress: '', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'QA Admin',
+  landlordNationality: 'ไทย', landlordId: '1101700203450', landlordAddress: '1 Owner Road', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'QA Admin',
   brokerNationality: '', brokerId: '', brokerPhone: '', brokerAddress: '', propertyLine: 'E2E-SO-DEV-1', monthlyRent: '15000',
   leaseMonths: '12', commissionFee: '', commissionMonths: '', landlordSignName: '', brokerSignName: '', ...commission,
 });

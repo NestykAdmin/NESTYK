@@ -136,8 +136,9 @@ import {
   ContractDocumentStorageService,
 } from "./contract-document-storage.service";
 import { AGENT_ROOM_ONLY, NO_PROPERTY, contractRoom, requireRentRoomId, type ContractRoom } from "./contract-room";
+import { normalizeIdentityNumber } from "../../common/identity-number";
 import { creatorOf, isNestyk, roomRowScope, roomRowScopeSql, userIdOf, type DealActor } from "../deal-scope";
-import { actorRoomRef, asRoomRef, dealRoomRef, findDealRoom, fromRentRoom, requireDealRoomRef, roomColumnSql, roomColumns, roomWhere, sameDealRoom, type DealRoom } from "../deal-room";
+import { actorRoomRef, asRoomRef, dealRoomRef, findDealRoom, fromRentRoom, requireDealRoomRef, roomColumnSql, roomColumns, roomWhere, sameDealRoom, type DealRoom, type DealRoomRef } from "../deal-room";
 
 export const WITNESS_SIGNATURE_REQUIRED = "ต้องให้พยานลงนามในสัญญาเช่าก่อน จึงจะสร้างเอกสารได้ (นายหน้าเป็นพยานได้)";
 export const brokerAppointmentKey = (roomId: number, tenantId: number) => `${roomId}:${tenantId}`;
@@ -3735,7 +3736,7 @@ export class AgentContractsService {
       landlordLastName: base.landlordLastName,
       landlordNationality: "",
       landlordId: base.landlordId,
-      landlordAddress: base.address,
+      landlordAddress: "",
       landlordPhone: base.landlordPhone,
       brokerCompany: "NESTYK",
       brokerContact: base.agentName,
@@ -3753,6 +3754,42 @@ export class AgentContractsService {
       landlordSignaturePng: "",
       brokerSignaturePng: "",
     };
+  }
+
+  /** A3/S34: only reuse the address from an appointment for the same room and landlord. */
+  private async appointmentLandlordAddress(
+    actor: DealActor | number,
+    room: DealRoomRef,
+    ownerUserId: number | null,
+    lease: Pick<LeaseAgreementInput, "landlordId" | "landlordName" | "propertyAddress">,
+  ): Promise<string> {
+    const normalizeText = (value: unknown) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLowerCase() : "";
+    const landlordId = normalizeIdentityNumber(lease.landlordId);
+    const landlordName = normalizeText(lease.landlordName);
+    if (!landlordId && (ownerUserId == null || !landlordName)) return "";
+    const propertyAddress = normalizeText(lease.propertyAddress);
+    const roomFilter = roomColumnSql(room, "c");
+    const appointments = await this.query(actor)
+      .select(["c.id", "c.owner_user_id", "c.data", "c.party_snapshot"])
+      .andWhere(roomFilter.sql, roomFilter.params)
+      .andWhere("COALESCE(template.form_kind, agreementType.form_kind) = 'broker_appointment'")
+      .andWhere("c.status <> 'cancelled'")
+      .orderBy("c.id", "DESC")
+      .getMany();
+    for (const row of appointments) {
+      const form = row.data?.brokerAppointment as Partial<BrokerAppointmentInput> | undefined;
+      const address = typeof form?.landlordAddress === "string" ? form.landlordAddress.trim() : "";
+      if (!address) continue;
+      // Older appointments may have saved the project's address as the landlord's. Do not carry that default over.
+      const normalizedAddress = normalizeText(address);
+      if (normalizedAddress === propertyAddress || normalizedAddress === normalizeText(row.party_snapshot?.propertyAddress)) continue;
+      if (ownerUserId != null && row.owner_user_id != null && ownerUserId !== row.owner_user_id) continue;
+      const appointmentId = normalizeIdentityNumber(typeof form?.landlordId === "string" ? form.landlordId : null);
+      const sameLandlord = landlordId && appointmentId ? landlordId === appointmentId
+        : ownerUserId != null && ownerUserId === row.owner_user_id && Boolean(landlordName) && landlordName === normalizeText(form?.landlordName);
+      if (sameLandlord) return address;
+    }
+    return "";
   }
 
   async leaseDefaults(
@@ -3773,12 +3810,13 @@ export class AgentContractsService {
       },
     });
     // C2.2: a NESTYK lead's self owner room, read like a rent room (its prices rows, floor and size as layout values).
-    const room = lead?.rent_room ?? (lead?.self_owner_room_id != null && isNestyk(agentId)
-      ? selfOwnerRoomForLease(await this.db.getRepository(SelfOwnerRoomEntity).findOne({
+    const selfOwnerRoom = lead?.self_owner_room_id != null && isNestyk(agentId)
+      ? await this.db.getRepository(SelfOwnerRoomEntity).findOne({
           where: { id: lead.self_owner_room_id },
           relations: { prices: { contract_type: true }, property: { property_type: true }, room_type: true },
-        }))
-      : undefined);
+        })
+      : null;
+    const room = lead?.rent_room ?? selfOwnerRoomForLease(selfOwnerRoom);
     const tenant = lead?.tenant;
     const property = room?.property;
     const defaults = pickLeaseRentFromRoom(room, lead?.lease_duration_months);
@@ -3831,7 +3869,6 @@ export class AgentContractsService {
       landlordLastName: fromLetter ? letter?.landlordLastName ?? "" : base.landlordLastName,
       landlordId: fromLetter ? letter?.landlordId ?? "" : base.landlordId,
       landlordNationality: fromLetter ? letter?.landlordNationality ?? "" : base.landlordNationality,
-      landlordAddress: base.address,
       landlordPhone: fromLetter ? letter?.landlordPhone ?? "" : base.landlordPhone,
       tenantName: base.tenantName,
       tenantFirstName: base.tenantFirstName,
@@ -3865,6 +3902,12 @@ export class AgentContractsService {
       tenantSignName: base.tenantName,
       witnessSignName: base.agentName,
     };
+    const ref = lead ? dealRoomRef(lead) : null;
+    if (ref) {
+      const ownerUserId = fromLetter ? booked?.owner_user_id ?? null
+        : selfOwnerRoom?.owner_user_id ?? lead?.rent_room?.owner_id ?? null;
+      lease.landlordAddress = await this.appointmentLandlordAddress(agentId, ref, ownerUserId, lease);
+    }
     // D2: the due day, grace day and late fee come only from the offer; the other numbers replace the letter's.
     // The contract date only starts the lease's date: the signing may move, so the agent can change it.
     return offer ? { ...lease, ...offerLeaseFields(offer), issueDate: String(offer.contract_date).slice(0, 10) } : lease;

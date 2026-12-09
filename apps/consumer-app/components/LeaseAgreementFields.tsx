@@ -96,6 +96,7 @@ export function emptyLeaseAgreementForm(): LeaseAgreementInput {
 export const LEASE_AGREEMENT_REQUIRED: TextField[] = [
   "issueDate",
   "landlordFirstName",
+  "landlordAddress",
   "tenantFirstName",
   "project",
   "termFrom",
@@ -232,7 +233,7 @@ const FIELDS: Array<{
   { key: "landlordLastName" },
   { key: "landlordNationality", required: true },
   { key: "landlordId", required: true },
-  { key: "landlordAddress", multiline: true },
+  { key: "landlordAddress", required: true, multiline: true },
   { key: "landlordPhone" },
   { key: "landlordEmail" },
   { key: "tenantFirstName", required: true },

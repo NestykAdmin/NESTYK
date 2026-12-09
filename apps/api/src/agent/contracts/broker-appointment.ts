@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import type { BrokerAppointmentInput } from "@nestyk/types";
 import { landlordIdentityError, nationalityError } from "../../common/identity-number";
+import { assertLandlordAddressPresent } from "./landlord-address";
 
 const TEXT = [
   ["documentNo", 40],
@@ -72,6 +73,7 @@ export function validateBrokerAppointment(
   const out = {} as BrokerAppointmentInput;
   for (const [key, max] of TEXT) {
     const v = b[key];
+    if (key === "landlordAddress") assertLandlordAddressPresent(v);
     if (
       (key === "landlordFirstName" || key === "landlordLastName") &&
       (v == null || v === "")

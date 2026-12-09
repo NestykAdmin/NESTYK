@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import { contractAmount } from './contract-money';
 import { isIsoDate, leaseTermEnd } from "./lease-term";
 import { landlordIdentityError, nationalityError } from "../../common/identity-number";
+import { assertLandlordAddressPresent } from "./landlord-address";
 import type { LeaseAgreementInput, LeaseUsePolicy } from "@nestyk/types";
 
 const TEXT = [
@@ -161,6 +162,7 @@ export function validateLeaseAgreement(input: unknown): LeaseAgreementInput {
   const out = emptyLeaseAgreement();
   for (const [key, max] of TEXT) {
     const v = b[key];
+    if (key === "landlordAddress") assertLandlordAddressPresent(v);
     if (
       (key === "landlordFirstName" ||
         key === "landlordLastName" ||

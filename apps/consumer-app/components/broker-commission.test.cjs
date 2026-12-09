@@ -34,7 +34,7 @@ const { brokerAppointmentFieldErrors, emptyBrokerAppointmentForm } = loadFields(
 const messages = { required: 'required', dateFormat: 'date', commissionEither: 'either', commissionPositive: 'positive', landlordIdMissing: 'landlordId', landlordIdThai: 'thaiId', landlordIdFormat: 'idFormat', nationalityMissing: 'nationality' };
 const form = (commission) => ({
   ...emptyBrokerAppointmentForm(), issueDate: '2026-12-04', landlordFirstName: 'QA', landlordNationality: 'ไทย', landlordId: '1101700203450', brokerCompany: 'NESTYK',
-  brokerContact: 'QA Admin', propertyLine: 'E2E-SO-DEV-1', ...commission,
+  brokerContact: 'QA Admin', propertyLine: 'E2E-SO-DEV-1', landlordAddress: '1 Owner Road', ...commission,
 });
 const selfOwner = { requireCommission: true };
 
@@ -80,4 +80,14 @@ test('the landlord nationality is required, the broker nationality is not', () =
   const src = fs.readFileSync(path.join(__dirname, 'BrokerAppointmentFields.tsx'), 'utf8');
   assert.match(src, /\{ key: "landlordNationality", required: true \}/, 'the field shows *');
   assert.match(src, /\{ key: "brokerNationality" \}/);
+});
+
+test('A3: the appointment starts without a landlord address and marks the field as required', () => {
+  assert.equal(emptyBrokerAppointmentForm().landlordAddress, '');
+  for (const landlordAddress of ['', '  ']) {
+    assert.deepEqual(brokerAppointmentFieldErrors(form({ landlordAddress }), messages), { landlordAddress: 'required' });
+    assert.deepEqual(brokerAppointmentFieldErrors(form({ landlordAddress, commissionMonths: '1' }), messages, selfOwner), { landlordAddress: 'required' });
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'BrokerAppointmentFields.tsx'), 'utf8');
+  assert.match(src, /\{ key: "landlordAddress", required: true, multiline: true \}/);
 });

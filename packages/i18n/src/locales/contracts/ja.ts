@@ -80,6 +80,7 @@ export const contractsJa: ContractCopy = {
     landlordIdFormat: '貸主のパスポート番号が正しくありません',
     tenantNationalityMissing: '先に入居者情報で国籍を追加してください',
     nationalityMissing: '国籍を入力してください',
+    landlordAddressMissing: '貸主の住所を入力してください',
     maxLength: '{max} 文字以内で入力してください',
     nameMaxLength: '姓名の合計は {max} 文字以内にしてください',
     endAfterStart: '終了日は開始日より後にしてください',

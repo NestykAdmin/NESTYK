@@ -57,10 +57,10 @@ const { validateBrokerAppointment } = require('../src/agent/contracts/broker-app
 const { validateLeaseAgreement, emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
 const reservation = (patch) => validateReservationLetter(fill({ tenantId: 'E12345678', tenantNationality: 'British', ...patch }));
 const broker = (patch) => validateBrokerAppointment({ documentNo: '', issueDate: '2026-12-08', landlordName: 'Owner', landlordFirstName: 'Owner', landlordLastName: 'One',
-  landlordNationality: 'ไทย', landlordId: '', landlordAddress: '', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'Agent', brokerNationality: '', brokerId: '',
+  landlordNationality: 'ไทย', landlordId: '', landlordAddress: '1 Owner Road', landlordPhone: '', brokerCompany: 'NESTYK', brokerContact: 'Agent', brokerNationality: '', brokerId: '',
   brokerPhone: '', brokerAddress: '', propertyLine: 'Condo', monthlyRent: '15000', leaseMonths: '12', commissionFee: '', commissionMonths: '', landlordSignName: '', brokerSignName: '', ...patch });
 const lease = (patch) => validateLeaseAgreement({ ...emptyLeaseAgreement(), issueDate: '2026-12-08', landlordName: 'Owner', landlordNationality: 'ไทย', tenantName: 'Tenant', tenantNationality: 'ไทย', project: 'Condo',
-  termFrom: '2027-01-01', termTo: '2027-12-31', monthlyRent: '25000', depositAmount: '50000', ...patch });
+  termFrom: '2027-01-01', termTo: '2027-12-31', monthlyRent: '25000', depositAmount: '50000', landlordAddress: '1 Owner Road', ...patch });
 test('the reservation letter, broker appointment and lease all need the landlord ID, Thai ID only for Thai landlords', () => {
   for (const [name, validate] of [['reservation', reservation], ['broker', broker], ['lease', lease]]) {
     assert.equal(validate({ landlordId: '1101700203450', landlordNationality: 'ไทย' }).landlordId, '1101700203450', name);
@@ -96,15 +96,25 @@ test('the reservation letter, broker appointment and lease need the nationality 
   assert.equal(lease({ landlordId: '1101700203450', tenantNationality: 'British' }).tenantNationality, 'British');
 });
 
-test('an older reservation letter, broker appointment and lease without nationality still make their PDFs', async () => {
+test('A3: saving a broker appointment or lease requires a nonblank landlord address', () => {
+  for (const validate of [broker, lease]) {
+    for (const landlordAddress of ['', ' \t ', undefined, null]) {
+      assert.throws(() => validate({ landlordId: '1101700203450', landlordAddress }),
+        (e) => e.getStatus() === 400 && e.getResponse().code === 'LANDLORD_ADDRESS_REQUIRED' && e.getResponse().field === 'landlordAddress');
+    }
+    assert.equal(validate({ landlordId: '1101700203450', landlordAddress: '  23 Owner Road  ' }).landlordAddress, '23 Owner Road');
+  }
+});
+
+test('an older reservation letter, broker appointment and lease without nationality or landlord address still make their PDFs', async () => {
   const { createReservationLetterPdf } = require('../src/agent/contracts/reservation-pdf.ts');
   const { createBrokerAppointmentPdf } = require('../src/agent/contracts/broker-appointment-pdf.ts');
   const { createLeaseAgreementPdf } = require('../src/agent/contracts/lease-agreement-pdf.ts');
   const noNationality = { tenantNationality: '', landlordNationality: '' };
   const pdfs = [
     await createReservationLetterPdf({ ...reservation({}), ...noNationality }),
-    await createBrokerAppointmentPdf({ ...broker({ landlordId: '1101700203450' }), landlordNationality: '' }),
-    await createLeaseAgreementPdf({ ...lease({ landlordId: '1101700203450' }), ...noNationality }),
+    await createBrokerAppointmentPdf({ ...broker({ landlordId: '1101700203450' }), landlordNationality: '', landlordAddress: '' }),
+    await createLeaseAgreementPdf({ ...lease({ landlordId: '1101700203450' }), ...noNationality, landlordAddress: '' }),
   ];
   for (const bytes of pdfs) assert.equal(Buffer.from(bytes).subarray(0, 5).toString('latin1'), '%PDF-');
 });

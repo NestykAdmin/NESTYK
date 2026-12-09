@@ -276,6 +276,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     if (code === "CO_BROKE_REQUIRED") return tc.offer.coBrokeRequired;
     if (code === "SLIP_CHANGED") return tc.slipReturn.changed;
     if (code === "NATIONALITY_REQUIRED") return tc.validation.nationalityMissing;
+    if (code === "LANDLORD_ADDRESS_REQUIRED") return tc.validation.landlordAddressMissing;
     return localizedError(error, cn.connectError, locale);
   };
   const labels = tc.common.status;

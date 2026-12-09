@@ -80,6 +80,7 @@ export const contractsEn: ContractCopy = {
     landlordIdFormat: "Invalid landlord passport number",
     tenantNationalityMissing: 'Add the nationality in the tenant details first',
     nationalityMissing: 'Enter the nationality',
+    landlordAddressMissing: 'Enter the landlord’s address',
     maxLength: 'Must be {max} characters or fewer',
     nameMaxLength: 'First and last name together must be {max} characters or fewer',
     endAfterStart: 'End date must be after the start date',

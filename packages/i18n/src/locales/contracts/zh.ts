@@ -80,6 +80,7 @@ export const contractsZh: ContractCopy = {
     landlordIdFormat: '房东护照号无效',
     tenantNationalityMissing: '请先在租客资料中添加国籍',
     nationalityMissing: '请填写国籍',
+    landlordAddressMissing: '请填写出租方地址',
     maxLength: '不能超过 {max} 个字符',
     nameMaxLength: '姓名合计不能超过 {max} 个字符',
     endAfterStart: '结束日期必须晚于开始日期',

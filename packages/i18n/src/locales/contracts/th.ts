@@ -80,6 +80,7 @@ export const contractsTh = {
     landlordIdFormat: 'เลขพาสปอร์ตของผู้ให้เช่าไม่ถูกต้อง',
     tenantNationalityMissing: 'เพิ่มสัญชาติในข้อมูลผู้เช่าก่อน',
     nationalityMissing: 'กรุณาระบุสัญชาติ',
+    landlordAddressMissing: 'กรุณากรอกที่อยู่ผู้ให้เช่า',
     maxLength: 'ต้องไม่เกิน {max} ตัวอักษร',
     nameMaxLength: 'ชื่อและนามสกุลรวมกันต้องไม่เกิน {max} ตัวอักษร',
     endAfterStart: 'วันสิ้นสุดต้องอยู่หลังวันเริ่มเช่า',

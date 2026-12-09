@@ -77,6 +77,7 @@ test('lease agreement validates required dates and syncs sign names', () => {
     landlordName: 'Owner',
     landlordNationality: 'ไทย',
     landlordId: '1101700203450',
+    landlordAddress: '1 Owner Road',
     tenantName: 'Tenant',
     tenantNationality: 'ไทย',
     project: 'Project',
@@ -110,6 +111,7 @@ test('lease draft preserves clause 9 options and other move-in costs', () => {
   const { emptyLeaseAgreement, validateLeaseAgreement, leaseInitialPaymentTotal } = require('../src/agent/contracts/lease-agreement.ts');
   const base = {
     ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450',
+    landlordAddress: '1 Owner Road',
     tenantName: 'Tenant', tenantNationality: 'ไทย', project: 'Project', termFrom: '2026-10-01', termTo: '2027-09-30',
     monthlyRent: '25000', advanceAmount: '10,000.25', depositAmount: '20000.50',
   };
@@ -598,6 +600,84 @@ test('lease defaults preserve finalized booking move-in and negotiated money ins
   assert.equal(data.advanceMonths, '0'); assert.equal(data.advanceAmount, '0');
 });
 
+function addressDefaultsFixture({ selfOwner = false, rows = [], landlordId = '1101700203450' } = {}) {
+  const { SelfOwnerRoomEntity } = require('../src/entities/self-owner-room.entity.ts');
+  const actor = selfOwner ? { kind: 'nestyk', userId: 7 } : 7;
+  const room = selfOwner ? { self_owner_room_id: 3 } : { rent_room_id: 3 };
+  const lead = { id: 1, ...room, ...(!selfOwner && { rent_room: { id: 3, owner_id: 12 } }) };
+  const queries = [];
+  const query = () => {
+    const filters = [];
+    queries.push(filters);
+    const qb = {};
+    for (const key of ['select', 'leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) {
+      qb[key] = (...args) => { filters.push([key, ...args]); return qb; };
+    }
+    qb.getMany = async () => filters.some(([, sql]) => String(sql).includes("= 'broker_appointment'")) ? rows : [];
+    return qb;
+  };
+  const service = new AgentContractsService({ getRepository: (entity) => ({
+    findOne: async () => entity === LeadEntity ? lead : entity === SelfOwnerRoomEntity ? { id: 3, owner_user_id: 12 } : null,
+    createQueryBuilder: query,
+  }) });
+  service.reservationDefaults = async () => ({ issueDate: '2026-10-14', project: 'Project', address: '15 Project Road', landlordName: 'Owner One', landlordId });
+  service.leadOffer = async () => null;
+  return { actor, queries, service };
+}
+
+function appointmentAddress(landlordAddress, options = {}) {
+  return { id: 9, owner_user_id: 12, party_snapshot: { propertyAddress: options.propertyAddress },
+    data: { brokerAppointment: { landlordName: options.landlordName ?? 'Owner One', landlordId: options.landlordId ?? '1-1017-00203-45-0', landlordAddress } },
+    ...('ownerUserId' in options ? { owner_user_id: options.ownerUserId } : {}),
+  };
+}
+
+test('A3: agent and admin appointment defaults leave the landlord address blank and retain the project address', async () => {
+  for (const selfOwner of [false, true]) {
+    const { actor, service } = addressDefaultsFixture({ selfOwner });
+    const form = await service.brokerAppointmentDefaults(actor, 1);
+    assert.equal(form.landlordAddress, '');
+    assert.equal(form.propertyLine, 'Project · 15 Project Road');
+  }
+});
+
+test('A3: lease defaults use the latest matching owner address, skipping old project and mismatched owner addresses', async () => {
+  for (const selfOwner of [false, true]) {
+    const rows = [
+      appointmentAddress('99 Other Owner Road', { landlordId: 'E12345678' }),
+      appointmentAddress('99 Different Account Road', { ownerUserId: 13 }),
+      appointmentAddress('15  Project Road'),
+      appointmentAddress('1 Old Project Road', { propertyAddress: '1 Old Project Road' }),
+      appointmentAddress(' '),
+      appointmentAddress('  23 Owner Road  '),
+    ];
+    const { actor, queries, service } = addressDefaultsFixture({ selfOwner, rows });
+    const form = await service.leaseDefaults(actor, 1);
+    assert.equal(form.landlordAddress, '23 Owner Road');
+    assert.equal(form.propertyAddress, '15 Project Road');
+    const lookup = queries.find(filters => filters.some(([, sql]) => String(sql).includes("= 'broker_appointment'")));
+    const roomColumn = selfOwner ? 'self_owner_room_id' : 'rent_room_id';
+    assert.ok(lookup.some(([method, sql, args]) => method === 'andWhere' && sql === `c.${roomColumn} = :roomId` && args.roomId === 3));
+    assert.ok(lookup.some(([method, sql]) => method === 'andWhere' && sql === "c.status <> 'cancelled'"));
+    assert.ok(lookup.some(([method, sql, order]) => method === 'orderBy' && sql === 'c.id' && order === 'DESC'));
+    const scope = lookup.find(([method]) => method === 'where');
+    if (selfOwner) assert.match(scope[1], /c.self_owner_room_id IS NOT NULL/);
+    else assert.equal(scope[2].agentId, 7);
+  }
+});
+
+test('A3: lease defaults stay blank without a verified owner match; a matching account supports legacy IDs', async () => {
+  for (const [rows, address] of [
+    [[], ''],
+    [[appointmentAddress('99 Other Owner Road', { landlordName: 'Other Owner' })], ''],
+    [[appointmentAddress('99 Unverified Address', { ownerUserId: null })], ''],
+    [[appointmentAddress('23 Owner Road')], '23 Owner Road'],
+  ]) {
+    const { actor, service } = addressDefaultsFixture({ landlordId: '', rows });
+    assert.equal((await service.leaseDefaults(actor, 1)).landlordAddress, address);
+  }
+});
+
 test('cancelling the last unsigned rental draft releases booking; a sibling keeps the booking', async () => {
   for (const remaining of [0, 1]) {
     const f = fixture({ draft: draftRow(), overlap: remaining });
@@ -775,6 +855,7 @@ function withOffer(f, offer, latest = offer) {
 test('D2: a lease draft takes rent, term, deposit, due day, grace day and late fee from the confirmed offer, whatever was typed', async () => {
   const { emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
   const typed = { ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450', tenantName: 'Tenant', tenantNationality: 'ไทย', project: 'Project',
+    landlordAddress: '1 Owner Road',
     termMonths: '12', termFrom: '2026-10-01', termTo: '2027-09-30', monthlyRent: '99999', depositAmount: '1', depositMonths: '',
     advanceMonths: '0', advanceAmount: '0', rentDueDay: '9', graceDay: '', latePenalty: '' };
   const f = fixture(); withOffer(f, confirmedOfferRow);

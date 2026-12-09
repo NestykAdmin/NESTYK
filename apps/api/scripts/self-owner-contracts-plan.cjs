@@ -191,6 +191,7 @@ function planSelfOwnerContracts(input) {
   const admin = person(input.people?.admin, { firstName: 'QA', lastName: 'Admin', phone: '0990000006', name: 'QA Admin' });
   // A8 (Dec 2026): the documents need the landlord's nationality; a demo owner without one is Thai.
   const owner = person(input.people?.owner, { firstName: 'QA', lastName: 'Self Owner', phone: '0990000004', email: '', nationality: 'Thai', name: 'QA Self Owner' });
+  const landlordAddress = 'ที่อยู่ผู้ให้เช่าจำลองสำหรับ QA';
   const qaTenant = person(input.people?.tenant, { firstName: 'QA', lastName: 'Tenant', phone: '0990000002', email: '', nationality: 'Thai', name: 'QA Tenant' });
   if (!qaTenant.identityNumber || identityNumberProblem(qaTenant.identityNumber, qaTenant.nationality))
     qaTenant.identityNumber = thaiId('110170020345');
@@ -268,7 +269,7 @@ function planSelfOwnerContracts(input) {
       issueDate,
       ...landlord,
       landlordEmail: owner.email ?? '',
-      landlordAddress: room.address,
+      landlordAddress,
       ...tenantFields(t),
       project: room.project,
       houseNo: room.number,
@@ -368,7 +369,7 @@ function planSelfOwnerContracts(input) {
       documentNo: nos[i] ?? '',
       issueDate: spec.start,
       ...landlord,
-      landlordAddress: fit(room.address, 120),
+      landlordAddress,
       brokerCompany: 'NESTYK',
       brokerContact: admin.name,
       brokerNationality: 'ไทย',

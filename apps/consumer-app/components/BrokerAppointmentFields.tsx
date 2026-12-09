@@ -55,6 +55,7 @@ export function emptyBrokerAppointmentForm(): BrokerAppointmentInput {
 export const BROKER_APPOINTMENT_REQUIRED: TextField[] = [
   "issueDate",
   "landlordFirstName",
+  "landlordAddress",
   "brokerCompany",
   "brokerContact",
   "propertyLine",
@@ -113,7 +114,7 @@ const FIELDS: Array<{
   { key: "landlordLastName" },
   { key: "landlordNationality", required: true },
   { key: "landlordId", required: true },
-  { key: "landlordAddress", multiline: true },
+  { key: "landlordAddress", required: true, multiline: true },
   { key: "landlordPhone" },
   { key: "brokerCompany", required: true },
   { key: "brokerContact", required: true },
