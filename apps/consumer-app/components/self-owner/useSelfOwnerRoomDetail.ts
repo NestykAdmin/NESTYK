@@ -35,8 +35,17 @@ export function useSelfOwnerRoomDetail(room: SelfOwnerRoom | null): SelfOwnerRoo
     // Always read the room again when it opens or changes: it may have been edited on another device.
     Promise.all([backend.detail(roomKey), backend.options()]).then(
       ([form, options]) => {
-        if (!live) return;
-        selfOwnerListingDrafts.set(roomKey, form);
+        const current = selfOwnerRoomStore.get().find((item) => item.id === roomKey);
+        if (!live || current?.updatedAt !== room?.updatedAt) return;
+        const { state: formState, ...draft } = form;
+        selfOwnerListingDrafts.set(roomKey, draft);
+        if (current) {
+          const state = formState ?? (current.state === 'occupied' ? 'occupied'
+            : form.visibility === 'published' ? 'listed' : 'unlisted');
+          if (state !== current.state || form.visibility !== current.visibility) {
+            selfOwnerRoomStore.update(roomKey, { state, visibility: form.visibility });
+          }
+        }
         setLoaded({ id: roomKey, options });
       },
       () => {

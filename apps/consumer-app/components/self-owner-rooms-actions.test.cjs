@@ -44,12 +44,12 @@ function load(filename) {
     if (name === 'react') return fakeReact;
     if (name === 'react-native') return {
       Modal: ({ visible, children }) => (visible ? children : null), useWindowDimensions: () => ({ width: 1440, height: 900 }),
-      View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: (v) => v, hairlineWidth: 1 },
+      View: 'View', ScrollView: 'ScrollView', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: (v) => v, hairlineWidth: 1 },
       Platform: { OS: 'ios' }, Alert: { alert: (...args) => alerts.push(args) },
     };
     if (name === '@nestyk/i18n') return { fillTemplate: require('./test-i18n.cjs').fillTemplate, useLocale: () => ({ locale: 'th', t: load(`${root}/packages/i18n/src/locales/th.ts`).th }) };
     if (name === '@nestyk/ui/native') return {
-      useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileStatusPill: 'MobileStatusPill', MobileButton: 'MobileButton', MobileInput: 'MobileInput', MobileSectionHeader: 'MobileSectionHeader',
+      useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileStatusPill: 'MobileStatusPill', MobileButton: 'MobileButton', MobileBottomSheet: ({ children }) => children, MobileInput: 'MobileInput', MobileSectionHeader: 'MobileSectionHeader',
       tokens: load(`${root}/packages/ui/src/theme/tokens.ts`).tokens, getCardElevation: () => ({}),
     };
     if (name === '@nestyk/ui/web-content') return { WebContentContainer: ({ children }) => children };

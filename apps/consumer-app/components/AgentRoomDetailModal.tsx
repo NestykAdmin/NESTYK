@@ -4,6 +4,8 @@ import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-nati
 import { MobileAgentRoomBody, type AgentRoomDetail, type RoomShareVisibility } from '@nestyk/feature-listing';
 import { MobileButton, MobileIcon, MobileSectionHeader, tokens, useMobileTheme } from '@nestyk/ui/native';
 import { localizedError, useLocale } from '@nestyk/i18n';
+import { RoomListingDialog } from './RoomListingDialog';
+import { useAgentRoomListingActions } from './useAgentRoomListingActions';
 import { AgentRoomEditor } from './AgentRoomEditor';
 import {
   fetchAgentRoom,
@@ -42,8 +44,24 @@ export function AgentRoomDetailModal({
   const editRoomBackRef = useRef<(() => boolean) | null>(null);
   const [editHeaderTitle, setEditHeaderTitle] = useState('');
 
+  const stopEditing = () => {
+    setEditing(false);
+    setEditHeaderTitle('');
+  };
+  const listing = useAgentRoomListingActions({
+    room: room?.id === roomId ? room : null,
+    onEdit: () => setEditing(true),
+    onCancelEdit: stopEditing,
+    onRoomChange: (id, patch) => setRoom((current) => current?.id === id ? { ...current, ...patch } : current),
+    onSaved,
+  });
+
   const handleBack = useCallback(() => {
-    if (saving) return;
+    if (saving || listing.busy) return;
+    if (listing.dialog) {
+      listing.dialog.onClose();
+      return;
+    }
     if (sharePreviewing && !preview) {
       setSharePreviewing(false);
       return;
@@ -55,7 +73,12 @@ export function AgentRoomDetailModal({
       return;
     }
     onClose();
-  }, [saving, editing, sharePreviewing, preview, onClose]);
+  }, [saving, listing.busy, listing.dialog, editing, sharePreviewing, preview, onClose]);
+
+  useEffect(() => {
+    setEditing(false);
+    setEditHeaderTitle('');
+  }, [roomId]);
 
   useEffect(() => {
     if (roomId !== null) {
@@ -161,11 +184,23 @@ export function AgentRoomDetailModal({
                 leading="back"
                 backDisabled={saving}
                 onBackPress={handleBack}
-                onActionPress={room && !editing ? () => setEditing(true) : undefined}
-                actionLabel={room && !editing ? copy.edit : undefined}
+                onActionPress={room?.id === roomId && !editing ? listing.requestEdit : undefined}
+                actionLabel={room?.id === roomId && !editing ? copy.edit : undefined}
                 actionVariant="icon"
                 actionIcon="note"
               />
+            )}
+            {modalReady && !editing && !sharePreviewing && listing.canToggle && (
+              <Pressable
+                accessibilityRole="button"
+                testID="ard-toggle"
+                onPress={listing.requestToggle}
+                style={{ alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: theme.border }}
+              >
+                <Text style={{ fontFamily: tokens.typography.native.body, fontSize: 13, lineHeight: 20, color: theme.screenTitle }}>
+                  {listing.toggleLabel}
+                </Text>
+              </Pressable>
             )}
           </View>
           {!modalReady ? (
@@ -175,7 +210,7 @@ export function AgentRoomDetailModal({
               <Text style={{ color: theme.textHeading }}>{detailError}</Text>
               <MobileButton onPress={() => setDetailRefresh((n) => n + 1)}>{copy.retry}</MobileButton>
             </View>
-          ) : room ? (
+          ) : room?.id === roomId && room ? (
             editing ? (
               <View style={{ flex: 1, padding: 16 }}>
                 <AgentRoomEditor
@@ -183,10 +218,8 @@ export function AgentRoomDetailModal({
                   backHandlerRef={editRoomBackRef}
                   onHeaderTitleChange={setEditHeaderTitle}
                   onBusy={setSaving}
-                  onCancelEdit={() => {
-                    setEditing(false);
-                    setEditHeaderTitle('');
-                  }}
+                  onCancelEdit={stopEditing}
+                  onPublishedLocked={listing.onPublishedLocked}
                   onSaved={(result) => {
                     setEditing(false);
                     setEditHeaderTitle('');
@@ -203,7 +236,7 @@ export function AgentRoomDetailModal({
                 mapsApiKey={process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}
                 key={`${room.id}-${detailRefresh}`}
                 room={room}
-                onEdit={() => setEditing(true)}
+                onEdit={listing.requestEdit}
                 previewing={sharePreviewing}
                 onPreviewChange={setSharePreviewing}
                 hidePreviewBanner
@@ -218,6 +251,7 @@ export function AgentRoomDetailModal({
           ) : (
             <ActivityIndicator color={theme.spinner} />
           )}
+          {listing.dialog && <RoomListingDialog {...listing.dialog} testID="ard-toggle" />}
         </SafeAreaView>
       </SafeAreaProvider>
     </Modal>

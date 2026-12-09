@@ -15,6 +15,7 @@ import { SelfOwnerRoomPriceEntity } from '../../entities/self-owner-room-price.e
 import { SelfOwnerRoomMediaEntity } from '../../entities/self-owner-room-media.entity';
 import { SelfOwnerRoomFacilityEntity } from '../../entities/self-owner-room-facility.entity';
 import { dropPropertyIfUnused } from '../../common/unused-properties';
+import { publishedRoomLocked } from '../../common/room-listing';
 import { MIN_PUBLISHED_PHOTOS, SelfOwnerRoomBody, validateSelfOwnerRoomBody } from './self-owner-room-input';
 
 /** The agent's photo storage, injected by token so this module (and its tests) need not load sharp. */
@@ -36,7 +37,7 @@ const num = (v: string | null | undefined) => (v == null ? null : Number(v));
 const amount = (v: number | null | undefined) => (v != null && Number(v) > 0 ? String(v) : null);
 
 /** Refusals the owner can act on; the app shows its own words for each (body `code`). */
-export type SelfOwnerRoomErrorCode = 'PUBLISH_NEEDS_PHOTOS' | 'ROOM_RENTED' | 'LISTED_ROOM_NEEDS_PHOTOS';
+export type SelfOwnerRoomErrorCode = 'PUBLISH_NEEDS_PHOTOS' | 'ROOM_RENTED' | 'ROOM_PUBLISHED_LOCKED';
 
 /**
  * Rooms an owner lists without an agent (D4, 20 Nov 2026): kept in self_owner_* tables, apart from rent_rooms.
@@ -166,7 +167,7 @@ export class SelfOwnerRoomsService {
     return this.save(owner, body, baseUrl);
   }
 
-  /** Replaces the room's form data; whether it is listed stays as it was. */
+  /** Replaces the room's form data. Only an unlisted room can change (S56); it stays unlisted. */
   update(owner: Owner, id: number, body: SelfOwnerRoomBody, baseUrl = '') {
     return this.save(owner, body, baseUrl, id);
   }
@@ -199,12 +200,11 @@ export class SelfOwnerRoomsService {
     const medias = body.medias ?? [];
     return this.dataSource.transaction(async (m) => {
       const existing = existingId == null ? null : await this.ownRoom(m, owner, existingId, true);
+      // S56: a listed room is read-only; the owner unlists it (setVisibility) before editing.
+      if (existing?.visibility === 'published') throw publishedRoomLocked();
       // Every check and lookup runs before the first write.
       const oldUrls = new Set(existing ? (await m.find(SelfOwnerRoomMediaEntity, { where: { room_id: existing.id } })).map((md) => md.media_url) : []);
       await this.photos.validateRoomPhotos(owner.id, medias.filter((md) => !oldUrls.has(md.mediaUrl)), baseUrl);
-      if (existing?.visibility === 'published' && medias.length < MIN_PUBLISHED_PHOTOS) {
-        throw new BadRequestException({ code: 'LISTED_ROOM_NEEDS_PHOTOS', message: `A listed room needs at least ${MIN_PUBLISHED_PHOTOS} photos; unlist it first` });
-      }
       const statuses = await this.statusCodes(m);
       const available = [...statuses].find(([, code]) => code === 'available')?.[0];
       if (available == null) throw new BadRequestException('master_room_statuses.available missing');

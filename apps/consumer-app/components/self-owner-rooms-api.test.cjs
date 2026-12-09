@@ -85,7 +85,7 @@ test('a failed load shows the error state', async () => {
 });
 
 test('connected, (un)listing goes through the backend; a refusal leaves the room as it was', async () => {
-  const { selfOwnerRoomStore: store, toggleListing } = rooms();
+  const { selfOwnerRoomStore: store, setListingVisibility } = rooms();
   const backend = fakeBackend([
     { id: '7', title: 'a', project: 'p', monthlyRent: 1, state: 'unlisted', bedrooms: 1, sizeSqm: 30, updatedAt: now.toISOString() },
     { id: 'fail', title: 'b', project: 'p', monthlyRent: 1, state: 'unlisted', bedrooms: 1, sizeSqm: 30, updatedAt: now.toISOString() },
@@ -93,13 +93,13 @@ test('connected, (un)listing goes through the backend; a refusal leaves the room
   ]);
   store.connect(backend, 'u');
   await flush();
-  assert.deepEqual(await toggleListing('7', now), { ok: true });
+  assert.deepEqual(await setListingVisibility('7', 'published', now), { ok: true });
   assert.equal(store.get().find((r) => r.id === '7').state, 'listed');
-  const failed = await toggleListing('fail', now);
+  const failed = await setListingVisibility('fail', 'published', now);
   assert.equal(failed.ok, false);
   assert.equal(failed.error.message, 'nope');
   assert.equal(store.get().find((r) => r.id === 'fail').state, 'unlisted');
-  assert.equal((await toggleListing('9', now)).ok, false);
+  assert.equal((await setListingVisibility('9', 'published', now)).ok, false);
   assert.deepEqual(backend.seen.slice(1), [['visibility', '7', 'published'], ['visibility', 'fail', 'published']]);
 });
 
@@ -107,7 +107,7 @@ test('api: list maps the summary; detail becomes the form data; save posts or pa
   answers['GET /self-owner/rooms'] = [summary(), summary({ id: 8, coverUrl: 'https://cdn/c.jpg', state: 'listed' })];
   const backend = api().selfOwnerRoomsApi;
   const list = await backend.list();
-  assert.deepEqual(list[0], { id: '7', title: 'ห้อง 3305', project: 'Ideo Q', monthlyRent: 19000, state: 'unlisted', bedrooms: 1, sizeSqm: 33.5, updatedAt: '2026-11-20T03:00:00.000Z', coverUrl: undefined });
+  assert.deepEqual(list[0], { id: '7', title: 'ห้อง 3305', project: 'Ideo Q', monthlyRent: 19000, state: 'unlisted', visibility: 'private', bedrooms: 1, sizeSqm: 33.5, updatedAt: '2026-11-20T03:00:00.000Z', coverUrl: undefined });
   assert.equal(list[1].coverUrl, 'https://cdn/c.jpg');
 
   answers['GET /self-owner/rooms/7'] = {
@@ -126,7 +126,8 @@ test('api: list maps the summary; detail becomes the form data; save posts or pa
   assert.equal(form.waterRatePerUnit, undefined);
   assert.equal(form.electricRatePerUnit, 7);
   assert.deepEqual(form.contact, { name: 'Jom', phone: '081' });
-  assert.equal('id' in form || 'state' in form || 'updatedAt' in form, false);
+  assert.equal(form.state, 'listed');
+  assert.equal('id' in form || 'updatedAt' in form, false);
 
   answers['POST /self-owner/rooms'] = { id: 12, visibility: 'private', state: 'unlisted' };
   const data = { ...form, promoCopyStale: true, isScoutRoom: true, documents: [] };
@@ -135,7 +136,7 @@ test('api: list maps the summary; detail becomes the form data; save posts or pa
   assert.equal(await backend.save('12', data), '12');
   const [post, patch] = calls.filter(([m]) => m === 'POST' || m === 'PATCH');
   assert.equal(post[1], '/self-owner/rooms');
-  assert.equal('promoCopyStale' in post[2] || 'isScoutRoom' in post[2], false);
+  assert.equal('promoCopyStale' in post[2] || 'isScoutRoom' in post[2] || 'state' in post[2], false);
   assert.equal(patch[1], '/self-owner/rooms/12');
 
   answers['PATCH /self-owner/rooms/12/visibility'] = { id: 12, visibility: 'published', state: 'listed' };
@@ -180,7 +181,7 @@ test('a list load that started before a toggle keeps the toggle; the next load t
   await flush();
   lists.push(() => new Promise((r) => { release = r; }));
   const loading = store.refresh();
-  assert.deepEqual(await rooms().toggleListing('7', now), { ok: true });
+  assert.deepEqual(await rooms().setListingVisibility('7', 'published', now), { ok: true });
   assert.equal(store.get()[0].state, 'listed');
   release([room('unlisted')]); // read before the toggle reached the server
   await loading;

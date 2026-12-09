@@ -1,9 +1,12 @@
 import { validateNearbyPlaces, validCoordinates, distanceMeters } from '../places/nearby-places';
 import { validateRoomInput } from './room-input';
+import { MIN_PUBLISHED_PHOTOS } from '../../self-owner/rooms/self-owner-room-input';
+import { publishedRoomLocked } from '../../common/room-listing';
 import type { NearbyPlace } from '@nestyk/types';
 import { RoomPhotoStorageService } from './room-photo-storage.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -206,6 +209,8 @@ export class AgentRoomsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (existingId != null && !existing) throw new NotFoundException('Room not found');
+      // S56: a listed room is read-only; the agent unlists it (setVisibility) before editing.
+      if (existing?.visibility === 'published') throw publishedRoomLocked();
       const oldMedias = existing ? await manager.find(RoomMediaEntity, { where: { rent_id: existing.id } }) : [];
       const oldUrls = new Set(oldMedias.map((m) => m.media_url));
       if (new Set(body.medias!.map((m) => m.mediaUrl)).size !== body.medias!.length) {
@@ -269,7 +274,8 @@ export class AgentRoomsService {
         advance_rent_months: body.advanceRentMonths ?? 1,
         deposit_months: body.depositMonths ?? 2,
         is_scout_room: true,
-        visibility: body.visibility!,
+        // S56: a new room starts unlisted; listing is its own step (setVisibility), never part of the form.
+        visibility: existing?.visibility ?? 'private',
         created_by_user_id: agent.id,
         property_owner_id: null,
         owner_id: null,
@@ -414,6 +420,30 @@ export class AgentRoomsService {
     });
   }
 
+  /** S56: list (published) or unlist (private) one of the agent's scout rooms. Same rules as the self owner's. */
+  async setVisibility(agent: AuthRequestUser, id: number, visibility: unknown) {
+    if (visibility !== 'private' && visibility !== 'published') throw new BadRequestException('visibility must be private or published');
+    return this.dataSource.transaction(async (manager) => {
+      const room = await manager.findOne(RentRoomEntity, {
+        where: { id, created_by_user_id: agent.id, is_scout_room: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!room) throw new NotFoundException('Room not found');
+      const status = await manager.findOne(MasterRoomStatusEntity, { where: { id: room.room_status_id } });
+      if (status?.code === 'rented') {
+        throw new ConflictException({ code: 'ROOM_RENTED', message: 'A rented room cannot be listed or unlisted' });
+      }
+      if (visibility === 'published') {
+        const photos = await manager.count(RoomMediaEntity, { where: { rent_id: room.id, category: 'room' } });
+        if (photos < MIN_PUBLISHED_PHOTOS) {
+          throw new BadRequestException({ code: 'PUBLISH_NEEDS_PHOTOS', message: `At least ${MIN_PUBLISHED_PHOTOS} room photos are needed to list a room` });
+        }
+      }
+      if (room.visibility !== visibility) await manager.update(RentRoomEntity, { id: room.id }, { visibility, updated_at: new Date() });
+      return { id: room.id, visibility };
+    });
+  }
+
   private validateCreateBody(body: CreateRoomBody) {
     validateRoomInput(body);
     if (body.nearbyPlaces !== undefined) validateNearbyPlaces(body.nearbyPlaces);
@@ -452,7 +482,8 @@ export class AgentRoomsService {
         } catch { throw new BadRequestException('Document URL must be HTTPS'); }
       }
     }
-    if (!body.visibility || !['private', 'published'].includes(body.visibility)) {
+    // Older app builds still send visibility; any valid value is accepted and ignored (S56).
+    if (body.visibility !== undefined && !['private', 'published'].includes(body.visibility)) {
       throw new BadRequestException('visibility must be private or published');
     }
     const hasContactIds =
@@ -578,10 +609,6 @@ export class AgentRoomsService {
       throw new BadRequestException('depositMonths must be between 0 and 12');
     }
     if ((body.medias?.length ?? 0) > 12) throw new BadRequestException('At most 12 room photos allowed');
-    const roomMedias = (body.medias ?? []).filter((m) => (m.category ?? 'room') === 'room');
-    if (body.visibility === 'published' && roomMedias.length < 5) {
-      throw new BadRequestException('medias must include at least 5 items with category room');
-    }
     for (const m of body.medias ?? []) {
       if (!m.mediaUrl?.trim()) {
         throw new BadRequestException('each media needs mediaUrl');

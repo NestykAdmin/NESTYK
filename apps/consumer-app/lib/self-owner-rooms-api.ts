@@ -27,6 +27,7 @@ function roomFromSummary(row: RoomSummary): SelfOwnerRoom {
     project: row.project,
     monthlyRent: row.monthlyRent,
     state: row.state,
+    ...(row.visibility ? { visibility: row.visibility } : {}),
     bedrooms: row.bedrooms,
     sizeSqm: row.sizeSqm ?? 0,
     updatedAt: row.updatedAt,
@@ -35,8 +36,8 @@ function roomFromSummary(row: RoomSummary): SelfOwnerRoom {
   };
 }
 
-function formFromDetail(row: RoomDetail): CreateRoomWizardSubmitData {
-  const { id: _id, state: _state, updatedAt: _updated, waterRatePerUnit, electricRatePerUnit, ...form } = row;
+function formFromDetail(row: RoomDetail): CreateRoomWizardSubmitData & { state: SelfOwnerRoomState } {
+  const { id: _id, updatedAt: _updated, waterRatePerUnit, electricRatePerUnit, ...form } = row;
   return {
     ...form,
     ...(waterRatePerUnit != null ? { waterRatePerUnit } : {}),
@@ -47,9 +48,9 @@ function formFromDetail(row: RoomDetail): CreateRoomWizardSubmitData {
 }
 
 /** What the API takes: the form's data minus the agent-only and UI-only fields; the room's one contact. */
-function bodyFromForm(data: CreateRoomWizardSubmitData) {
+function bodyFromForm(data: CreateRoomWizardSubmitData & { state?: SelfOwnerRoomState }) {
   const {
-    isScoutRoom: _scout, promoCopyStale: _stale, documents: _documents, contactId: _contactId, contactIds: _contactIds,
+    state: _state, isScoutRoom: _scout, promoCopyStale: _stale, documents: _documents, contactId: _contactId, contactIds: _contactIds,
     contacts, selectedContacts, contact, nearbyOther: _nearbyOther, ...body
   } = data;
   const one = contact ?? contacts?.[0] ?? selectedContacts?.[0];

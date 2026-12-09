@@ -954,8 +954,17 @@ export interface TranslationSchema {
     savedDemo: string;
     publish: string;
     unpublish: string;
+    publishConfirmTitle: string;
     publishConfirm: string;
+    publishLocksEditing: string;
+    publishReviewDetails: string;
+    publishReview: string;
+    unpublishConfirmTitle: string;
     unpublishConfirm: string;
+    unpublishKeepsDeals: string;
+    unpublishCanRelist: string;
+    publishedLocked: string;
+    unpublishAndEdit: string;
     occupiedNoToggle: string;
     /** Create form (20 Nov 2026): the agent's "listing name" for an owner. */
     titleField: string;
@@ -973,7 +982,6 @@ export interface TranslationSchema {
     invalidFloor: string;
     invalidRent: string;
     publishNeedsPhotos: string;
-    listedNeedsPhotos: string;
     /** Room detail internal card for the owner (no team, no share page). */
     internalHint: string;
     internalVisibility: string;

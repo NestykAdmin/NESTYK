@@ -1,6 +1,7 @@
 import { CreateRoomWizardSubmitData } from '@nestyk/feature-listing';
 import { apiGet, apiPost, apiRequest } from './api';
 import { ensureAgentSession } from './agent-session';
+import type { RoomListingVisibility } from './room-listing-actions';
 
 export type AgentListingCard = {
   id: number;
@@ -189,6 +190,14 @@ export async function updateAgentRoom(id: number, data: CreateRoomWizardSubmitDa
   await ensureAgentSession();
   const { isScoutRoom: _scout, promoCopyStale: _stale, ...body } = data;
   return apiRequest(`/agent/rooms/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export async function setAgentRoomVisibility(id: number, visibility: RoomListingVisibility): Promise<{ id: number; visibility: RoomListingVisibility }> {
+  await ensureAgentSession();
+  return apiRequest(`/agent/rooms/${id}/visibility`, {
+    method: 'PATCH',
+    body: JSON.stringify({ visibility }),
+  });
 }
 
 export async function fetchAgentFacilities(): Promise<import('@nestyk/types').FacilityOption[]> {
