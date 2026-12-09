@@ -301,7 +301,7 @@ test('AC-8.7: an ended lease with no decision yet is no move-out: no deposit ref
 // when the room is still its own, as party contracts check), someone with both roles both.
 test('landlord reminders follow the caller\'s roles and the self owner room\'s owner', async () => {
   const { landlordRowInScope } = require('../src/agent/reminders/contract-reminders.service.ts');
-  const agentRow = { self_owner_room_id: null, self_owner_room: null };
+  const agentRow = { self_owner_room_id: null, self_owner_room: null, owner_delivered_at: new Date('2027-11-01') };
   const ownRow = { self_owner_room_id: 40, self_owner_room: { owner_user_id: 9 } };
   const otherRow = { self_owner_room_id: 41, self_owner_room: { owner_user_id: 77 } };
   const both = { agentRooms: true, selfOwnerRooms: true };
@@ -317,4 +317,32 @@ test('landlord reminders follow the caller\'s roles and the self owner room\'s o
   assert.equal(wheres[0].where.self_owner_room_id._type, 'not');
   assert.equal(wheres[1].where.self_owner_room_id._type, 'isNull');
   assert.equal(wheres[0].relations.self_owner_room, true);
+});
+
+// N6 (QA dev 9 Dec 2026): qa-landlord saw «ค่าเช่าค้างชำระครบ 15 วัน · LS-MOCK-B» next to «0 ห้อง / ยังไม่มีสัญญาที่ส่งเข้าบัญชีนี้»:
+// the lease named them as owner but was never sent to them. Its reminders stay with the agent until it is sent.
+test('N6: a landlord is reminded only about an agent lease sent to them', async () => {
+  const { landlordRowInScope } = require('../src/agent/reminders/contract-reminders.service.ts');
+  const both = { agentRooms: true, selfOwnerRooms: true };
+  assert.equal(landlordRowInScope({ self_owner_room_id: null, owner_delivered_at: null }, 9, both), false);
+  assert.equal(landlordRowInScope({ self_owner_room_id: null, owner_delivered_at: new Date() }, 9, both), true);
+  assert.equal(landlordRowInScope({ self_owner_room_id: 40, self_owner_room: { owner_user_id: 9 }, owner_delivered_at: null }, 9, both), true,
+    'a self owner\'s own room needs no sending');
+
+  const row = (id, delivered) => ({
+    id, status: 'active', contract_no: `LS-${id}`, created_by_user_id: 7, owner_user_id: 9, owner_delivered_at: delivered,
+    self_owner_room_id: null, start_date: '2027-01-01', end_date: '2027-12-31', party_snapshot: { tenantName: 'Tenant' },
+    template: { form_kind: 'lease' }, data: {},
+  });
+  const contracts = [row(1, null), row(2, new Date('2027-01-01'))];
+  const bills = contracts.map((c) => ({ id: c.id, lease_contract_id: c.id, period: '2027-02', due_date: '2027-02-05', grace_until: '2027-02-10', amount: '20000', status: 'pending' }));
+  const none = new Proxy({}, { get: (_, key) => key === 'getMany' ? async () => [] : () => none });
+  const db = { getRepository: (entity) => ({
+    find: async () => entity === LeaseContractEntity ? contracts : entity === TenantBillEntity ? bills : [],
+    createQueryBuilder: () => none,
+  }) };
+  const service = new ContractRemindersService(db);
+  const overdue = (await service.due('2027-02-25')).filter((r) => r.kind === 'rent_overdue_15');
+  assert.deepEqual(overdue.map((r) => [r.contractId, r.recipients]), [[1, [7]], [2, [7, 9]]]);
+  assert.deepEqual((await service.forLandlord(9, '2027-02-25')).map((r) => r.contractId), [2]);
 });

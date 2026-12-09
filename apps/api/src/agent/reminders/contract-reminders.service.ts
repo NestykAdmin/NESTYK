@@ -26,11 +26,17 @@ const strip = ({ recipients: _recipients, ...reminder }: DueReminder): ContractR
  * self owner role and only while the room is still the caller's (as party contracts check, not owner_user_id alone).
  */
 export function landlordRowInScope(
-  row: { self_owner_room_id?: number | null; self_owner_room?: { owner_user_id?: number | null } | null },
+  row: {
+    self_owner_room_id?: number | null;
+    self_owner_room?: { owner_user_id?: number | null } | null;
+    owner_delivered_at?: Date | string | null;
+  },
   userId: number,
   scope: OwnerRoomScope,
 ): boolean {
-  if (row.self_owner_room_id == null) return scope.agentRooms;
+  // N6 (QA dev 9 Dec 2026): an agent's lease the landlord has not been sent is not in their contracts list
+  // («0 ห้อง / ยังไม่มีสัญญาที่ส่งเข้าบัญชีนี้»), so it gives them no reminder either.
+  if (row.self_owner_room_id == null) return scope.agentRooms && row.owner_delivered_at != null;
   return scope.selfOwnerRooms && row.self_owner_room?.owner_user_id === userId;
 }
 
@@ -87,7 +93,8 @@ export class ContractRemindersService {
       effectiveEndDate: asIsoDate(c.effective_end_date) || null,
       previousAgreementId: c.previous_agreement_id ?? null,
       agentId: c.created_by_user_id,
-      landlordUserId: c.owner_user_id ?? null,
+      // N6: the landlord is told (in the app and by e-mail) only about a lease sent to them, or their own room's.
+      landlordUserId: c.self_owner_room_id != null || c.owner_delivered_at != null ? c.owner_user_id ?? null : null,
       data: c.data ?? null,
       noticeDays: notice.get(`${c.lead_id}:${c.rent_room_id}`) ?? null,
       deposit: c.deposit == null ? null : Number(c.deposit),
