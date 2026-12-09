@@ -73,3 +73,33 @@ test('S40 (QA SIT 8 Dec 2026): blanks the letter leaves are filled from the deal
   const kept = reservationCommissionInput(letter(), dates, extras);
   assert.deepEqual([kept.landlordNationality, kept.landlordId, kept.tenantNationality, kept.tenantIdentity], ['Thai', 'L1', 'British', 'T1']);
 });
+
+test('A1: the commission confirmation uses the agent account and the booking invoice uses the landlord account', () => {
+  const { reservationInvoice } = require('../src/agent/contracts/reservation-invoice.ts');
+  const dates = { issueDate: '2026-10-20', landlordSignDate: '', agentSignDate: '' };
+  const row = letter({ commissionBankAccount: ' Demo Bank\nAgent B / 000-0-00000-0 ' });
+  assert.equal(reservationCommissionInput(row, dates).bankAccount, 'Demo Bank\nAgent B / 000-0-00000-0');
+  assert.equal(reservationInvoice(row).paymentDetails, 'Landlord bank');
+  assert.equal(reservationCommissionInput(letter(), dates).bankAccount, '', 'older letters never fall back to the rent account');
+});
+
+test('A1: reservation validation requires an agent account only when requested and enforces the commission limit', () => {
+  const { emptyReservationLetter, validateReservationLetter } = require('../src/agent/contracts/reservation-letter.ts');
+  const { COMMISSION_LIMITS } = require('../src/agent/contracts/commission-confirmation.ts');
+  const { commissionBankAccount, ...defaults } = emptyReservationLetter();
+  const base = { ...defaults, ...letter({
+    landlordId: '1101700203450', tenantId: 'E12345678', reservationPayment: '5000',
+  }).data.reservationLetter };
+  const options = { requireCommissionBankAccount: true };
+  for (const input of [base, { ...base, commissionBankAccount: '  \n  ' }]) {
+    assert.throws(() => validateReservationLetter(input, options),
+      e => e.getStatus() === 400 && e.getResponse().code === 'COMMISSION_BANK_ACCOUNT_REQUIRED');
+  }
+  assert.doesNotThrow(() => validateReservationLetter(base), 'self owner');
+  const account = 'a'.repeat(COMMISSION_LIMITS.bankAccount);
+  const saved = validateReservationLetter({ ...base, commissionBankAccount: ` ${account} ` }, options);
+  assert.equal(saved.commissionBankAccount, account);
+  assert.equal(saved.bankAccount, 'Landlord bank');
+  assert.throws(() => validateReservationLetter({ ...base, commissionBankAccount: account + 'a' }, options),
+    e => e.getStatus() === 400);
+});

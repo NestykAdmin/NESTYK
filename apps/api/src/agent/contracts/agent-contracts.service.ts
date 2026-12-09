@@ -1066,6 +1066,12 @@ export class AgentContractsService {
       delete rest.renewalCommission;
       out = { ...out, data: rest };
     }
+    const letter = out.data?.reservationLetter as Partial<ReservationLetterInput> | undefined;
+    if (!parties.includes("owner") && letter?.commissionBankAccount !== undefined) {
+      const reservationLetter = { ...letter };
+      delete reservationLetter.commissionBankAccount;
+      out = { ...out, data: { ...out.data, reservationLetter } };
+    }
     // D5: the parties see why and the money, not the agent's evidence or refund proof.
     if (out.cancellation) out = { ...out, cancellation: { ...out.cancellation, evidenceUrls: [], refundProofUrl: null } };
     const endsOn = (out.data as { endsOn?: { money?: { proofPath?: string | null } } } | undefined)?.endsOn;
@@ -4241,7 +4247,10 @@ export class AgentContractsService {
         }
         if (offer) Object.assign(letter, offerReservationFields(offer));
       }
-      reservationLetter = validateReservationLetter(stamped);
+      // The scoped agent routes work on rent rooms; NESTYK works on self owner rooms.
+      reservationLetter = validateReservationLetter(stamped, {
+        requireCommissionBankAccount: !isNestyk(agentId),
+      });
       if (Number(reservationLetter.reservationPayment.replace(/,/g, "")) !== b.reservationFee)
         throw new BadRequestException("ยอดเงินจองในหนังสือจองต้องตรงกับยอดใบแจ้งหนี้");
       delete rawData.reservationLetter;

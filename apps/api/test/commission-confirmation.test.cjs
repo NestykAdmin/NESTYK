@@ -92,3 +92,15 @@ test("an older commission confirmation without nationality still makes its PDF",
   const bytes = await createCommissionConfirmationPdf({ ...validateCommissionConfirmation(sample), landlordNationality: "", tenantNationality: "" });
   assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
 });
+
+test("A1: a maximum-length account fits in the PDF without losing its final digits", async () => {
+  const { PDFDocument, PDFRawStream, decodePDFRawStream } = require("pdf-lib");
+  const data = validateCommissionConfirmation({ ...sample, bankAccount: "W".repeat(150) + "0123456789" });
+  const pdf = await PDFDocument.load(await createCommissionConfirmationPdf(data));
+  const contents = pdf.getPages()[0].node.Contents().asArray().map(ref => pdf.context.lookup(ref));
+  const overlay = contents.at(-1);
+  assert.ok(overlay instanceof PDFRawStream);
+  const operators = Buffer.from(decodePDFRawStream(overlay).decode()).toString("latin1");
+  const bankAccountGlyphs = operators.match(/1 0 0 1 \d+(?:\.\d+)? (?:277|268|259) Tm\n<[0-9A-F]+> Tj/g);
+  assert.equal(bankAccountGlyphs?.length, data.bankAccount.length, "all glyphs are drawn before the next section");
+});

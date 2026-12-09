@@ -916,7 +916,7 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
       tenantPhone: '0812345678', tenantEmail: 'tenant@example.invalid', tenantId: 'A1234567', tenantNationality: 'British',
       landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450', landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
       termMonths: '6', termFrom: '2026-10-15', termTo: '2027-04-14', monthlyRent: '99999', advanceMonths: '0', advanceAmount: '0',
-      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer' };
+      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer', bankAccount: 'Landlord account', commissionBankAccount: 'Agent account' };
     const make = (offer) => {
       const f = fixture(); withOffer(f, offer);
       const base = f.service.db.getRepository;
@@ -927,6 +927,11 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
       return f;
     };
     const body = { leadId: 1, agreementTypeCode: 'reservation', startDate: '2026-10-14', moveInDate: '2026-10-15', reservationFee: 5000, data: { reservationLetter: letter } };
+    const noAccount = make(null);
+    await assert.rejects(() => noAccount.service.create(7, {
+      ...body, data: { reservationLetter: { ...letter, commissionBankAccount: '' } },
+    }), e => e.getStatus() === 400 && e.getResponse().code === 'COMMISSION_BANK_ACCOUNT_REQUIRED');
+    assert.equal(noAccount.saved.length, 0);
     // The offer starts in the future: a move-in before the letter's date (today) would move to today (test date bomb,
     // review 4 Nov 2026: the fixed 2026-11-01 passed into the past).
     const year = new Date().getFullYear() + 2;
@@ -940,6 +945,8 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
     assert.equal(c.data.financialDocuments.invoice.items[0].unitPrice, 15000);
     assert.equal(c.move_in_date, start);
     assert.equal(saved.project, 'Condo', 'the other fields stay as typed');
+    assert.equal(saved.commissionBankAccount, 'Agent account');
+    assert.equal(c.data.financialDocuments.invoice.paymentDetails, 'Landlord account');
     // No confirmed offer: the typed letter and fee stay.
     const old = await make(null).service.create(7, body);
     // (The letter is dated today, and a move-in before the letter's date moves to it, as before.)
@@ -960,7 +967,7 @@ test('A4/Q15 (QA SIT 8 Dec 2026): the letter\'s landlord is the room\'s owner wh
       landlordName: 'Someone Else', landlordFirstName: 'Someone', landlordLastName: 'Else', landlordId: '1101700203450', landlordNationality: 'ไทย',
       landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
       termMonths: '6', termFrom: '2026-10-15', termTo: '2027-04-14', monthlyRent: '5000', advanceMonths: '0', advanceAmount: '0',
-      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer' };
+      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer', commissionBankAccount: 'Agent account' };
     const make = (owner) => {
       const f = fixture(); withOffer(f, null);
       const base = f.service.db.getRepository;

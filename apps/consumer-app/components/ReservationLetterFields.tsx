@@ -52,6 +52,7 @@ export function emptyReservationLetterForm(): ReservationLetterInput {
     payee: "",
     paymentMethod: "",
     bankAccount: "",
+    commissionBankAccount: "",
     tenantSignName: "",
     landlordSignName: "",
     agentSignName: "",
@@ -81,9 +82,12 @@ export function reservationIssueDate(saved?: string | null) {
   }).format(new Date());
 }
 
+const COMMISSION_BANK_ACCOUNT_MAX_LENGTH = 160;
+
 export function reservationLetterFieldErrors(
   value: ReservationLetterInput,
   messages: ContractCopy["validation"],
+  { requireCommissionBankAccount = false }: { requireCommissionBankAccount?: boolean } = {},
 ): Partial<Record<TextKey, string>> {
   const errors: Partial<Record<TextKey, string>> = {};
   for (const key of RESERVATION_LETTER_REQUIRED) {
@@ -123,6 +127,12 @@ export function reservationLetterFieldErrors(
   // A8 (Mos, QA SIT 8 Dec 2026): both nationalities are required; the tenant's is locked to the tenant details.
   if (!value.tenantNationality.trim()) errors.tenantNationality = messages.tenantNationalityMissing;
   if (!value.landlordNationality.trim()) errors.landlordNationality = messages.nationalityMissing;
+  if (requireCommissionBankAccount) {
+    const account = value.commissionBankAccount?.trim() ?? "";
+    if (!account) errors.commissionBankAccount = messages.commissionBankAccountMissing;
+    else if (account.length > COMMISSION_BANK_ACCOUNT_MAX_LENGTH)
+      errors.commissionBankAccount = fillTemplate(messages.maxLength, { max: COMMISSION_BANK_ACCOUNT_MAX_LENGTH });
+  }
   return errors;
 }
 
@@ -231,7 +241,9 @@ export function ReservationLetterFields({
   onStepChange,
   lockedKeys,
   roomLandlord,
+  requireCommissionBankAccount,
 }: {
+  requireCommissionBankAccount?: boolean;
   /** S14 (QA SIT 8 Dec 2026): the landlord came from the room's owner, so the agent cannot pick another person. */
   roomLandlord?: boolean;
   step?: number;
@@ -387,6 +399,7 @@ export function ReservationLetterFields({
           !(roomLandlord && (field.key === "landlordFirstName" || field.key === "landlordLastName"))
         }
         multiline={field.multiline}
+        maxLength={field.key === "commissionBankAccount" ? COMMISSION_BANK_ACCOUNT_MAX_LENGTH : undefined}
         keyboardType={
           field.email
             ? "email-address"
@@ -680,6 +693,8 @@ export function ReservationLetterFields({
                 )),
               )}
               {fields(paymentFields.slice(8, 9))}
+              {requireCommissionBankAccount &&
+                fields([{ key: "commissionBankAccount", multiline: true, required: true, placeholder: rc.commissionBankAccountPlaceholder }])}
             </>,
           )}
         </>
@@ -777,6 +792,8 @@ export function ReservationLetterFields({
               )}
               {row(rc.payee, value.payee)}
               {row(rc.account, value.bankAccount)}
+              {requireCommissionBankAccount &&
+                row(rc.fields.commissionBankAccount, value.commissionBankAccount ?? "")}
             </>,
             2,
           )}

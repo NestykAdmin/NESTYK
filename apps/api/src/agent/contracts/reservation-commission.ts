@@ -98,8 +98,7 @@ export function reservationCommissionInput(
     leaseEnd: commission.leaseEnd,
     monthlyRent: commission.monthlyRent,
     agreedCommission: commission.amount,
-    // The account the commission is paid to is the agent's; the system does not keep it, so it is left blank.
-    bankAccount: "",
+    bankAccount: text(letter.commissionBankAccount),
     landlordSignName: text(letter.landlordSignName) || text(letter.landlordName),
     agentSignName: text(letter.agentSignName) || text(letter.agentName),
     landlordSignDate: dates.landlordSignDate,

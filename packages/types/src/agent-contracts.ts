@@ -720,6 +720,8 @@ export interface ReservationLetterInput {
   /** transfer | cash | credit | "" */
   paymentMethod: string;
   bankAccount: string;
+  /** Agent's receiving account for the commission confirmation issued with this reservation. */
+  commissionBankAccount?: string;
   tenantSignName: string;
   landlordSignName: string;
   agentSignName: string;

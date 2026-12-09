@@ -19,7 +19,10 @@ const mockRequire = name => {
   if (name === '@nestyk/ui/native') return {
     useMobileTheme: () => ({ theme: {} }),
     tokens: { typography: { native: {} }, colors: { brand: { 50: '#fff9e8', 500: '#f8b615' } } },
-    MobileInput: ({ label, value, editable, required, error }) => React.createElement('input', { 'aria-label': label, value, onChange() {}, readOnly: !editable, required, 'data-error': error }),
+    MobileInput: ({ label, value, editable, required, error, multiline, maxLength }) => React.createElement('input', {
+      'aria-label': label, value, onChange() {}, readOnly: !editable, required, 'data-error': error,
+      'data-multiline': multiline, maxLength,
+    }),
   };
   if (name === '../lib/agent-contracts-api') return { searchOwnerUsers: async () => [] };
   if (name === '@nestyk/i18n') return i18nMock();
@@ -29,14 +32,14 @@ const mockRequire = name => {
 };
 new Function('require', 'module', 'exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText)(mockRequire, loaded, loaded.exports);
 const { ReservationLetterFields, emptyReservationLetterForm, reservationLetterFieldErrors } = loaded.exports;
-const render = (value, step) => renderToStaticMarkup(React.createElement(ReservationLetterFields, { value, step, onChange() {} }));
+const render = (value, step, props) => renderToStaticMarkup(React.createElement(ReservationLetterFields, { value, step, onChange() {}, ...props }));
 
 test('all original editable and locked text fields remain available across the four steps', () => {
   const value = emptyReservationLetterForm();
   for (const key of Object.keys(value)) if (typeof value[key] === 'string') value[key] = `field_${key}_value`;
   const markup = [0, 1, 2, 3].map(step => render(value, step)).join('');
   // Full names are derived from first/last name; issue date and number are system metadata; amount wording is generated.
-  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords', 'tenantSignName', 'landlordSignName', 'agentSignName']);
+  const derived = new Set(['tenantName', 'landlordName', 'documentNo', 'issueDate', 'reservationWords', 'tenantSignName', 'landlordSignName', 'agentSignName', 'commissionBankAccount']);
   for (const [key, entry] of Object.entries(value)) {
     if (typeof entry === 'string' && !derived.has(key) && key !== 'paymentMethod') assert.ok(markup.includes(`value="${entry}"`), `Missing input: ${key}`);
   }
@@ -139,4 +142,22 @@ test('D2: numbers from the offer the landlord confirmed are read-only, and the f
   const free = render(value, 2);
   assert.equal((free.match(/aria-disabled="true"/g) || []).length, 0);
   assert.ok(!free.includes(offer.fromOffer));
+});
+
+test('A1: only the agent reservation form requires and shows the commission account', () => {
+  const blank = { ...emptyReservationLetterForm(), commissionBankAccount: '  ' };
+  const options = { requireCommissionBankAccount: true };
+  const error = reservationLetterFieldErrors(blank, contractsTh.validation, options).commissionBankAccount;
+  assert.equal(error, 'กรุณากรอกบัญชีรับค่าคอมของนายหน้า');
+  assert.equal(reservationLetterFieldErrors(blank, contractsTh.validation).commissionBankAccount, undefined);
+  const markup = render(blank, 2, { ...options, errors: { commissionBankAccount: error } });
+  assert.match(markup, /aria-label="บัญชีรับค่าคอมของนายหน้า"[^>]*required=""[^>]*data-error="กรุณากรอกบัญชีรับค่าคอมของนายหน้า"[^>]*data-multiline="true"[^>]*maxLength="160"/);
+  assert.doesNotMatch(render(blank, 2), /บัญชีรับค่าคอมของนายหน้า/);
+  const value = { ...blank, commissionBankAccount: 'Agent account', bankAccount: 'Landlord account' };
+  const review = render(value, 3, options);
+  assert.match(review, /บัญชีรับค่าคอมของนายหน้า[^]*Agent account/);
+  assert.match(review, /บัญชีรับเงินของผู้ให้เช่า[^]*Landlord account/);
+  assert.doesNotMatch(render(value, 3), /Agent account/);
+  assert.equal(reservationLetterFieldErrors(value, contractsTh.validation, options).commissionBankAccount, undefined);
+  assert.notEqual(reservationLetterFieldErrors({ ...value, commissionBankAccount: 'a'.repeat(161) }, contractsTh.validation, options).commissionBankAccount, undefined);
 });

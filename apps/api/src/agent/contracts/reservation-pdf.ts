@@ -21,7 +21,7 @@ export const MOCK_RESERVATION_VERSION = "letter-v1";
 
 type TextField = Exclude<
   keyof ReservationLetterInput,
-  "applyToAdvance" | "applyToDeposit" | "plannedContractDate"
+  "applyToAdvance" | "applyToDeposit" | "plannedContractDate" | "commissionBankAccount"
 >;
 
 type Blank = {
