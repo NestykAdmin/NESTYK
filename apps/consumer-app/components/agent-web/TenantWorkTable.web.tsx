@@ -46,7 +46,12 @@ export function TenantWorkTable({ items, kind, onKindChange, query, onQueryChang
     if (!first) return l.tileNone;
     if (first.kind === "signing")
       return l.tileSigningHint.replace("{signed}", String(first.signed)).replace("{required}", String(first.required));
-    if (first.kind === "renewal") return l.tileRenewalHint.replace("{days}", String(first.daysLeft));
+    if (first.kind === "renewal")
+      return first.daysLeft < 0
+        ? l.pillRenewalLate
+        : first.daysLeft === 0
+          ? l.pillRenewalToday
+          : l.tileRenewalHint.replace("{days}", String(first.daysLeft));
     return l.tileSlipHint;
   };
   const pill = (item: TenantWorkItem) =>

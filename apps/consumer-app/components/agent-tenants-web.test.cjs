@@ -71,3 +71,20 @@ test('app all tenants: a lease past its end reads "late" too (no negative days)'
   assert.match(body, /label: days < 0 \? l\.pillRenewalLate : days === 0 \? l\.pillRenewalToday : l\.pillRenewal\.replace\("\{days\}", String\(days\)\)/);
   assert.doesNotMatch(body, /label: days === 0 \? l\.pillRenewalToday : l\.pillRenewal/);
 });
+
+// Bug (Mos 9 Dec 2026): the "Lease ending" tile hint showed "ภายใน -2 วัน" when the first renewal item (past-the-end
+// leases sort first) was late, and "ภายใน 0 วัน" on the end day. The hint now uses the same words as the row pill.
+const RENEWAL_HINT = /if \(first\.kind === "renewal"\)\s*return first\.daysLeft < 0\s*\? l\.pillRenewalLate\s*: first\.daysLeft === 0\s*\? l\.pillRenewalToday\s*: l\.tileRenewalHint\.replace\("\{days\}", String\(first\.daysLeft\)\);/;
+const OLD_HINT = /if \(first\.kind === "renewal"\) return l\.tileRenewalHint\.replace/;
+
+test('to-do tile: the lease-ending hint never shows negative or zero days (web)', () => {
+  assert.match(work, RENEWAL_HINT);
+  assert.doesNotMatch(work, OLD_HINT);
+});
+
+// Same bug in the mobile app's "To do" tiles (TenantWorkBody): code freeze exception approved by Mos, 9 Dec 2026.
+test('to-do tile: the lease-ending hint never shows negative or zero days (app)', () => {
+  const body = read('TenantWorkBody.tsx');
+  assert.match(body, RENEWAL_HINT);
+  assert.doesNotMatch(body, OLD_HINT);
+});
