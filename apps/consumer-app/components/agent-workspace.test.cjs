@@ -89,19 +89,33 @@ test('the group of the current page opens with its sub-pages and the create link
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Room Listings');
   subs.forEach(node => node.props.onClick());
   assert.deepEqual(calls, ['listingRoom', 'create:room']);
-  // Opening Tenants shows the list and "Create tenant"
+  // Opening Tenants shows the list and "Create tenant"; one group open at a time (Mos 9 Dec 2026), so Listing folds
   byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Tenants').props.onClick();
   tree = render(input);
-  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['Room Listings', 'Add listing', 'All tenants', 'Create tenant']);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['All tenants', 'Create tenant']);
+  assert.equal(byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props['aria-expanded'], false);
+  // and back: opening Listing folds Tenants; clicking the open group folds it, leaving none open
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props.onClick();
+  tree = render(input);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['Room Listings', 'Add listing']);
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props.onClick();
+  tree = render(input);
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  // review R2: a choice made on a Listing page does not carry to a page of another group; there that page's group opens
+  tree = render(props({ activeTab: 'clients', onCreate() {} }));
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['All tenants', 'Create tenant']);
+  // with settings open no page group holds the page, so no group is open
+  tree = render(props({ activeTab: 'clients', settingsSection: 'profile', onCreate() {} }));
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
   state = [];
   const creatingTenant = props({ activeTab: 'clients', creating: 'tenant', onCreate() {} });
   tree = render(creatingTenant);
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Create tenant');
-  // W4 layout ก (Mos 17 Nov 2026): the menu folds to icons on the create-tenant page; the toggle opens it again.
-  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  // Mos 9 Dec 2026: the create-tenant page no longer folds the menu by itself; only the toggle does.
+  assert.equal(byClass(tree, 'aw-nav-subitem').find(node => node.props['aria-current'] === 'page').props.children, 'Create tenant');
   byClass(tree, 'aw-collapse')[0].props.onClick();
   tree = render(creatingTenant);
-  assert.equal(byClass(tree, 'aw-nav-subitem').find(node => node.props['aria-current'] === 'page').props.children, 'Create tenant');
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
 });
 
 test('collapsed sidebar: a group icon goes straight to its first page', () => {
@@ -734,6 +748,24 @@ test('a custom sidebar item with children opens as a group with its sub-pages', 
   tree = render(input);
   assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
   assert.deepEqual(calls, ['listingRoom', 'createListing']);
+  // One group open at a time (Mos 9 Dec 2026): opening another custom group folds this one.
+  state = [];
+  const two = props({
+    activeRole: 'self_owner',
+    activeTab: 'createListing',
+    navSections: [{
+      id: 'main',
+      items: [
+        { id: 'listings', icon: 'buildings', label: 'Rooms and listings', active: true, onPress() {}, children: [{ id: 'rooms', icon: 'buildings', label: 'View rooms', onPress() {} }] },
+        { id: 'money', icon: 'wallet', label: 'Money', onPress() {}, children: [{ id: 'bills', icon: 'wallet', label: 'Bills', onPress() {} }] },
+      ],
+    }],
+  });
+  tree = render(two);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map((node) => node.props.children), ['View rooms']);
+  byClass(tree, 'aw-nav-item').find((node) => node.props.title === 'Money').props.onClick();
+  tree = render(two);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map((node) => node.props.children), ['Bills']);
   // Folded sidebar: the group icon goes to its first sub-page.
   state = [];
   byClass(render(input), 'aw-collapse')[0].props.onClick();

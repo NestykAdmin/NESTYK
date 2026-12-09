@@ -102,18 +102,14 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : React.useLayo
 export function AgentWorkspace(props: AgentWorkspaceProps) {
   const { t, locale, setLocale } = useLocale();
   const { theme, isDark, setThemeMode } = useMobileTheme();
+  // Mos 9 Dec 2026: no page folds the menu on its own (the create-tenant page used to, W4 17 Nov); only the user's
+  // button changes it. Not kept across reloads yet: a stored setting must be listed on /privacy first.
   const [collapsed, setCollapsed] = React.useState(false);
-  // W4 layout ก (Mos 17 Nov 2026): the create-tenant page folds the menu to icons so the steps rail and the form
-  // have room; the user can still open it there, and leaving the page brings back their own setting.
-  const formCompact = props.creating === "tenant" && !props.settingsSection;
-  const [formMenuOpen, setFormMenuOpen] = React.useState(false);
-  useEffect(() => {
-    if (!formCompact) setFormMenuOpen(false);
-  }, [formCompact]);
-  const isCollapsed = formCompact ? !formMenuOpen : collapsed;
+  const isCollapsed = collapsed;
   const [themePref, setThemePref] = React.useState<WebThemePref>(readThemePref);
-  /** Sidebar groups the user opened/closed; unset = open while it holds the current page. */
-  const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
+  /** Sidebar group the user opened (null = all folded), and the page group it was chosen on; unset = the current page's
+   * group is open. One group open at a time (Mos 9 Dec 2026). */
+  const [groupChoice, setGroupChoice] = React.useState<{ open: string | null; at: string | null } | null>(null);
   const [notificationTab, setNotificationTab] = React.useState<
     "activity" | "messages"
   >("activity");
@@ -370,6 +366,18 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const customCurrent = props.navSections
     ?.flatMap((section) => section.items.flatMap((item) => [...(item.children ?? []), item]))
     .find((item) => item.active);
+  // The sidebar group that holds the current page; a choice made on a page of another group no longer applies.
+  const pageGroup = props.navSections
+    ? (props.navSections.flatMap((section) => section.items).find((item) => item.children?.length && item.active)?.id ?? null)
+    : parent === "listingRoom"
+      ? "listing"
+      : parent === "clients"
+        ? "tenants"
+        : null;
+  const groupOpen = (id: string) =>
+    groupChoice && groupChoice.at === pageGroup ? groupChoice.open === id : pageGroup === id;
+  // Opening a group folds the one that was open; clicking the open group folds it.
+  const toggleOpenGroup = (id: string, open: boolean) => setGroupChoice({ open: open ? null : id, at: pageGroup });
   const currentMenu = [...AGENT_WEB_PRIMARY, ...AGENT_WEB_MORE].find(
     (item) => item.tab === props.activeTab,
   );
@@ -440,7 +448,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
 
   // A custom group (navSections item with children): same look and folding as the agent's Listing group.
   const customGroup = (item: WorkspaceNavItem, children: WorkspaceNavItem[]) => {
-    const open = expanded[item.id] ?? Boolean(item.active);
+    const open = groupOpen(item.id);
     const active = Boolean(item.active) && !settingsOpen;
     return (
       <React.Fragment key={item.id}>
@@ -458,7 +466,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               item.onPress();
               return;
             }
-            setExpanded({ ...expanded, [item.id]: !open });
+            toggleOpenGroup(item.id, open);
           }}
         >
           <MobileIcon name={item.icon} size={20} color={itemColor(active)} />
@@ -476,14 +484,14 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     );
   };
 
-  const listingOpen = expanded.listing ?? parent === "listingRoom";
-  const tenantsOpen = expanded.tenants ?? parent === "clients";
+  const listingOpen = groupOpen("listing");
+  const tenantsOpen = groupOpen("tenants");
   const toggleGroup = (id: "listing" | "tenants", open: boolean, first: () => void) => {
     if (isCollapsed) {
       first();
       return;
     }
-    setExpanded({ ...expanded, [id]: !open });
+    toggleOpenGroup(id, open);
   };
   const subItem = (id: string, label: string, active: boolean, onPress: () => void) => (
     <button
@@ -1428,7 +1436,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               type="button"
               className="aw-collapse"
               data-testid="shell.sidebarToggle"
-              onClick={() => (formCompact ? setFormMenuOpen(!formMenuOpen) : setCollapsed(!collapsed))}
+              onClick={() => setCollapsed(!collapsed)}
               aria-label={isCollapsed ? copy.expand : copy.collapse}
               aria-expanded={!isCollapsed}
               title={isCollapsed ? copy.expand : copy.collapse}

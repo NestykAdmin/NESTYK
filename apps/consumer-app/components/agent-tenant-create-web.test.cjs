@@ -75,12 +75,15 @@ test('booked dialog: next step follows email + ID like the app; reservation open
   assert.match(screen, /if \(next === "reservation"\) \{\s*setSection\("contracts"\);\s*setContractStart\("reservation"\);/);
 });
 
-test('shell: the create-tenant page folds the main menu to icons; the user can still open it', () => {
+test('shell (Mos 9 Dec 2026): the menu never folds by itself; only the user\'s button changes it', () => {
   const shell = read('agent-web/AgentWorkspace.web.tsx');
-  // Settings page (18 Nov 2026): opening settings from this page gives the menu back.
-  assert.match(shell, /const formCompact = props\.creating === "tenant" && !props\.settingsSection;/);
-  assert.match(shell, /const isCollapsed = formCompact \? !formMenuOpen : collapsed;/);
-  assert.match(shell, /onClick=\{\(\) => \(formCompact \? setFormMenuOpen\(!formMenuOpen\) : setCollapsed\(!collapsed\)\)\}/);
+  // no page folds the menu on its own any more (the create-tenant page used to)
+  assert.doesNotMatch(shell, /formCompact|formMenuOpen/);
+  assert.match(shell, /const \[collapsed, setCollapsed\] = React\.useState\(false\);\s*(?:\/\/[^\n]*\n\s*)*const isCollapsed = collapsed;/);
+  assert.match(shell, /onClick=\{\(\) => setCollapsed\(!collapsed\)\}/);
+  // not stored in the browser yet (a stored setting must be listed on /privacy first)
+  assert.doesNotMatch(shell, /sidebarCollapsed|SIDEBAR_KEY/);
+  // the create-tenant page still gets the wide content area
   const nav = read('agent-web/navigation.ts');
   assert.match(nav, /if \(creating === "tenant"\) return "wide";/);
 });
