@@ -29,7 +29,7 @@ export class PublicRoomsController {
   }
 
   @Get(':id')
-  @Header('Cache-Control', PUBLIC_CACHE_CONTROL)
+  @Header('Cache-Control', 'no-store')
   detail(@Param('id') id: string) {
     return this.rooms.detail(id);
   }

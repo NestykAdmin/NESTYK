@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { cache } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import { getTranslations } from '@nestyk/i18n/src/translations';
 import { fillTemplate } from '@nestyk/i18n/src/template';
 import type { SupportedLocale } from '@nestyk/i18n';
@@ -35,26 +34,24 @@ import { roomNearbySearch } from '../../../../../lib/guest-location';
 import { jsonLdScript, roomJsonLd } from '../../../../../lib/guest-room-seo';
 import { guestPageMetadata, guestSiteOrigin, roomPageIndex } from '../../../../../lib/guest-seo';
 import { localePath } from '../../../../../lib/guest-site';
+import RoomNotFound from './not-found';
 
 type Props = { params: Promise<{ locale: string; id: string }> };
 
-/** Kept for 5 minutes like the home page (PUBLIC_DATA_REVALIDATE_SECONDS in lib/guest-rooms.ts). */
-export const revalidate = 300;
+/** Check publication status on each request, including repeat visits to the same link (S60). */
+export const revalidate = 0;
 
-type Load = { room: PublicRoomDetail } | { failed: true };
+type Load = { room: PublicRoomDetail | null } | { failed: true };
 
-async function load(id: string): Promise<Load> {
+// Metadata and the page share one result for this render, including the same publication status.
+const load = cache(async (id: string): Promise<Load> => {
   try {
-    const room = await loadRoomDetail(id);
-    if (!room) notFound();
-    return { room };
+    return { room: await loadRoomDetail(id) };
   } catch (error) {
-    // notFound() throws too: let Next handle it.
-    if (error && typeof error === 'object' && 'digest' in error) throw error;
     console.error('[guest room] detail failed:', error);
     return { failed: true };
   }
-}
+});
 
 function titleOf(room: PublicRoomDetail, t: ReturnType<typeof getTranslations>['guest']): string {
   const [bedrooms] = buildPublicRoomSpecs({ bedrooms: room.bedrooms, bathrooms: null, areaSqm: null }, t.spec);
@@ -75,8 +72,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, id } = await params;
   const t = getTranslations(locale as SupportedLocale).guest;
   const path = roomPagePath(id);
-  const result = await load(id).catch(() => ({ failed: true }) as Load);
-  if (!('room' in result)) return guestPageMetadata({ locale, path, index: false });
+  const result = await load(id);
+  if (!('room' in result) || !result.room) return guestPageMetadata({ locale, path, index: false });
   const room = result.room;
   const title = titleOf(room, t);
   const place = [guestDistrictName(room.district, locale), stationText(room)].filter(Boolean).join(' · ');
@@ -99,7 +96,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /**
  * Room page (S7.3, design "แบบผสม" RoomMixWeb / RoomMixPhone on the S7.1 canvas, Mos 19 Nov 2026).
  * Data: GET /public/rooms/:id only (a whitelist: no owner, contact or unit number). Rooms that are not public answer
- * 404, which shows the "no longer available" page. "ขอนัดดูห้อง" waits for its API and shows "เร็ว ๆ นี้".
+ * 404, which shows the closed listing page before rendering room details or viewing actions.
  */
 export default async function RoomPage({ params }: Props) {
   const { locale, id } = await params;
@@ -107,10 +104,10 @@ export default async function RoomPage({ params }: Props) {
   const t = all.guest;
   const copy = t.room;
   const result = await load(id);
-  // Review R2: throw instead of rendering an error page, so a failed regeneration keeps the last good page in the
-  // cache; the first render shows error.tsx.
+  // A temporary API failure uses error.tsx. Only a 404 shows the closed listing page.
   if (!('room' in result)) throw new Error('Public rooms API unavailable');
   const room = result.room;
+  if (!room) return <RoomNotFound />;
   const today = bangkokToday();
   const title = titleOf(room, t);
   const station = stationText(room);

@@ -17,8 +17,7 @@ test('R1: links into and out of a room page load the page, so each page gets its
   assert.doesNotMatch(page, /from 'next\/link'/, 'the room page leaves through plain links too');
 });
 
-// Review R2: an API failure while the page regenerates must not replace a good cached page with an error page.
-test('R2: the room page throws when the API fails; error.tsx shows the error state', () => {
+test('the room page throws when the API fails; error.tsx shows the error state', () => {
   const page = read(`${ROOM_DIR}/page.tsx`);
   assert.doesNotMatch(page, /<ErrorState/);
   assert.match(page, /throw new Error\(/);
@@ -26,6 +25,26 @@ test('R2: the room page throws when the API fails; error.tsx shows the error sta
   assert.match(error, /^'use client';/);
   assert.match(error, /<ErrorState/);
   assert.match(read(`${ROOM_DIR}/not-found.tsx`), /notFoundTitle/);
+});
+
+test('S60: a direct link reads room details live, even after a successful earlier render', () => {
+  const page = read(`${ROOM_DIR}/page.tsx`);
+  assert.match(page, /export const revalidate = 0;/, 'do not reuse the rendered room page');
+  const loader = read('lib/guest-rooms.ts');
+  assert.match(loader, /return publicRooms\(0\)\.detail\(id\)/, 'do not reuse the room result from the data cache');
+  assert.match(loader, /cache: 'no-store'/);
+  assert.match(loader, /'Cache-Control': 'no-cache'/, 'ask shared caches to revalidate any earlier response');
+});
+
+test('S60: unavailable rooms render the localized closed page and omit room metadata', () => {
+  const page = read(`${ROOM_DIR}/page.tsx`);
+  assert.match(page, /if \(!room\) return <RoomNotFound \/>;/);
+  assert.match(page, /if \(!\('room' in result\) \|\| !result\.room\) return guestPageMetadata\(\{ locale, path, index: false \}\);/);
+  const closed = read(`${ROOM_DIR}/not-found.tsx`);
+  assert.match(closed, /<EmptyState title=\{copy\.notFoundTitle\}.*href: localePath\(locale, '\/find'\)/);
+  assert.doesNotMatch(closed, /RoomGallery|RoomViewing|RoomPrice/);
+  const thai = fs.readFileSync(path.join(__dirname, '../../../packages/i18n/src/locales/guest/th.ts'), 'utf8');
+  assert.match(thai, /notFoundTitle: 'ห้องนี้ปิดประกาศแล้ว'/);
 });
 
 test('the "near BTS/MRT" tag uses the same distance as the search filter', () => {

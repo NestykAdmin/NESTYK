@@ -5,9 +5,8 @@ import { collectRoomIds } from './guest-room-seo';
 
 /**
  * Rooms for the guest pages, read on the server from the public API (S6, apps/api/src/public-listings).
- * Next keeps each answer for 5 minutes (Mos 11 Nov 2026, H8), so visitors do not each call the API.
- * A failed call never breaks a page that is already cached: Next keeps the last good page (R3). When there is none
- * yet (build, dev) the section shows "โหลดไม่สำเร็จ" instead.
+ * Home lists are cached for 5 minutes (Mos 11 Nov 2026, H8). Room details are read live so a link reflects
+ * the latest publication status.
  */
 export const PUBLIC_DATA_REVALIDATE_SECONDS = 300;
 /** Search results change with every filter: kept for 30 seconds, like the API's own cache header (plan A3). */
@@ -24,11 +23,14 @@ function publicRooms(revalidate: number = PUBLIC_DATA_REVALIDATE_SECONDS) {
   }
   return createApiPublicRoomsSource({
     baseUrl: publicApiBase(),
-    fetchImpl: (url) =>
-      fetch(url, {
-        next: { revalidate },
-        signal: AbortSignal.timeout(PUBLIC_API_TIMEOUT_MS),
-      }),
+    fetchImpl: (url) => {
+      const signal = AbortSignal.timeout(PUBLIC_API_TIMEOUT_MS);
+      if (revalidate === 0) {
+        // Also ask intermediaries to revalidate any response cached before S60.
+        return fetch(url, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' }, signal });
+      }
+      return fetch(url, { next: { revalidate }, signal });
+    },
   });
 }
 
@@ -72,10 +74,10 @@ export async function loadSearchResults(query: PublicRoomSearchQuery): Promise<P
 
 /**
  * One room for /rooms/<id> (S7.3). Null when the API answers 404 (not public, rented or never existed). Throws when
- * the API cannot be reached; the page then shows the error state. Kept for 5 minutes like the home page.
+ * the API cannot be reached; the page then shows the error state.
  */
 export async function loadRoomDetail(id: string): Promise<PublicRoomDetail | null> {
-  return publicRooms().detail(id);
+  return publicRooms(0).detail(id);
 }
 
 /** Rooms shown under "ห้องอื่นใกล้ ..." on a room page. */
