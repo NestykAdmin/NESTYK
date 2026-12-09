@@ -19,12 +19,12 @@ import { bahtText } from "./financial-document";
 /** Storage path segment for filled reservation letter PDFs. */
 export const MOCK_RESERVATION_VERSION = "letter-v1";
 
-type TextField = Exclude<
+export type TextField = Exclude<
   keyof ReservationLetterInput,
   "applyToAdvance" | "applyToDeposit" | "plannedContractDate" | "commissionBankAccount"
 >;
 
-type Blank = {
+export type Blank = {
   x: number;
   w: number;
   y: number;
@@ -36,7 +36,7 @@ type Blank = {
  * Blank slots measured from template underscore runs (pdf.js positions).
  * Letter size: 612 × 792. Keep printed underscores; draw values on top.
  */
-const SLOTS: Record<TextField, Blank> = {
+export const RESERVATION_SLOTS: Readonly<Record<TextField, Blank>> = {
   documentNo: { x: 401.5, w: 52.5, y: 708.4 },
   issueDate: { x: 505.0, w: 44.0, y: 708.4 },
   tenantName: { x: 168.0, w: 185.0, y: 646.3 },
@@ -58,18 +58,20 @@ const SLOTS: Record<TextField, Blank> = {
   agentPhone: { x: 450, w: 98, y: 578.6 },
   project: { x: 130.0, w: 105.0, y: 526.0 },
   address: { x: 300.0, w: 245.0, y: 526.0 },
-  unitNo: { x: 145.0, w: 42.0, y: 509.0 },
-  floor: { x: 235.0, w: 48.0, y: 509.0 },
-  area: { x: 335.0, w: 48.0, y: 509.0 },
-  beds: { x: 455.0, w: 36.0, y: 509.0 },
-  baths: { x: 540.0, w: 36.0, y: 509.0 },
-  termMonths: { x: 130.0, w: 55.0, y: 492.1 },
+  // S35 (QA dev 9 Dec 2026): the room row measured again from the template's underscore runs; the old slots sat
+  // 15–25 pt to the right, so a unit no. ran over «ชั้น / Floor» and the floor over «พื้นที่ / Area».
+  unitNo: { x: 127.0, w: 39.0, y: 509.0 },
+  floor: { x: 209.0, w: 42.0, y: 509.0 },
+  area: { x: 301.0, w: 46.0, y: 509.0 },
+  beds: { x: 439.0, w: 34.0, y: 509.0 },
+  baths: { x: 514.0, w: 30.0, y: 509.0 },
+  termMonths: { x: 120.0, w: 61.0, y: 492.1 },
   termFrom: { x: 295.0, w: 70.0, y: 492.1 },
   termTo: { x: 435.0, w: 70.0, y: 492.1 },
   monthlyRent: { x: 68.0, w: 95.0, y: 416.0 },
-  advanceMonths: { x: 232.0, w: 22.0, y: 416.0 },
+  advanceMonths: { x: 230.0, w: 15.0, y: 416.0 },
   advanceAmount: { x: 302, w: 31, y: 416.0, size: 8 },
-  depositMonths: { x: 395.0, w: 22.0, y: 416.0 },
+  depositMonths: { x: 393.0, w: 15.0, y: 416.0 },
   depositAmount: { x: 465, w: 31, y: 416.0, size: 8 },
   reservationPayment: { x: 171.0, w: 32.0, y: 361.6 },
   reservationWords: { x: 305.0, w: 130.0, y: 361.6 },
@@ -277,15 +279,15 @@ export async function createReservationLetterPdf(
 
   // The template already prints the fixed bilingual roles above this name row.
   page.drawRectangle({ x: 59, y: 32, width: 488, height: 15, color: rgb(1, 1, 1) });
-  (Object.keys(SLOTS) as TextField[]).forEach((key) => {
+  (Object.keys(RESERVATION_SLOTS) as TextField[]).forEach((key) => {
     if (key === "paymentMethod") return;
     if (key === "documentNo" && values.documentNo) {
-      const slot = SLOTS.documentNo;
+      const slot = RESERVATION_SLOTS.documentNo;
       const no = values.documentNo.trim();
       const size = Math.min(8.5, (slot.w - 2) / widthOf(no, 1));
       drawShaped(no, slot.x + 1, slot.y + 0.9, size);
     } else {
-      write(values[key], SLOTS[key]);
+      write(values[key], RESERVATION_SLOTS[key]);
     }
   });
 

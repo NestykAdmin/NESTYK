@@ -745,7 +745,8 @@ export function ReservationLetterFields({
               {row(rc.fields.address, value.address)}
               {row(
                 rc.unitAndFloor,
-                [value.unitNo, value.floor].filter(Boolean).join(" / "),
+                // S35 (QA dev 9 Dec 2026): an empty unit or floor shows «—» in its place, so one value is not read as both.
+                value.unitNo || value.floor ? [value.unitNo || "—", value.floor || "—"].join(" / ") : "",
               )}
               {row(
                 rc.areaBedsBaths,
