@@ -41,6 +41,8 @@ function harness(rows, options = {}) {
     '../lib/agent-contracts-api':{
       listAgentContracts:()=>options.listFails?Promise.reject(options.listFails):list,listStandaloneInvoices:async()=>options.invoices ?? [],listCommissionConfirmations:async()=>options.commissions ?? [],
       getAgentContract:async id=>rows.find(row=>row.id===id),
+      // A4/Q15: a draft letter reads the room's owner (none here, so the letter keeps its own landlord).
+      getReservationDefaults:async()=>({landlordName:''}),
       listAgreementTypes:async()=>[{code:'lease_renewal',formKind:'renewal'}],
       listAgreementTemplates:async()=>[{id:2,dataSchema:{type:'object'}}],
       deliverAgentContract:async()=>assert.fail('copying the link must not deliver the contract to the app'),

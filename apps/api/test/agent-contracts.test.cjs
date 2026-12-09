@@ -865,6 +865,40 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
     login.ensurePartyLogin = real;
   }
 });
+test('A4/Q15 (QA SIT 8 Dec 2026): the letter\'s landlord is the room\'s owner whatever was typed; a room without an owner keeps the typed one', async () => {
+  const { emptyReservationLetter } = require('../src/agent/contracts/reservation-letter.ts');
+  const login = require('../src/agent/contracts/party-login.ts'); const real = login.ensurePartyLogin;
+  const logins = [];
+  login.ensurePartyLogin = async (_db, input) => { logins.push(input); return input.role === 'tenant' ? 60 : 61; };
+  try {
+    const typed = { ...emptyReservationLetter(), issueDate: '2026-10-14', tenantName: 'Tenant One', tenantFirstName: 'Tenant', tenantLastName: 'One',
+      tenantPhone: '0812345678', tenantEmail: 'tenant@example.invalid', tenantId: 'A1234567', tenantNationality: 'British',
+      landlordName: 'Someone Else', landlordFirstName: 'Someone', landlordLastName: 'Else', landlordId: '1101700203450', landlordNationality: 'ไทย',
+      landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
+      termMonths: '6', termFrom: '2026-10-15', termTo: '2027-04-14', monthlyRent: '5000', advanceMonths: '0', advanceAmount: '0',
+      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer' };
+    const make = (owner) => {
+      const f = fixture(); withOffer(f, null);
+      const base = f.service.db.getRepository;
+      f.service.db.getRepository = (entity) => (entity === LeaseContractEntity
+        ? { ...base(entity), createQueryBuilder: () => { const qb = {}; for (const k of ['leftJoin', 'select', 'addSelect', 'distinct', 'where', 'andWhere']) qb[k] = () => qb; qb.getRawMany = async () => [{ roomId: '3', tenantId: '2' }]; return qb; } }
+        : base(entity));
+      f.service.reservationDefaults = async () => ({ ...typed, landlordName: owner[0], landlordFirstName: owner[1], landlordLastName: owner[2] });
+      return f;
+    };
+    const body = { leadId: 1, agreementTypeCode: 'reservation', startDate: '2026-10-14', moveInDate: '2026-10-15', reservationFee: 5000, data: { reservationLetter: typed } };
+    const locked = (await make(['Room Owner', 'Room', 'Owner']).service.create(7, body)).data.reservationLetter;
+    assert.deepEqual([locked.landlordName, locked.landlordFirstName, locked.landlordLastName, locked.landlordSignName], ['Room Owner', 'Room', 'Owner', 'Room Owner']);
+    assert.equal(locked.landlordPhone, '0811111111', 'the contact details stay as typed');
+    assert.deepEqual([logins[1].role, logins[1].firstName, logins[1].lastName], ['landlord', 'Room', 'Owner'], 'the login is the owner\'s');
+    const contact = (await make(['Contact Only', 'Contact', 'Only']).service.create(7, body)).data.reservationLetter;
+    assert.equal(contact.landlordName, 'Contact Only', 'an owner contact without an account is the landlord too');
+    const none = (await make(['', '', '']).service.create(7, body)).data.reservationLetter;
+    assert.deepEqual([none.landlordFirstName, none.landlordLastName], ['Someone', 'Else'], 'no owner on file: as typed');
+  } finally {
+    login.ensurePartyLogin = real;
+  }
+});
 test('D2: drafts saved without their form still take the offer\'s rent, deposit, dates and booking fee', async () => {
   const lease = fixture(); withOffer(lease, confirmedOfferRow);
   const c = await lease.service.create(7, { ...valid, monthlyRent: 99999, deposit: 1, startDate: '2026-10-01', endDate: '2027-09-30' });

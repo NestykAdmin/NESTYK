@@ -1527,6 +1527,19 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         ...((latest.data
           .reservationLetter as Partial<ReservationLetterInput>) ?? {}),
       });
+      // A4/Q15 (QA SIT 8 Dec 2026): a draft letter shows the room's owner, locked, as the server saves it.
+      if (latest.formKind === "reservation" && latest.leadId) {
+        const owner = await getReservationDefaults(latest.leadId).catch(() => null);
+        if (owner?.landlordName?.trim()) {
+          setLetter((current) => ({
+            ...current,
+            landlordName: owner.landlordName,
+            landlordFirstName: owner.landlordFirstName,
+            landlordLastName: owner.landlordLastName,
+          }));
+          setRoomLandlord(true);
+        }
+      }
       setBrokerForm(
         completeBrokerNames(
           (latest.data.brokerAppointment as Partial<BrokerAppointmentInput>) ??

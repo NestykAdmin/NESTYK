@@ -4186,6 +4186,14 @@ export class AgentContractsService {
         letter.tenantEmail = pulled.tenantEmail;
         letter.tenantId = pulled.tenantId;
         letter.tenantNationality = pulled.tenantNationality;
+        // A4/Q15 (Mos, QA SIT 8 Dec 2026): the letter's landlord is the room's owner (an account or an owner contact
+        // without one), locked here as well as in the app, so the lease taken from this letter names the same person
+        // (S15). A power of attorney only changes who signs. A room with no owner on file keeps the typed landlord.
+        if (pulled.landlordName.trim()) {
+          letter.landlordName = pulled.landlordName;
+          letter.landlordFirstName = pulled.landlordFirstName;
+          letter.landlordLastName = pulled.landlordLastName;
+        }
         if (offer) Object.assign(letter, offerReservationFields(offer));
       }
       reservationLetter = validateReservationLetter(stamped);
