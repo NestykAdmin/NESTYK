@@ -65,3 +65,9 @@ test('all tenants: a lease past its end reads "late" (never negative days), like
   assert.match(work, /item\.daysLeft < 0\s*\? l\.pillRenewalLate\s*: item\.daysLeft === 0\s*\? l\.pillRenewalToday/);
 });
 
+// Same bug in the mobile app's "All tenants" (TenantDirectoryBody): code freeze exception approved by Mos, 9 Dec 2026.
+test('app all tenants: a lease past its end reads "late" too (no negative days)', () => {
+  const body = read('TenantDirectoryBody.tsx');
+  assert.match(body, /label: days < 0 \? l\.pillRenewalLate : days === 0 \? l\.pillRenewalToday : l\.pillRenewal\.replace\("\{days\}", String\(days\)\)/);
+  assert.doesNotMatch(body, /label: days === 0 \? l\.pillRenewalToday : l\.pillRenewal/);
+});
