@@ -625,7 +625,7 @@
   font-size: var(--aw-t-title);
   font-weight: 600;
 }
-/* With the main menu opened on this page (it starts folded) the form would get too narrow: drop the panel under 1440px. */
+/* With the main menu open on this page the form would get too narrow: drop the panel under 1440px. */
 @media (max-width: 1439px) {
   .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-step3 {
     grid-template-columns: minmax(0, 1fr);

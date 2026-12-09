@@ -118,6 +118,43 @@ test('the group of the current page opens with its sub-pages and the create link
   assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
 });
 
+test('review R1 (Mos 9 Dec 2026): coming back to a page opens its group again; opening settings in between keeps the choice', () => {
+  state = [];
+  const subs = (tree) => byClass(tree, 'aw-nav-subitem').map(node => node.props.children);
+  const listingToggle = (tree) => byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing');
+  const listing = props({ activeTab: 'listingRoom', onCreate() {} });
+  let tree = render(listing);
+  listingToggle(tree).props.onClick();
+  assert.deepEqual(subs(render(listing)), []);
+  // another page (no group), then back to Room Listings: its group opens again
+  render(props({ activeTab: 'dashboard', onCreate() {} }));
+  tree = render(listing);
+  assert.deepEqual(subs(tree), ['Room Listings', 'Add listing']);
+  // the same goes for another page of the same group (review R1, round 2): Add listing, then back to Room Listings
+  listingToggle(tree).props.onClick();
+  assert.deepEqual(subs(render(listing)), []);
+  assert.deepEqual(subs(render(props({ activeTab: 'createListing', onCreate() {} }))), ['Room Listings', 'Add listing']);
+  tree = render(listing);
+  assert.deepEqual(subs(tree), ['Room Listings', 'Add listing']);
+  // a group opened on a page stays the user's choice while settings open and close
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Tenants').props.onClick();
+  render(props({ activeTab: 'listingRoom', settingsSection: 'profile', onCreate() {} }));
+  assert.deepEqual(subs(render(listing)), ['All tenants', 'Create tenant']);
+  // custom groups (self owner) follow the same rule
+  state = [];
+  const owner = (active) => props({
+    activeRole: 'self_owner',
+    navSections: [{ id: 'main', items: [
+      { id: 'dashboard', icon: 'grid', label: 'Overview', active: !active, onPress() {} },
+      { id: 'listings', icon: 'buildings', label: 'Rooms and listings', active, onPress() {}, children: [{ id: 'rooms', icon: 'buildings', label: 'View rooms', active, onPress() {} }] },
+    ] }],
+  });
+  byClass(render(owner(true)), 'aw-nav-item').find(node => node.props.title === 'Rooms and listings').props.onClick();
+  assert.deepEqual(subs(render(owner(true))), []);
+  render(owner(false));
+  assert.deepEqual(subs(render(owner(true))), ['View rooms']);
+});
+
 test('collapsed sidebar: a group icon goes straight to its first page', () => {
   state = [];
   const calls = [];

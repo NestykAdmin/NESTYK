@@ -107,9 +107,10 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const [collapsed, setCollapsed] = React.useState(false);
   const isCollapsed = collapsed;
   const [themePref, setThemePref] = React.useState<WebThemePref>(readThemePref);
-  /** Sidebar group the user opened (null = all folded), and the page group it was chosen on; unset = the current page's
-   * group is open. One group open at a time (Mos 9 Dec 2026). */
-  const [groupChoice, setGroupChoice] = React.useState<{ open: string | null; at: string | null } | null>(null);
+  /** Sidebar group the user opened (open: null = all folded); unset = the current page's group is open. One group open
+   * at a time (Mos 9 Dec 2026). The choice lasts until the page changes (`seenPage`). */
+  const [groupChoice, setGroupChoice] = React.useState<{ open: string | null } | null>(null);
+  const [seenPage, setSeenPage] = React.useState<string | null | undefined>(undefined);
   const [notificationTab, setNotificationTab] = React.useState<
     "activity" | "messages"
   >("activity");
@@ -366,18 +367,29 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const customCurrent = props.navSections
     ?.flatMap((section) => section.items.flatMap((item) => [...(item.children ?? []), item]))
     .find((item) => item.active);
-  // The sidebar group that holds the current page; a choice made on a page of another group no longer applies.
-  const pageGroup = props.navSections
+  // The sidebar group that holds the current page, settings aside.
+  const agentTabGroup = agentWebParent(props.activeTab);
+  const navGroup = props.navSections
     ? (props.navSections.flatMap((section) => section.items).find((item) => item.children?.length && item.active)?.id ?? null)
-    : parent === "listingRoom"
+    : agentTabGroup === "listingRoom"
       ? "listing"
-      : parent === "clients"
+      : agentTabGroup === "clients"
         ? "tenants"
         : null;
-  const groupOpen = (id: string) =>
-    groupChoice && groupChoice.at === pageGroup ? groupChoice.open === id : pageGroup === id;
+  // Group open by default: the page's group; none while the agent has settings open (no page is marked then).
+  const pageGroup = props.navSections || !settingsOpen ? navGroup : null;
+  // Review R1 (Mos 9 Dec 2026): any page change drops the choice (settings aside), so every page shows its group open.
+  // Reset during render, not in an effect, so the menu does not flash.
+  const pageKey = props.navSections ? (customCurrent?.id ?? null) : `${props.activeTab}|${props.creating ?? ""}`;
+  let choice = groupChoice;
+  if (seenPage !== pageKey) {
+    setSeenPage(pageKey);
+    if (groupChoice !== null) setGroupChoice(null);
+    choice = null;
+  }
+  const groupOpen = (id: string) => (choice ? choice.open === id : pageGroup === id);
   // Opening a group folds the one that was open; clicking the open group folds it.
-  const toggleOpenGroup = (id: string, open: boolean) => setGroupChoice({ open: open ? null : id, at: pageGroup });
+  const toggleOpenGroup = (id: string, open: boolean) => setGroupChoice({ open: open ? null : id });
   const currentMenu = [...AGENT_WEB_PRIMARY, ...AGENT_WEB_MORE].find(
     (item) => item.tab === props.activeTab,
   );
