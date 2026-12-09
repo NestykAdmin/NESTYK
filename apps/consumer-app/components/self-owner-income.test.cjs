@@ -57,6 +57,17 @@ test('overdue days count from the due date; pending is due', () => {
   assert.equal(soon.state, 'due');
 });
 
+test('S61: the owner income fallback does not count net-zero bills as overdue', () => {
+  const rows = load().rentRowsFromBills([
+    bill({ amount: 0, status: 'pending' }),
+    bill({ amount: 0, status: 'overdue' }),
+    bill({ amount: 1000, status: 'pending' }),
+  ], 2026, 11, TODAY);
+  assert.deepEqual(rows.map((row) => [row.state, row.overdueDays]), [
+    ['due', undefined], ['due', undefined], ['overdue', 25],
+  ]);
+});
+
 test('drops bills of agent rooms and keeps only the chosen month', () => {
   const rows = load().rentRowsFromBills([bill(), bill({ id: 8, selfOwnerRoomId: null }), bill({ id: 9, period: '2026-10' })], 2026, 11, TODAY);
   assert.deepEqual(rows.map((r) => r.id), ['b-7']);

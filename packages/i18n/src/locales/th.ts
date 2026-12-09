@@ -1215,6 +1215,7 @@ export const th: TranslationSchema = {
         lateFeeInvalidAmount: 'กรุณากรอกยอดค่าปรับ',
         lateFeeInvalidDate: 'วันครบกำหนดต้องเป็น ค.ศ. รูปแบบ YYYY-MM-DD และไม่ก่อนวันนี้',
         lateFeeCreateFailed: 'ออกใบแจ้งหนี้ค่าปรับไม่สำเร็จ กรุณาลองอีกครั้ง',
+        lateFeeZeroRent: 'บิลยอดสุทธิ 0 บาทไม่มีค่าปรับ',
         notRenewing: 'บันทึกไม่ต่อสัญญา',
         notRenewingUndo: 'ยกเลิกการบันทึกไม่ต่อ',
         earlyEnd: 'เลิกสัญญาก่อนครบกำหนด',

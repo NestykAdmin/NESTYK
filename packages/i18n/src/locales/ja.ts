@@ -1215,6 +1215,7 @@ export const ja: TranslationSchema = {
         lateFeeInvalidAmount: '延滞料金を入力してください',
         lateFeeInvalidDate: '支払期日は YYYY-MM-DD で、今日より前にはできません',
         lateFeeCreateFailed: '延滞料金の請求書を発行できませんでした。もう一度お試しください。',
+        lateFeeZeroRent: '差し引き後の家賃が0バーツの場合、延滞料金はかかりません。',
         notRenewing: '更新しないと記録',
         notRenewingUndo: '更新しない記録を取り消す',
         earlyEnd: '契約を早期終了',

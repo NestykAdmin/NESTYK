@@ -1214,6 +1214,7 @@ export const zh: TranslationSchema = {
         lateFeeInvalidAmount: '请填写滞纳金金额',
         lateFeeInvalidDate: '到期日须为 YYYY-MM-DD，且不能早于今天',
         lateFeeCreateFailed: '无法开具滞纳金账单，请重试。',
+        lateFeeZeroRent: '实付租金为 0 泰铢，无需支付滞纳金。',
         notRenewing: '记录为不续租',
         notRenewingUndo: '取消不续租记录',
         earlyEnd: '提前终止租约',

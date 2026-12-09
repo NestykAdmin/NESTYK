@@ -236,6 +236,16 @@ function billReservationCredit(b: TenantBillEntity, credits?: Map<number, number
   return { rent, credit };
 }
 
+function assertLateFeeEligible(bill: TenantBillEntity, today: string) {
+  // S61: the stored amount is already net of the reservation credit.
+  if (!(Number(bill.amount) > 0)) {
+    throw new BadRequestException({ code: "LATE_FEE_ZERO_RENT", message: "บิลยอดสุทธิ 0 บาทไม่มีค่าปรับ" });
+  }
+  if (!lateFeeOpen(bill.grace_until, today, paidOn(bill.paid_at))) {
+    throw new BadRequestException("ยังไม่เลยวันผ่อนผัน ออกใบแจ้งหนี้ค่าปรับไม่ได้");
+  }
+}
+
 /** The late fee invoice shown next to its rent bill. A receipt closes it; a sent slip waits for the agent. */
 function lateFeeSummary(row: AgentInvoiceEntity | null): BillLateFee | null {
   if (!row) return null;
@@ -438,6 +448,7 @@ export class TenantBillingService {
   serialize(b: TenantBillEntity, today = bangkokToday(), credits?: Map<number, number>, lateFee: AgentInvoiceEntity | null = null): TenantBill {
     const c = b.lease_contract;
     const form = c ? leaseForm(c) : {};
+    const amount = Number(b.amount);
     const payTo = {
       bankName: text(form.bankName),
       accountName: text(form.accountName),
@@ -457,12 +468,12 @@ export class TenantBillingService {
       issueDate: b.issue_date,
       dueDate: b.due_date,
       graceUntil: b.grace_until,
-      amount: Number(b.amount),
+      amount,
       reservationCredit: billReservationCredit(b, credits),
-      lateDays: lateFeeDays(b.grace_until, paidOn(b.paid_at) ?? today),
-      lateFeePerDay: lateFeeRate(c ? leaseForm(c).latePenalty : undefined),
+      lateDays: amount > 0 ? lateFeeDays(b.grace_until, paidOn(b.paid_at) ?? today) : 0,
+      lateFeePerDay: lateFeeRate(form.latePenalty),
       lateFee: lateFeeSummary(lateFee),
-      status: b.status === "paid" ? "paid" : today > b.grace_until ? "overdue" : "pending",
+      status: b.status === "paid" ? "paid" : amount > 0 && today > b.grace_until ? "overdue" : "pending",
       leaseActive: c?.status === "active",
       paidAt: b.paid_at ? new Date(b.paid_at).toISOString() : null,
       hasPaymentSlip: !!b.payment_slip_path,
@@ -763,14 +774,13 @@ export class TenantBillingService {
 
   /**
    * D12 (AC-7.8): the deal's agent issues one late fee invoice for a rent bill, in the landlord's name.
-   * The amount is typed. It is allowed once the grace day has passed, or the bill was confirmed after it.
+   * A bill with positive net rent qualifies after the grace day, or if the payment was confirmed after it.
    */
   async createLateFee(agentId: DealActor | number, id: number, input: unknown) {
     const today = bangkokToday();
     const { amount, dueDate } = lateFeeInput(input, today);
     const bill = await this.ownedDealBill(agentId, id);
-    if (!lateFeeOpen(bill.grace_until, today, paidOn(bill.paid_at)))
-      throw new BadRequestException("ยังไม่เลยวันผ่อนผัน ออกใบแจ้งหนี้ค่าปรับไม่ได้");
+    assertLateFeeEligible(bill, today);
     if (!this.documents) throw new ServiceUnavailableException("ยังไม่ได้ตั้งค่าที่เก็บเอกสาร");
     const documents = this.documents;
     const data = lateFeeInvoice(bill.lease_contract, bill.document_no, amount, dueDate, today);
@@ -785,8 +795,7 @@ export class TenantBillingService {
           where: { id, lease_contract_id: lease.id }, lock: { mode: "pessimistic_write" },
         });
         if (!current) throw new NotFoundException("ไม่พบบิล");
-        if (!lateFeeOpen(current.grace_until, today, paidOn(current.paid_at)))
-          throw new BadRequestException("ยังไม่เลยวันผ่อนผัน ออกใบแจ้งหนี้ค่าปรับไม่ได้");
+        assertLateFeeEligible(current, today);
         const existing = await manager.findOne(AgentInvoiceEntity, {
           where: { tenant_bill_id: id, invoice_kind: "late_fee" },
         });

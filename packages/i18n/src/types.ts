@@ -1238,6 +1238,7 @@ export interface TranslationSchema {
         lateFeeInvalidAmount: string;
         lateFeeInvalidDate: string;
         lateFeeCreateFailed: string;
+        lateFeeZeroRent: string;
         notRenewing: string;
         notRenewingUndo: string;
         earlyEnd: string;

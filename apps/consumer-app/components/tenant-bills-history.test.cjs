@@ -18,7 +18,7 @@ function mockRequire(name) {
   if (name === 'react') return React;
   if (name === 'react-native') return { View: Box, Text, StyleSheet: { create: value => value } };
   if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'en', t: { agent: { tenants: { detail } } } }) };
-  if (name === '@nestyk/ui/native') return { useMobileTheme: () => ({ theme: {} }), tokens: { colors: { danger: 'red', brand: { 700: 'orange' } } }, MobileButton: Box, MobileIcon: () => null, MobileFilterChip: () => null, MobileBottomSheet: Box, MobileInput: () => null, MobileStatusPill: ({ label }) => React.createElement(Text, {}, label) };
+  if (name === '@nestyk/ui/native') return { useMobileTheme: () => ({ theme: {} }), tokens: { colors: { danger: 'red', brand: { 700: 'orange' } } }, MobileButton: Box, MobileIcon: () => null, MobileFilterChip: () => null, MobileBottomSheet: ({ visible, children }) => visible ? React.createElement(Box, null, children) : null, MobileInput: () => null, MobileStatusPill: ({ label }) => React.createElement(Text, {}, label) };
   if (name === './TenantDetailParts') return { DetailCard: Box, DemoNotice: ({ text }) => React.createElement(Text, {}, text), ps: {} };
   if (name === './DesktopActions') return { DesktopActions: ({ children }) => React.createElement(React.Fragment, {}, children) };
   if (name.startsWith('../lib/')) return load(name + '.ts');
@@ -40,4 +40,23 @@ test('Agent still sees persisted unpaid and paid bills after the lease ends', ()
 test('empty billing without an active lease keeps the existing empty state', () => {
   const html = renderToStaticMarkup(React.createElement(TenantBillsBody, { billing: { ...billing, bills: [] }, leaseActive: false, demo: false, onReview() {} }));
   assert.match(html, /No active lease/);
+});
+
+test('S61: a fully credited bill hides late days and fee creation even if the API still reports days late', () => {
+  const row = { ...billing.bills[1], amount: 0, reservationCredit: { rent: 15000, credit: 15000 }, lateDays: 25 };
+  const render = (bill) => renderToStaticMarkup(React.createElement(TenantBillsBody, {
+    billing: { ...billing, bills: [bill] }, leaseActive: true, demo: false, onReview() {},
+  }));
+  const fullyCovered = render(row);
+  assert.match(fullyCovered, /statusPaid/);
+  assert.doesNotMatch(fullyCovered, /lateFeeDays|lateFeeCreate/);
+
+  const withOldFee = render({ ...row, lateFee: { documentNo: 'LF-OLD', amount: 300 } });
+  assert.doesNotMatch(withOldFee, /lateFeeDays|lateFeeCreate/);
+  assert.match(withOldFee, /LF-OLD/);
+  assert.match(withOldFee, /lateFeeView/);
+
+  const partiallyCovered = render({ ...row, amount: 2000, reservationCredit: { rent: 15000, credit: 13000 } });
+  assert.match(partiallyCovered, /lateFeeDays/);
+  assert.match(partiallyCovered, /lateFeeCreate/);
 });

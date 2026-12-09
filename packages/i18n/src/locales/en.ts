@@ -1215,6 +1215,7 @@ export const en: TranslationSchema = {
         lateFeeInvalidAmount: 'Enter the late fee amount',
         lateFeeInvalidDate: 'The due date must be YYYY-MM-DD and not before today',
         lateFeeCreateFailed: 'Could not issue the late fee invoice. Please try again.',
+        lateFeeZeroRent: 'There is no late fee when the net rent is zero.',
         notRenewing: 'Record as not renewing',
         notRenewingUndo: 'Undo not renewing',
         earlyEnd: 'End the lease early',
