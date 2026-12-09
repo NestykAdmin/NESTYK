@@ -1891,6 +1891,8 @@ export class AgentContractsService {
           data: {
             ...existing,
             ...agentSlip,
+            // S08 (QA dev 9 Dec 2026): when the booking fee was received, for the agent dashboard's activity.
+            ...(kind === "receipt" ? { receiptIssuedAt: new Date().toISOString() } : {}),
             financialDocuments: { ...financial, [kind]: data },
             documentFileNames: {
               ...((existing.documentFileNames as object) ?? {}),

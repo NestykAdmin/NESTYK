@@ -23,7 +23,7 @@ const viewing = (id, scheduledAt, status = 'scheduled', agent = 7, leadId = 1) =
 
 /** The external boundary is a read-only database. Evaluate the emitted ownership predicates. */
 function fixture(data = {}, failing = []) {
-  const sets = { RentRoomEntity: [], LeadEntity: [], LeadViewingEntity: [], TenantEntity: [], LeaseContractEntity: [], TenantBillEntity: [], ...data };
+  const sets = { RentRoomEntity: [], LeadEntity: [], LeadViewingEntity: [], TenantEntity: [], LeaseContractEntity: [], TenantBillEntity: [], AgentInvoiceEntity: [], ...data };
   const queries = [];
   const db = { getRepository(entity) {
     const denyWrite = () => assert.fail('dashboard must not mutate persisted data');
@@ -36,6 +36,12 @@ function fixture(data = {}, failing = []) {
       qb.andWhere = (sql, params) => { conditions.push(sql); Object.assign(parameters, params); return qb; };
       for (const method of ['orderBy', 'addOrderBy']) qb[method] = () => qb;
       qb.take = number => { limit = number; return qb; };
+      qb.addSelect = () => qb;
+      // S08: booking-fee receipts are read as raw jsonb fields (number and dates only) of the agent's reservations.
+      qb.getRawMany = async () => (await qb.getMany()).filter(row => row.receipt_url).map(row => ({
+        id: row.id, documentNo: row.data?.financialDocuments?.receipt?.documentNo ?? null,
+        issueDate: row.data?.financialDocuments?.receipt?.issueDate ?? null, issuedAt: row.data?.receiptIssuedAt ?? null,
+      }));
       qb.getMany = async () => {
         queries.push({ entity: entity.name, alias, conditions, parameters, fields, limit });
         if (failing.includes(entity.name)) throw new Error('unavailable source');
@@ -131,7 +137,8 @@ test('tenant stage and renewal work count tenants once and suppress ended stays 
   ] });
   const result = await f.service.getDashboard(7, now);
   assert.equal(result.clients.tenants, 3);
-  assert.equal(result.clients.draft, 2);
+  // S08 (QA dev 9 Dec 2026): tenants still signing up (drafts or out for signature), as the Tenants page counts them.
+  assert.equal(result.clients.draft, 3);
   // S08: the Signing tile counts the documents waiting for signatures, the same list it opens.
   assert.equal(result.clients.signing, 2);
   assert.equal(result.business.currentClients, 6);
@@ -222,19 +229,75 @@ test('read queries compile against real entity metadata with narrow projections 
     return { createQueryBuilder(alias) {
       const qb = repository.createQueryBuilder(alias);
       qb.getMany = async () => { queries.push(qb.getQueryAndParameters()); return []; };
+      qb.getRawMany = qb.getMany;
       return qb;
     } };
   } };
   const result = await new (dashboard())(readonlyDb).getDashboard(7, now);
   assert.equal(result.business.status, 'available');
-  assert.equal(queries.length, 6);
+  assert.equal(queries.length, 8);
   for (const [sql, parameters] of queries) {
     assert.match(sql, /^SELECT /);
     assert.deepEqual(parameters, [7]);
     assert.doesNotMatch(sql, /\b(?:LIMIT|OFFSET|INSERT|UPDATE|DELETE)\b/);
-    assert.doesNotMatch(sql, /"(?:phone|identity_number|data|party_snapshot|document_url|payment_slip_path|owner_signature_url)"/);
+    // S08: contract data is read only as the booking receipt's number and dates, never whole.
+    assert.doesNotMatch(sql.replace(/"c"\."data" (?:#>> '\{financialDocuments,receipt,(?:documentNo|issueDate)\}'|->> 'receiptIssuedAt')/g, ''), /"data"/);
+    assert.doesNotMatch(sql, /"(?:phone|identity_number|party_snapshot|document_url|payment_slip_path|owner_signature_url)"/);
   }
   const billsSql = queries.find(([sql]) => sql.includes('FROM "tenant_bills"'))[0];
   assert.match(billsSql, /"c"\."created_by_user_id" = \$1 OR "tenant"\."created_by_user_id" = \$1/);
   assert.match(billsSql, /COALESCE\("template"\."form_kind", "agreementType"\."form_kind"\) IN \('lease', 'renewal'\)/);
+});
+
+// S08 (QA dev 9 Dec 2026): Current tenants 8 but Draft 5 / Signing 0 against the Tenants page's «Signing contract 5»;
+// two «Contract sent» lines of one deal without document numbers; no payments received.
+test('S08: signing-up tenants match the Tenants page, cancelled deals drop out, current = signing up + renting', async () => {
+  const booked = (id, released) => ({ id, tenant_id: id, status: 'booked', booking_released_at: released ? at('2026-10-10T00:00:00Z') : null });
+  const f = fixture({
+    TenantEntity: [
+      { ...tenant(1), lead: booked(1, false) }, // drafts only
+      { ...tenant(2), lead: booked(2, false) }, // out for signature
+      { ...tenant(3), lead: booked(3, true) },  // deal cancelled, its reservation cancelled
+      { ...tenant(4), lead: booked(4, false) }, // renting
+      { ...tenant(5), lead: booked(5, false) }, // no document yet
+    ],
+    LeaseContractEntity: [
+      contract(1, 1, 'draft'), contract(2, 2, 'awaiting_signatures'), contract(3, 3, 'cancelled', { template: { form_kind: 'reservation' } }),
+      contract(4, 4, 'active'),
+    ],
+  });
+  const result = await f.service.getDashboard(7, now);
+  assert.equal(result.clients.draft, 3);
+  assert.equal(result.clients.signing, 1);
+  assert.equal(result.clients.tenants, 1);
+  assert.equal(result.business.currentClients, 4);
+  assert.equal(result.business.tenantsCount, 1);
+});
+
+test('S08: activity names each document and lists booking fee, rent and invoice receipts', async () => {
+  const f = fixture({
+    LeaseContractEntity: [
+      contract(1, 1, 'active', { contract_no: 'RS202600005', template: { form_kind: 'reservation' }, tenant_delivered_at: at('2026-10-21T09:00:00Z'),
+        receipt_url: 'receipt.pdf', data: { receiptIssuedAt: '2026-10-21T09:30:00.000Z', financialDocuments: { receipt: { documentNo: 'REC-RS202600005', issueDate: '2026-10-21' } } } }),
+      contract(2, 1, 'awaiting_signatures', { contract_no: 'LS202600004', owner_delivered_at: at('2026-10-21T10:00:00Z') }),
+      contract(3, 1, 'active', { contract_no: 'RS202600001', template: { form_kind: 'reservation' }, receipt_url: 'old.pdf',
+        data: { financialDocuments: { receipt: { documentNo: 'REC-RS202600001', issueDate: '2026-10-20' } } } }),
+    ],
+    TenantBillEntity: [bill(1, '10.00', 'paid', { paid_at: at('2026-10-21T12:00:00Z') })],
+    AgentInvoiceEntity: [
+      { ...dated, id: 5, created_by_user_id: 7, receipt_document_no: 'REC-DP0001', customer_name: 'Tenant 1', updated_at: at('2026-10-21T11:00:00Z') },
+      { ...dated, id: 6, created_by_user_id: 8, receipt_document_no: 'REC-OTHER', customer_name: 'Other', updated_at: at('2026-10-21T11:30:00Z') },
+    ],
+  });
+  const result = await f.service.getDashboard(7, now);
+  assert.deepEqual(result.activity.items.map(item => [item.kind, item.subject, item.at]), [
+    ['payment_recorded', 'Tenant 1 · 2026-10', '2026-10-21T12:00:00.000Z'],
+    ['payment_recorded', 'REC-DP0001 · Tenant 1', '2026-10-21T11:00:00.000Z'],
+    ['contract_sent', 'LS202600004 · Project 1', '2026-10-21T10:00:00.000Z'],
+    ['payment_recorded', 'REC-RS202600005 · Project 1', '2026-10-21T09:30:00.000Z'],
+    ['contract_sent', 'RS202600005 · Project 1', '2026-10-21T09:00:00.000Z'],
+    // A receipt issued before its time was kept: midday of its issue date (Bangkok).
+    ['payment_recorded', 'REC-RS202600001 · Project 1', '2026-10-20T05:00:00.000Z'],
+  ]);
+  assert.equal(result.activity.status, 'available');
 });

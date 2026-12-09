@@ -8,6 +8,7 @@ import { TenantEntity } from '../../entities/tenant.entity';
 import { LeaseContractEntity } from '../../entities/lease-contract.entity';
 import { DealOfferEntity } from '../../entities/deal-offer.entity';
 import { TenantBillEntity } from '../../entities/tenant-bill.entity';
+import { AgentInvoiceEntity } from '../../entities/agent-invoice.entity';
 import { roomDealStatuses } from '../rooms/room-deal-status';
 import { roomRowScopeSql, tenantScopeSql, userIdOf, type DealActor } from '../deal-scope';
 
@@ -21,6 +22,8 @@ const dateKey = (at: Date) => new Intl.DateTimeFormat('en-CA', {
 }).format(at);
 const iso = (value: Date) => new Date(value).toISOString();
 const dayNumber = (key: string) => Date.parse(`${key.slice(0, 10)}T00:00:00Z`) / DAY_MS;
+/** S08 (QA dev 9 Dec 2026): a document number first, so two documents of one deal read apart. */
+const titled = (...parts: Array<string | null | undefined>) => parts.map(part => part?.trim()).filter(Boolean).join(' · ');
 
 /** Sum database numeric values as integer cents; do not accumulate binary currency fractions. */
 function moneyTotal(rows: TenantBillEntity[]): number {
@@ -87,7 +90,9 @@ export class AgentDashboardService {
 
   private tenants(agentId: DealActor | number) {
     return this.db.getRepository(TenantEntity).createQueryBuilder('tenant')
-      .select(['tenant.id', 'tenant.name'])
+      // S08: the deal's booking, to leave out a tenant whose deal was cancelled (the Tenants page's «cancelled»).
+      .leftJoin('tenant.lead', 'lead')
+      .select(['tenant.id', 'tenant.name', 'lead.id', 'lead.tenant_id', 'lead.status', 'lead.booking_released_at'])
       .where(tenantScopeSql(agentId, 'tenant').sql, tenantScopeSql(agentId, 'tenant').params).getMany();
   }
 
@@ -95,7 +100,7 @@ export class AgentDashboardService {
     return this.db.getRepository(LeaseContractEntity).createQueryBuilder('c')
       .leftJoin('c.template', 'template').leftJoin('c.agreement_type', 'agreementType')
       .leftJoin('c.rent_room', 'room').leftJoin('room.property', 'property')
-      .select(['c.id', 'c.tenant_id', 'c.lead_id', 'c.rent_room_id', 'c.status', 'c.start_date', 'c.end_date', 'c.previous_agreement_id',
+      .select(['c.id', 'c.contract_no', 'c.tenant_id', 'c.lead_id', 'c.rent_room_id', 'c.status', 'c.start_date', 'c.end_date', 'c.previous_agreement_id',
         'c.owner_delivered_at', 'c.tenant_delivered_at', 'template.id', 'template.form_kind',
         'agreementType.id', 'agreementType.form_kind', 'room.id', 'room.listing_title', 'property.id', 'property.name'])
       .where(roomRowScopeSql(agentId, 'c').sql, roomRowScopeSql(agentId, 'c').params).getMany();
@@ -111,14 +116,34 @@ export class AgentDashboardService {
       .andWhere("COALESCE(template.form_kind, agreementType.form_kind) IN ('lease', 'renewal')").getMany();
   }
 
+  /** S08: booking-fee receipts of reservations, reading only the receipt's number and dates out of the contract data. */
+  private bookingReceipts(agentId: DealActor | number): Promise<{ id: number; documentNo: string | null; issueDate: string | null; issuedAt: string | null }[]> {
+    return this.db.getRepository(LeaseContractEntity).createQueryBuilder('c')
+      .select('c.id', 'id')
+      .addSelect("c.data #>> '{financialDocuments,receipt,documentNo}'", 'documentNo')
+      .addSelect("c.data #>> '{financialDocuments,receipt,issueDate}'", 'issueDate')
+      .addSelect("c.data ->> 'receiptIssuedAt'", 'issuedAt')
+      .where(roomRowScopeSql(agentId, 'c').sql, roomRowScopeSql(agentId, 'c').params)
+      .andWhere('c.receipt_url IS NOT NULL').getRawMany();
+  }
+
+  /** S08: receipts the agent issued for deposits, late fees and other invoices (payments received). */
+  private receipts(agentId: DealActor | number) {
+    return this.db.getRepository(AgentInvoiceEntity).createQueryBuilder('inv')
+      .select(['inv.id', 'inv.receipt_document_no', 'inv.customer_name', 'inv.updated_at'])
+      .where('inv.created_by_user_id = :agentId', { agentId: userIdOf(agentId) })
+      .andWhere('inv.receipt_document_no IS NOT NULL').getMany();
+  }
+
   async getDashboard(agentId: DealActor | number, now = new Date()): Promise<AgentDashboardData> {
     const today = dateKey(now);
     const [year, month] = today.split('-').map(Number);
     const dayStart = Date.parse(`${today}T00:00:00+07:00`);
     const period = today.slice(0, 7);
     // Sources fail independently. A failed query must never masquerade as an available empty section.
-    const [roomResult, leadResult, viewingResult, tenantResult, contractResult, billResult] = await Promise.allSettled([
+    const [roomResult, leadResult, viewingResult, tenantResult, contractResult, billResult, receiptResult, bookingReceiptResult] = await Promise.allSettled([
       this.rooms(agentId, today), this.leads(agentId), this.viewings(agentId), this.tenants(agentId), this.contracts(agentId), this.bills(agentId),
+      this.receipts(agentId), this.bookingReceipts(agentId),
     ]);
     const rooms = roomResult.status === 'fulfilled' ? roomResult.value : [];
     const leads = leadResult.status === 'fulfilled' ? leadResult.value : [];
@@ -126,6 +151,8 @@ export class AgentDashboardService {
     const tenants = tenantResult.status === 'fulfilled' ? tenantResult.value : [];
     const contracts = contractResult.status === 'fulfilled' ? contractResult.value : [];
     const bills = billResult.status === 'fulfilled' ? billResult.value : [];
+    const receipts = receiptResult.status === 'fulfilled' ? receiptResult.value : [];
+    const bookingReceipts = new Map((bookingReceiptResult.status === 'fulfilled' ? bookingReceiptResult.value : []).map(row => [Number(row.id), row]));
     const sectionStatus = (...results: PromiseSettledResult<unknown>[]): 'available' | 'error' =>
       results.every(result => result.status === 'fulfilled') ? 'available' : 'error';
     const inventoryStatus = sectionStatus(roomResult);
@@ -134,8 +161,8 @@ export class AgentDashboardService {
     const futureViewingLeads = new Set(viewings.filter(viewing => viewing.status === 'scheduled' && new Date(viewing.scheduled_at).getTime() > now.getTime()).map(viewing => viewing.lead_id));
     const followUps = openLeads.filter(lead => !futureViewingLeads.has(lead.id));
     const available = rooms.filter(room => room.dealStatus === 'available').length;
-    let draft = 0;
-    let signingTenants = 0;
+    // S08 (QA dev 9 Dec 2026): tenants still being signed up, counted as the Tenants page's «Signing contract» chip.
+    let inProgress = 0;
     let active = 0;
     const renewals: NonNullable<AgentDashboardData['clients']['renewal']>[] = [];
     const leadIds = [...new Set(contracts.map((c) => c.lead_id).filter((id) => id != null))];
@@ -163,8 +190,10 @@ export class AgentDashboardService {
       } else {
         const pending = documents.filter(c => !SETTLED.has(c.status));
         if ((lease?.status === 'expired' || lease?.status === 'terminated') && !pending.length) continue;
-        if (pending.some(c => c.status !== 'draft')) signingTenants++;
-        else draft++;
+        // Q13: a cancelled deal (its booking released) with nothing in progress is «cancelled» there, not signing.
+        const released = tenant.lead?.tenant_id === tenant.id && tenant.lead.status === 'booked' && tenant.lead.booking_released_at != null;
+        if (released && !pending.length) continue;
+        inProgress++;
       }
     }
     renewals.sort((a, b) => a.daysLeft - b.daysLeft || a.id.localeCompare(b.id));
@@ -189,18 +218,26 @@ export class AgentDashboardService {
     };
     for (const lead of leads) event(`lead-${lead.id}`, 'lead_added', lead.name, lead.created_at, { type: 'tab', tab: 'listingLead' });
     for (const contract of contracts) {
-      const subject = contract.rent_room?.property?.name || contract.rent_room?.listing_title || '';
-      // S08: one "contract sent" per contract (its latest delivery), not one per party.
+      const place = contract.rent_room?.property?.name || contract.rent_room?.listing_title || '';
+      // S08: one "document sent" per document (its latest delivery), not one per party, with its number.
       const sent = [contract.owner_delivered_at, contract.tenant_delivered_at].filter((at): at is Date => !!at)
         .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
-      event(`contract-${contract.id}-sent`, 'contract_sent', subject, sent, { type: 'tab', tab: 'clients' });
+      event(`contract-${contract.id}-sent`, 'contract_sent', titled(contract.contract_no, place), sent, { type: 'tab', tab: 'clients' });
+      // S08: the booking fee received (its receipt), at the moment the receipt was issued.
+      // Receipts issued before that moment was kept fall back to midday (Bangkok) of their issue date.
+      const receipt = bookingReceipts.get(contract.id);
+      const paidOn = receipt?.issuedAt ? new Date(receipt.issuedAt)
+        : receipt?.issueDate ? new Date(`${receipt.issueDate}T12:00:00+07:00`) : null;
+      if (paidOn && !Number.isNaN(paidOn.getTime()))
+        event(`contract-${contract.id}-receipt`, 'payment_recorded', titled(receipt?.documentNo, place), paidOn, { type: 'tab', tab: 'clients' });
     }
-    for (const bill of bills) if (bill.status === 'paid') event(`bill-${bill.id}`, 'payment_recorded', bill.tenant?.name || '', bill.paid_at, { type: 'tab', tab: 'clients' });
+    for (const bill of bills) if (bill.status === 'paid') event(`bill-${bill.id}`, 'payment_recorded', titled(bill.tenant?.name, bill.period), bill.paid_at, { type: 'tab', tab: 'clients' });
+    for (const invoice of receipts) event(`invoice-${invoice.id}-receipt`, 'payment_recorded', titled(invoice.receipt_document_no, invoice.customer_name), invoice.updated_at, { type: 'tab', tab: 'clients' });
     activity.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
     return {
       generatedAt: now.toISOString(),
       business: { status: sectionStatus(roomResult, leadResult, tenantResult, contractResult), availableListings: available,
-        totalListings: rooms.length, openLeads: openLeads.length, currentClients: draft + signingTenants + active,
+        totalListings: rooms.length, openLeads: openLeads.length, currentClients: inProgress + active,
         tenantsCount: active, commissionPending: 0, currency: 'THB' },
       actionRequired: { status: sectionStatus(leadResult, viewingResult, tenantResult, contractResult, billResult), items: actionItems },
       schedule: { status: sectionStatus(viewingResult), items: viewings
@@ -220,12 +257,13 @@ export class AgentDashboardService {
           availability: room.dealStatus === 'available' ? 'available' : 'unavailable',
           visibility: room.visibility === 'published' ? 'published' : 'private',
         })) },
-      clients: { status: clientsStatus, draft, signing, tenants: active, renewal: renewals[0] ?? null },
+      // S08: `draft` = tenants signing up (the Tenants page chip), `signing` = documents waiting for signatures.
+      clients: { status: clientsStatus, draft: inProgress, signing, tenants: active, renewal: renewals[0] ?? null },
       rent: { status: sectionStatus(billResult), periodYear: year, periodMonth: month,
         totalDue: moneyTotal(monthBills), received: moneyTotal(monthBills.filter(b => b.status === 'paid')),
         overdue: moneyTotal(monthBills.filter(b => b.status !== 'paid' && today > b.grace_until)), currency: 'THB' },
       commission: { status: 'not_configured', periodYear: year, periodMonth: month, total: 0, received: 0, pending: 0, currency: 'THB' },
-      activity: { status: sectionStatus(leadResult, contractResult, billResult), items: activity.slice(0, 8) },
+      activity: { status: sectionStatus(leadResult, contractResult, billResult, receiptResult, bookingReceiptResult), items: activity.slice(0, 8) },
     };
   }
 }
