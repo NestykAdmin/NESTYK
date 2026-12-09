@@ -24,7 +24,7 @@ function load(filename) {
   const localRequire = (name) => {
     if (name.endsWith('.css')) return {};
     if (stubs[name]) return stubs[name];
-    if (name === 'react') return { ...React, useEffect() {}, useMemo: (fn) => fn(), useRef: () => ({ current: null }), useState(initial) {
+    if (name === 'react') return { ...React, useContext: (ctx) => ctx._currentValue, useEffect() {}, useMemo: (fn) => fn(), useRef: () => ({ current: null }), useState(initial) {
       const index = cursor++;
       if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
       return [state[index], (value) => { state[index] = value; }];

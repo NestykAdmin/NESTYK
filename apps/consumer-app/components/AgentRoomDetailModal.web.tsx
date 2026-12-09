@@ -15,6 +15,7 @@ import { localizedError, useLocale } from "@nestyk/i18n";
 import { RoomListingDialog } from "./RoomListingDialog";
 import { useAgentRoomListingActions } from "./useAgentRoomListingActions";
 import { AgentRoomEditor } from "./AgentRoomEditor";
+import { useStatusPalette } from "./agent-web/ui/StatusPalette";
 import {
   fetchAgentRoom,
   createRoomShareLink,
@@ -127,6 +128,10 @@ export function AgentRoomDetailModal({
 
   // React Native Web owns the overlay stack so its share sheet can open above this page.
   const photoEscape = useRef(false);
+  // C4 (Mos 9 Dec 2026): the window is outside the shell's <main>, so it carries the agent role itself; the palette
+  // comes from the shell (agent = "c4") through the Modal portal. Other roles keep the v1.2 look. The customer preview
+  // drops it (review R1) so it looks like the public share page the customer gets.
+  const c4 = useStatusPalette() === "c4";
   return (
     <Modal
       visible={roomId !== null}
@@ -144,6 +149,7 @@ export function AgentRoomDetailModal({
       <div className="ard-modal-backdrop">
         <section
           className="aw-shell ard-dialog"
+          data-role={c4 && !sharePreviewing ? "agent" : undefined}
           data-theme={theme.mode}
           onKeyDownCapture={(event) => {
             if (

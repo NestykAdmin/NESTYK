@@ -12,11 +12,14 @@ import {
 } from "../../lib/tenant-work";
 import { initials } from "../TenantDetailHub";
 import { WORK_TONE } from "../TenantWorkBody";
-import { WebState, WebTable, type WebTableColumn } from "./ui";
+import { StatusBadge, StatusFilterChip, WebState, WebTable, useStatusPalette, type StatusIntent, type WebTableColumn } from "./ui";
 import type { TenantDirectoryTableProps } from "./TenantDirectoryTable.types";
 import "./agent-rooms.css";
 import "./agent-leads.css";
 import "./agent-tenants.css";
+
+/** C4 chips (agent web): All slate, signing blue, active green, like the badges they filter. */
+const FILTER_INTENT: Record<TenantDirectoryFilter, StatusIntent> = { all: "neutral", signing: "prog", active: "done" };
 
 /**
  * Agent web "All tenants" tab (W3, Mos 5 Nov 2026): search, the same status chips, then one table per project.
@@ -28,6 +31,8 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
   const l = c.list;
   const web = l.web;
   const { theme } = useMobileTheme();
+  // C4 (Mos, 8 Dec 2026): agent web only; admin opens the same table and keeps the app pill and chip.
+  const c4 = useStatusPalette() === "c4";
   const fmt = billFormatters(locale);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
@@ -47,24 +52,25 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
   ];
 
   // Same rules and words as TenantDirectoryBody.status.
-  const status = (tenant: AgentTenant): { label: string; tone: MobileStatusPillTone } => {
+  const status = (tenant: AgentTenant): { label: string; tone: MobileStatusPillTone; intent: StatusIntent } => {
     const kind = tenantListStatus(tenant, items);
-    if (kind === "slip") return { label: l.pillSlip, tone: WORK_TONE.slip };
+    if (kind === "slip") return { label: l.pillSlip, tone: WORK_TONE.slip, intent: "attn" };
     if (kind === "signing") {
       const signed = items.some(
         (item) => item.kind === "signing" && item.tenant.id === tenant.id && item.contract.status === "awaiting_agent_review",
       );
-      return { label: signed ? l.pillConfirm : l.tileSigning, tone: WORK_TONE.signing };
+      return { label: signed ? l.pillConfirm : l.tileSigning, tone: WORK_TONE.signing, intent: signed ? "done" : "prog" };
     }
     if (kind === "renewal") {
       const renewal = items.find((item) => item.kind === "renewal" && item.tenant.id === tenant.id);
       const days = renewal?.kind === "renewal" ? renewal.daysLeft : 0;
-      return { label: days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)), tone: WORK_TONE.renewal };
+      // Past the end (days < 0) reads "late", as in the to-do list; it never shows negative days (bug, Mos 9 Dec 2026).
+      return { label: days < 0 ? l.pillRenewalLate : days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)), tone: WORK_TONE.renewal, intent: days < 0 ? "crit" : "neutral" };
     }
-    if (kind === "active") return { label: l.pillActive, tone: STATUS_PILL_TONES.green };
-    if (kind === "ended") return { label: l.pillEnded, tone: STATUS_PILL_TONES.slate };
-    if (kind === "cancelled") return { label: l.pillCancelled, tone: STATUS_PILL_TONES.slate };
-    return { label: l.pillSigningContract, tone: STATUS_PILL_TONES.slate };
+    if (kind === "active") return { label: l.pillActive, tone: STATUS_PILL_TONES.green, intent: "done" };
+    if (kind === "ended") return { label: l.pillEnded, tone: STATUS_PILL_TONES.slate, intent: "neutral" };
+    if (kind === "cancelled") return { label: l.pillCancelled, tone: STATUS_PILL_TONES.slate, intent: "neutral" };
+    return { label: l.pillSigningContract, tone: STATUS_PILL_TONES.slate, intent: "prog" };
   };
 
   const toggle = (property: string) =>
@@ -115,7 +121,7 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
       width: "200px",
       cell: (tenant) => {
         const pill = status(tenant);
-        return <MobileStatusPill label={pill.label} tone={pill.tone} />;
+        return c4 ? <StatusBadge label={pill.label} intent={pill.intent} /> : <MobileStatusPill label={pill.label} tone={pill.tone} />;
       },
     },
   ];
@@ -135,15 +141,27 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
           />
         </label>
         <div className="awl-status-row" role="group" aria-label={web.colStatus}>
-          {filters.map((item) => (
-            <MobileFilterChip
-              key={item.key}
-              label={item.label}
-              count={loading ? "–" : tenants.filter((tenant) => matchesFilter(tenant, item.key)).length}
-              selected={filter === item.key}
-              onPress={() => onFilterChange(item.key)}
-            />
-          ))}
+          {filters.map((item) => {
+            const count = loading ? "–" : tenants.filter((tenant) => matchesFilter(tenant, item.key)).length;
+            return c4 ? (
+              <StatusFilterChip
+                key={item.key}
+                label={item.label}
+                count={count}
+                selected={filter === item.key}
+                onPress={() => onFilterChange(item.key)}
+                intent={FILTER_INTENT[item.key]}
+              />
+            ) : (
+              <MobileFilterChip
+                key={item.key}
+                label={item.label}
+                count={count}
+                selected={filter === item.key}
+                onPress={() => onFilterChange(item.key)}
+              />
+            );
+          })}
         </div>
         <span className="awr-count" aria-live="polite">
           {loading ? " " : l.showing.replace("{shown}", String(visible.length)).replace("{total}", String(tenants.length))}

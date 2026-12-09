@@ -55,6 +55,11 @@
   --aw-info: #1e3a8a;
   --aw-info-soft: #eff6ff;
   --aw-info-line: #bfdbfe;
+  /* C4 (8 Dec 2026): button / card / link roles. Defaults keep the v1.2 look; the agent shell overrides them below. */
+  --aw-primary: var(--aw-brand);
+  --aw-primary-hover: var(--aw-brand-hover);
+  --aw-on-primary: var(--aw-on-brand);
+  --aw-link: var(--aw-ink);
 }
 [data-theme="dark"] {
   --aw-brand-hover: #fbc740;
@@ -259,4 +264,733 @@
 @media (prefers-reduced-motion: reduce) {
   .awu-skeleton-bar { animation: none; }
   .awu-sort-icon { transition: none; }
+}
+
+/* ===== Design C4 (Mos, 8 Dec 2026), round 1 "shared base": agent role only =====
+   C3's colour cues on C1's lift: emerald role primary, raised white secondary, cards with a line and a two-layer
+   shadow (radius 12), a deeper pop-over shadow. admin / self_owner keep v1.2 (no rule here matches them).
+   Canvas: "NESTYK Agent Web — ดีไซน์ C4 ทุกหน้า". Tests: components/agent-web-c4.test.cjs */
+.aw-shell[data-role="agent"] {
+  --aw-primary: #065f46;
+  --aw-primary-hover: #054d39;
+  --aw-on-primary: #ffffff;
+  --aw-link: #065f46;
+  --aw-card-line: #dfe5ee;
+  --aw-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 20px -6px rgba(16, 24, 40, 0.1);
+  --aw-card-shadow-hover: 0 2px 4px rgba(16, 24, 40, 0.08), 0 12px 28px -8px rgba(16, 24, 40, 0.16);
+  --aw-pop-shadow: 0 12px 32px -8px rgba(16, 24, 40, 0.22), 0 2px 6px rgba(16, 24, 40, 0.08);
+  --aw-btn-bg: #ffffff;
+  --aw-btn-hover: #f8fafc;
+  --aw-btn-line: #d5dce6;
+  --aw-btn-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  --aw-field-line: #cbd5e1;
+  --aw-field-bg: #ffffff;
+  --aw-primary-soft: #ecfdf5;
+  --aw-focus-ring: rgba(6, 95, 70, 0.18);
+  --aw-row-selected: #f1f5f9;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] {
+  --aw-primary: #0f7a57;
+  --aw-primary-hover: #0c6a4b;
+  --aw-on-primary: #ffffff;
+  --aw-link: #6ee7b7;
+  --aw-card-line: #4a4545;
+  --aw-card-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  --aw-card-shadow-hover: 0 8px 20px -6px rgba(0, 0, 0, 0.5);
+  --aw-pop-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+  --aw-btn-bg: #3a3535;
+  --aw-btn-hover: #433d3d;
+  --aw-btn-line: #575151;
+  --aw-btn-shadow: none;
+  --aw-field-line: #575151;
+  --aw-field-bg: #262222;
+  --aw-primary-soft: rgba(15, 122, 87, 0.22);
+  --aw-focus-ring: rgba(110, 231, 183, 0.25);
+  --aw-row-selected: #3a3535;
+}
+/* Cards: line + radius 12 + two-layer shadow. Layout and padding stay as each page sets them. */
+.aw-shell[data-role="agent"] .awu-card, .aw-shell[data-role="agent"] .aov-kpi, .aw-shell[data-role="agent"] .aov-panel, .aw-shell[data-role="agent"] .awr-table-card, .aw-shell[data-role="agent"] .awr-card, .aw-shell[data-role="agent"] .awtc-card, .aw-shell[data-role="agent"] .awtc-rail, .aw-shell[data-role="agent"] .awt-tile, .aw-shell[data-role="agent"] .awt-detail-side, .aw-shell[data-role="agent"] .awc-card, .aw-shell[data-role="agent"] .aw-settings-card {
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  box-shadow: var(--aw-card-shadow);
+}
+/* The card rule above outranks each page's own states, so they are restated here. */
+.aw-shell[data-role="agent"] button.aov-kpi:hover, .aw-shell[data-role="agent"] button.awr-card:hover {
+  border-color: var(--aw-btn-line);
+  box-shadow: var(--aw-card-shadow-hover);
+}
+.aw-shell[data-role="agent"] .awt-tile:hover:not(:disabled) {
+  border-color: var(--aw-brand-text);
+}
+.aw-shell[data-role="agent"] .awt-tile.is-selected, .aw-shell[data-role="agent"] .awt-tile.is-selected:hover:not(:disabled) {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+/* Calendar dots carry the light dot inline; in dark mode use the dark pill dots (appt keeps its yellow dot). */
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="attn"] { background: #F59E0B !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="prog"] { background: #60A5FA !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="done"] { background: #22C55E !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="neutral"] { background: #94A3B8 !important; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-dot[data-intent="crit"] { background: #F87171 !important; }
+/* Menus, dialogs, the account and notification pop-overs */
+.aw-shell[data-role="agent"] .awu-menu-list, .aw-shell[data-role="agent"] .awu-dialog, .aw-shell[data-role="agent"] .aw-account-popover, .aw-shell[data-role="agent"] .aw-notifications {
+  box-shadow: var(--aw-pop-shadow);
+}
+/* Buttons: 40px, semibold. Primary = role emerald; secondary = raised white. The confirm dialog's red delete is unchanged. */
+.aw-shell[data-role="agent"] .awu-btn, .aw-shell[data-role="agent"] .aw-button {
+  min-height: 40px;
+  font-family: "NotoSansThai_600SemiBold", sans-serif;
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awu-btn-primary, .aw-shell[data-role="agent"] .aw-button-primary {
+  border-color: transparent;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary) !important;
+}
+.aw-shell[data-role="agent"] .awu-btn-primary:hover, .aw-shell[data-role="agent"] .aw-button-primary:hover {
+  background: var(--aw-primary-hover);
+}
+.aw-shell[data-role="agent"] .awu-btn:not(.awu-btn-primary), .aw-shell[data-role="agent"] .aw-button-secondary {
+  background: var(--aw-btn-bg);
+  border-color: var(--aw-btn-line);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awu-btn:not(.awu-btn-primary):hover, .aw-shell[data-role="agent"] .aw-button-secondary:hover {
+  background: var(--aw-btn-hover);
+}
+
+/* ===== C4 round 3 (8 Dec 2026): Listing /agent/rooms; the leads and tenants pages share these classes =====
+   Fields get the firmer field line and a role-colour focus; things the user chose in the page (view switch, filters
+   on, filter chips, current page) take the role colour. The left menu keeps the brand yellow. */
+.aw-shell[data-role="agent"] .awr-search, .aw-shell[data-role="agent"] .awr-status-select select, .aw-shell[data-role="agent"] .awr-sort-select select, .aw-shell[data-role="agent"] .awr-field select, .aw-shell[data-role="agent"] .awr-price-row input {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awr-search:focus-within, .aw-shell[data-role="agent"] .awr-status-select select:focus, .aw-shell[data-role="agent"] .awr-sort-select select:focus, .aw-shell[data-role="agent"] .awr-field select:focus, .aw-shell[data-role="agent"] .awr-price-row input:focus {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+}
+/* Keep the price error visible: the field rules above outrank agent-rooms.css's own invalid style. */
+.aw-shell[data-role="agent"] .awr-price-row input[aria-invalid="true"], .aw-shell[data-role="agent"] .awr-price-row input[aria-invalid="true"]:focus {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awr-view {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awr-view-btn.is-active {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+/* Same specificity as the round-1 secondary :hover rule (0,5,0): it wins by coming later; the :hover twin keeps the look. */
+.aw-shell[data-role="agent"] .awu-btn.awr-filter-btn.is-on, .aw-shell[data-role="agent"] .awu-btn.awr-filter-btn.is-on:hover {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .awr-filter-count {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awr-chip {
+  border-color: transparent;
+  background: var(--aw-primary-soft);
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .awr-page-btn {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-bg);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awr-page-btn:not(.is-current):hover:not(:disabled) {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awr-page-btn.is-current {
+  border-color: transparent;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awu-table tr.is-selected td {
+  background: var(--aw-row-selected);
+}
+.aw-shell[data-role="agent"] .awu-table tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+
+/* ===== C4 (Mos, 8 Dec 2026, option ก): one create control in the top bar =====
+   On rooms / leads / tenants: an emerald split button, the page's create + ▾ for the other two. 38px to sit in the pill bar. */
+.aw-shell[data-role="agent"] .aw-create-split {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+}
+.aw-shell[data-role="agent"] .aw-create-main, .aw-shell[data-role="agent"] .aw-create-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  min-height: 38px;
+  border: 0;
+  background: var(--aw-primary);
+  color: var(--aw-on-primary) !important;
+}
+.aw-shell[data-role="agent"] .aw-create-main:not(:disabled), .aw-shell[data-role="agent"] .aw-create-more {
+  cursor: pointer;
+}
+.aw-shell[data-role="agent"] .aw-create-main {
+  gap: var(--aw-s2);
+  padding: 0 var(--aw-s3) 0 var(--aw-s4);
+  border-radius: 999px 0 0 999px;
+  font-size: var(--aw-t-body) !important;
+}
+.aw-shell[data-role="agent"] .aw-create-more {
+  width: 36px;
+  padding: 0 var(--aw-s2) 0 6px;
+  border-radius: 0 999px 999px 0;
+}
+.aw-shell[data-role="agent"] .aw-create-main:hover:not(:disabled), .aw-shell[data-role="agent"] .aw-create-more:hover, .aw-shell[data-role="agent"] .aw-create-more[aria-expanded="true"] {
+  background: var(--aw-primary-hover);
+}
+/* Under 1024px the main button shows only its + icon, so the page title in the top bar keeps its room. */
+@media (max-width: 1023px) {
+  .aw-shell[data-role="agent"] .aw-create-main .aw-create-label {
+    display: none;
+  }
+  .aw-shell[data-role="agent"] .aw-create-main {
+    padding: 0 var(--aw-s2) 0 var(--aw-s3);
+  }
+}
+
+/* ===== C4 (Mos, 8 Dec 2026): create tenant /agent/clients/new (W4) =====
+   Emerald progress and done steps, the current step like a selected row (grey + yellow bar), firmer fields with an
+   emerald focus, lists in one card with lines between rows. Admin books from a deal on the same page and keeps v1.2. */
+.aw-shell[data-role="agent"] .awtc-bar > span {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .awtc-step.is-current {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+.aw-shell[data-role="agent"] .awtc-step.is-current .awtc-step-n {
+  border-color: #f8b615;
+  background: var(--aw-brand-soft);
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awtc-step-done .awtc-step-n {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awtc-step-change {
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .awtc-input, .aw-shell[data-role="agent"] .awtc-search {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awtc-input:focus-visible, .aw-shell[data-role="agent"] .awtc-search:focus-within {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+  outline: 2px solid transparent;
+}
+.aw-shell[data-role="agent"] .awtc-search .awtc-input, .aw-shell[data-role="agent"] .awtc-search .awtc-input:focus-visible {
+  background: transparent;
+  box-shadow: none;
+}
+/* Keep errors visible: the field rules above and the round 1 card rule outrank agent-tenant-create.css. */
+.aw-shell[data-role="agent"] .awtc-input.is-bad, .aw-shell[data-role="agent"] .awtc-input.is-bad:focus-visible {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awtc-card.is-bad {
+  border-color: var(--aw-danger);
+}
+.aw-shell[data-role="agent"] .awtc-wait {
+  color: #92400e;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awtc-wait {
+  color: #fcd34d;
+}
+.aw-shell[data-role="agent"] .awtc-dialog {
+  box-shadow: var(--aw-pop-shadow);
+}
+/* Lists: one card; the rows run edge to edge with a line between them. */
+.aw-shell[data-role="agent"] .awtc-list {
+  padding: var(--aw-s4);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  background: var(--aw-surface);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awtc-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--aw-s2);
+}
+.aw-shell[data-role="agent"] .awtc-list-head h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-size: var(--aw-t-title);
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awtc-list-head small {
+  color: var(--aw-muted);
+  font-size: var(--aw-t-small);
+}
+.aw-shell[data-role="agent"] .awtc-rows {
+  gap: 0;
+  margin: var(--aw-s2) calc(-1 * var(--aw-s4)) 0;
+  border-top: 1px solid var(--aw-card-line);
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick {
+  border: 0;
+  border-bottom: 1px solid var(--aw-card-line);
+  border-radius: 0;
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick:hover:not(:disabled) {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick:focus-visible {
+  outline-color: var(--aw-link);
+  outline-offset: -2px;
+}
+/* After the hover rule: hovering the picked row keeps it picked. */
+.aw-shell[data-role="agent"] .awtc-rows .awtc-pick.is-on, .aw-shell[data-role="agent"] .awtc-rows .awtc-pick.is-on:hover:not(:disabled) {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+/* Step 3: customer + room summary on top; "next step" sits under the steps in the right column (see .awtc-side). */
+.aw-shell[data-role="agent"] .awtc-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--aw-s3);
+}
+.aw-shell[data-role="agent"] .awtc-summary-tile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--aw-s3);
+  padding: var(--aw-s3);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 10px;
+}
+.aw-shell[data-role="agent"] .awtc-summary-v {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: var(--aw-t-body);
+}
+.aw-shell[data-role="agent"] .awtc-summary-v small {
+  color: var(--aw-muted);
+  font-size: var(--aw-t-caption);
+}
+.aw-shell[data-role="agent"] .awtc-summary-v b {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aw-shell[data-role="agent"] .awtc-nat {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 140px;
+  flex: 0 1 auto;
+  overflow: hidden;
+  border-radius: 999px;
+}
+/* Create pages keep side boxes on the right (Mos 9 Dec 2026): the form on the left; the steps and "next step" share
+   one right column. The steps come first in the page, so they sit on top when the screen is narrow. */
+.aw-shell[data-role="agent"] .awtc-layout {
+  grid-template-columns: minmax(0, 1fr) 264px;
+}
+.aw-shell[data-role="agent"] .awtc-side {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: var(--aw-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s4);
+  min-width: 0;
+}
+.aw-shell[data-role="agent"] .awtc-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.aw-shell[data-role="agent"] .awtc-side > .awtc-rail {
+  position: static;
+}
+.aw-shell[data-role="agent"] .awtc-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s2);
+  padding: var(--aw-s4);
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  background: var(--aw-surface);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awtc-after h2 {
+  margin: 0;
+  color: var(--aw-ink);
+  font-size: var(--aw-t-title);
+  font-weight: 600;
+}
+/* Narrow (same widths as agent-tenant-create.css puts the steps in a row on top): one column, "next step" hidden. */
+@media (max-width: 1100px) {
+  .aw-shell[data-role="agent"] .awtc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aw-shell[data-role="agent"] .awtc-side, .aw-shell[data-role="agent"] .awtc-main {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .aw-shell[data-role="agent"] .awtc-side {
+    position: static;
+  }
+  .aw-shell[data-role="agent"] .awtc-after {
+    display: none;
+  }
+}
+@media (max-width: 1279px) {
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-side, .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-main {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-side {
+    position: static;
+  }
+  .aw-shell[data-role="agent"]:not(.aw-collapsed) .awtc-after {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .aw-shell[data-role="agent"] .awtc-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ===== C4 (Mos, 8 Dec 2026): tenants /agent/clients =====
+   "To do" tiles and rows carry an urgency bar like the dashboard (amber act, blue waiting, green ready, slate later,
+   red late); the icon chip takes the same intent. The tenant page menu marks the open section like a selected row.
+   Admin opens the same tables: these rules and the data-intent attributes are agent only. */
+.aw-shell[data-role="agent"] .awt-tile[data-intent="attn"], .aw-shell[data-role="agent"] .awt-work[data-intent="attn"] { --awt-bar: #d97706; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="prog"], .aw-shell[data-role="agent"] .awt-work[data-intent="prog"] { --awt-bar: #2563eb; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="done"], .aw-shell[data-role="agent"] .awt-work[data-intent="done"] { --awt-bar: #16a34a; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="neutral"], .aw-shell[data-role="agent"] .awt-work[data-intent="neutral"] { --awt-bar: #94a3b8; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="crit"], .aw-shell[data-role="agent"] .awt-work[data-intent="crit"] { --awt-bar: #dc2626; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="attn"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="attn"] { --awt-bar: #fbbf24; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="prog"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="prog"] { --awt-bar: #60a5fa; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="done"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="done"] { --awt-bar: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="neutral"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="neutral"] { --awt-bar: #78716c; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="crit"], .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="crit"] { --awt-bar: #f87171; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="attn"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="attn"] .awt-work-icon { background: #fef3c7; color: #92400e; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="prog"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="prog"] .awt-work-icon { background: #dbeafe; color: #1e3a8a; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="done"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="done"] .awt-work-icon { background: #dcfce7; color: #166534; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="neutral"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="neutral"] .awt-work-icon { background: #e2e8f0; color: #334155; }
+.aw-shell[data-role="agent"] .awt-tile[data-intent="crit"] .awt-work-icon, .aw-shell[data-role="agent"] .awt-work[data-intent="crit"] .awt-work-icon { background: #fee2e2; color: #991b1b; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="attn"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="attn"] .awt-work-icon { background: rgba(245, 158, 11, 0.3); color: #fcd34d; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="prog"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="prog"] .awt-work-icon { background: rgba(96, 165, 250, 0.3); color: #93c5fd; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="done"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="done"] .awt-work-icon { background: rgba(34, 197, 94, 0.3); color: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="neutral"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="neutral"] .awt-work-icon { background: #4a4545; color: #e7e5e4; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile[data-intent="crit"] .awt-work-icon, .aw-shell[data-role="agent"][data-theme="dark"] .awt-work[data-intent="crit"] .awt-work-icon { background: rgba(220, 38, 38, 0.34); color: #fca5a5; }
+.aw-shell[data-role="agent"] .awt-tile {
+  box-shadow: inset 3px 0 0 var(--awt-bar, transparent), var(--aw-card-shadow);
+}
+/* Overdue waits for the billing link: slate, like the other things that are not live yet. */
+.aw-shell[data-role="agent"] .awt-tile:disabled {
+  --awt-bar: #94a3b8;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awt-tile:disabled {
+  --awt-bar: #78716c;
+}
+.aw-shell[data-role="agent"] .awt-tile[data-intent] .awt-tile-count {
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awt-tile:disabled .awt-tile-count {
+  color: var(--aw-muted);
+}
+.aw-shell[data-role="agent"] .awt-tile:disabled .awt-work-icon {
+  background: var(--aw-bg);
+  color: var(--aw-muted);
+}
+.aw-shell[data-role="agent"] .awt-filtered {
+  border-color: var(--aw-primary);
+}
+/* Rows: the work cell names the intent; the row sets the bar colour, the first cell draws it. */
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="attn"]) { --awt-bar: #d97706; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="prog"]) { --awt-bar: #2563eb; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="done"]) { --awt-bar: #16a34a; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="neutral"]) { --awt-bar: #94a3b8; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent="crit"]) { --awt-bar: #dc2626; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="attn"]) { --awt-bar: #fbbf24; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="prog"]) { --awt-bar: #60a5fa; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="done"]) { --awt-bar: #4ade80; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="neutral"]) { --awt-bar: #78716c; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awu-table tr:has(.awt-work[data-intent="crit"]) { --awt-bar: #f87171; }
+.aw-shell[data-role="agent"] .awu-table tr:has(.awt-work[data-intent]) td:first-child {
+  box-shadow: inset 3px 0 0 var(--awt-bar);
+}
+/* Tenant page side menu */
+.aw-shell[data-role="agent"] .awt-detail-link:hover:not(:disabled) {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awt-detail-link.is-current, .aw-shell[data-role="agent"] .awt-detail-link.is-current:hover:not(:disabled) {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+  color: var(--aw-ink);
+}
+
+/* ===== C4 (Mos, 9 Dec 2026): calendar /agent/calendar =====
+   Today in emerald, the picked day like a selected row (grey + yellow ring), chips in the badge colours (scheduled ink,
+   done green, past the time amber), fields and switches like the Listing. self_owner opens the same page: agent only. */
+.aw-shell[data-role="agent"] .awc-cell.is-today .awc-num, .aw-shell[data-role="agent"] .awc-ag.is-today .awc-ag-num {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awc-cell.is-selected {
+  background: var(--aw-row-selected);
+  box-shadow: inset 0 0 0 2px #f8b615;
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-today {
+  box-shadow: inset 0 0 0 2px var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-selected {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+  box-shadow: none;
+}
+.aw-shell[data-role="agent"] .awc-mini-day.is-selected.is-out {
+  opacity: 1;
+}
+.aw-shell[data-role="agent"] .awc-chip.is-scheduled { background: #211e1e; color: #ffffff; }
+.aw-shell[data-role="agent"] .awc-chip.is-done { background: #dcfce7; color: #166534; }
+.aw-shell[data-role="agent"] .awc-chip.is-overdue { background: #fef3c7; color: #92400e; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-scheduled { background: #4a4545; color: #ffffff; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-done { background: rgba(34, 197, 94, 0.3); color: #86efac; }
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-chip.is-overdue { background: rgba(245, 158, 11, 0.3); color: #fcd34d; }
+.aw-shell[data-role="agent"] .awc-more {
+  color: var(--aw-link);
+  font-weight: 600;
+}
+.aw-shell[data-role="agent"] .awc-search {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awc-search:focus-within {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+}
+.aw-shell[data-role="agent"] .awc-view {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .awc-view-btn.is-active {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awc-check input:checked {
+  background-color: var(--aw-primary);
+  border-color: var(--aw-primary);
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awc-check input:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E");
+}
+
+/* ===== C4 (Mos, 9 Dec 2026): settings /agent/settings =====
+   What the user chose (language, theme, the role in use) takes the role colour; fields like the other forms.
+   The open tab keeps its yellow underline (it says where you are, like the left menu). Every role opens these pages. */
+.aw-shell[data-role="agent"] .aw-settings-choice.is-current {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 1px var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .aw-settings-choice.is-current .aw-settings-radio {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .aw-settings-role-row.is-current {
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input:not(.aw-photo-file) {
+  border-color: var(--aw-field-line);
+  background: var(--aw-field-bg);
+}
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input:not(.aw-photo-file):focus-visible {
+  border-color: var(--aw-primary);
+  box-shadow: 0 0 0 3px var(--aw-focus-ring);
+  outline: 2px solid transparent;
+}
+/* After the field rule above (same specificity): the read-only email stays grey. */
+.aw-shell[data-role="agent"] .aw-settings .aw-profile-form input.is-readonly {
+  background: var(--aw-bg);
+}
+
+/* ===== C4 (Mos, 9 Dec 2026): create / edit lead /agent/leads/new =====
+   The form frame and the "room matching readiness" panel as C4 cards; missing items amber, done items an emerald tick,
+   the item of the open tab like a selected row. The form inside is the app's CreateLeadForm (code freeze): unchanged. */
+.aw-shell[data-role="agent"] .awlf-panel, .aw-shell[data-role="agent"] .awlf-form {
+  border: 1px solid var(--aw-card-line);
+  border-radius: 12px;
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .awlf-panel-icon {
+  background: #fef3c7;
+  color: #92400e;
+}
+.aw-shell[data-role="agent"] .awlf-panel-icon.is-ready {
+  background: var(--aw-success-soft);
+  color: var(--aw-success);
+}
+.aw-shell[data-role="agent"] .awlf-item {
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .awlf-mark {
+  border-color: #b45309;
+}
+.aw-shell[data-role="agent"] .awlf-item:not(.is-current):hover {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awlf-item.is-done .awlf-mark {
+  background: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .awlf-item.is-current, .aw-shell[data-role="agent"] .awlf-item.is-current:hover {
+  background: var(--aw-row-selected);
+  box-shadow: inset 3px 0 0 #f8b615;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-panel-icon {
+  background: rgba(245, 158, 11, 0.3);
+  color: #fcd34d;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-panel-icon.is-ready {
+  background: rgba(34, 197, 94, 0.3);
+  color: #86efac;
+}
+.aw-shell[data-role="agent"][data-theme="dark"] .awlf-mark {
+  border-color: #fbbf24;
+}
+.aw-shell[data-role="agent"] .awlf-toggle {
+  border-color: var(--aw-btn-line);
+  background: var(--aw-btn-bg);
+  box-shadow: var(--aw-btn-shadow);
+}
+.aw-shell[data-role="agent"] .awlf-toggle:hover {
+  background: var(--aw-btn-hover);
+}
+.aw-shell[data-role="agent"] .awlf-toggle:focus-visible, .aw-shell[data-role="agent"] .awlf-item:focus-visible {
+  outline-color: var(--aw-link);
+}
+
+/* ===== C4 (Mos, 9 Dec 2026, rule ข): side boxes by job =====
+   Boxes that take you somewhere (steps, the page menu, the day picker) sit on the left; boxes that sum up what you are
+   looking at (price, the lead card, the checklist, next step, the day's viewings) sit on the right. Agent only. */
+.aw-shell[data-role="agent"] .awl-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+}
+.aw-shell[data-role="agent"] .awl-detail > .awl-detail-main {
+  grid-column: 2;
+  grid-row: 1;
+}
+.aw-shell[data-role="agent"] .awl-detail > .awl-detail-rooms {
+  grid-column: 1;
+  grid-row: 1;
+}
+@media (max-width: 1100px) {
+  .aw-shell[data-role="agent"] .awl-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+}
+/* Calendar: three columns only when the month keeps about 700px (review R1): from 1600px, or from 1440px with the
+   main menu folded. Narrower, the day's viewings stay under the filters on the left. */
+@media (min-width: 1600px) {
+  .aw-shell[data-role="agent"] .awc-layout {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    grid-template-areas: "picker main day" "status main day";
+    grid-template-rows: auto 1fr;
+  }
+  .aw-shell[data-role="agent"] .awc-side {
+    display: contents;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.picker"] {
+    grid-area: picker;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.status"] {
+    grid-area: status;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.dayList"] {
+    grid-area: day;
+  }
+  .aw-shell[data-role="agent"] .awc-main {
+    grid-area: main;
+  }
+}
+@media (min-width: 1440px) {
+  .aw-shell[data-role="agent"].aw-collapsed .awc-layout {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    grid-template-areas: "picker main day" "status main day";
+    grid-template-rows: auto 1fr;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed .awc-side {
+    display: contents;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.picker"] {
+    grid-area: picker;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.status"] {
+    grid-area: status;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.dayList"] {
+    grid-area: day;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed .awc-main {
+    grid-area: main;
+  }
+}
+
+/* ===== C4 room detail window (Mos 9 Dec 2026): agent only =====
+   The body comes from packages/feature-listing (agent-room-desktop.css, frozen); these rules restyle it from here.
+   User choices and progress take the role green; the title bar and the section tabs stay yellow (position marks). */
+.aw-shell[data-role="agent"] .ard-card {
+  border: 1px solid var(--aw-card-line);
+  box-shadow: var(--aw-card-shadow);
+}
+.aw-shell[data-role="agent"] .ard-contracts button[aria-pressed="true"] {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+}
+.aw-shell[data-role="agent"] .ard-contracts button[aria-pressed="true"] .ard-contract-check {
+  background: var(--aw-primary);
+  border-color: var(--aw-primary);
+  color: var(--aw-on-primary);
+}
+.aw-shell[data-role="agent"] .ard-nearby-filters > button[aria-pressed="true"] {
+  border-color: var(--aw-primary);
+  background: var(--aw-primary-soft);
+  color: var(--aw-ink);
+}
+/* The frozen body picks gold in dark mode (.ard-dialog[data-theme="dark"] …, same weight as the rules above). */
+.aw-shell[data-role="agent"][data-theme="dark"] .ard-contracts button[aria-pressed="true"], .aw-shell[data-role="agent"][data-theme="dark"] .ard-nearby-filters > button[aria-pressed="true"] {
+  background: var(--aw-primary-soft);
+  color: var(--aw-ink);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness progress::-webkit-progress-value {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness progress::-moz-progress-bar {
+  background: var(--aw-primary);
+}
+.aw-shell[data-role="agent"] .ard-share-readiness button {
+  color: var(--aw-link);
+}
+.aw-shell[data-role="agent"] .ard-loading-indicator {
+  border-top-color: var(--aw-primary);
 }

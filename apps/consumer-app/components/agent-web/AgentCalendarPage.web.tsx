@@ -16,7 +16,7 @@ import {
   type ViewingStateKey,
 } from "../../lib/agent-calendar-grid";
 import { LeadViewingSheet } from "../LeadViewingSheet";
-import { STATUS_INTENT_TONES, StatusBadge, WebSkeleton, WebState, viewingIntent, type StatusIntent } from "./ui";
+import { StatusBadge, WebSkeleton, WebState, useIntentTones, viewingIntent, type StatusIntent } from "./ui";
 import type { AgentCalendarPageProps } from "./AgentCalendarPage.types";
 import "./agent-calendar.css";
 
@@ -24,7 +24,7 @@ import "./agent-calendar.css";
 const WEEK_START = 1;
 const CHIPS_PER_DAY = 3;
 const LOCALE_TAG = { th: "th-TH-u-ca-gregory", en: "en-GB", zh: "zh-CN", ja: "ja-JP" } as const;
-const STATE_INTENT: Record<ViewingStateKey, StatusIntent> = { scheduled: "prog", done: "done", overdue: "attn" };
+const STATE_INTENT: Record<ViewingStateKey, StatusIntent> = { scheduled: "appt", done: "done", overdue: "attn" };
 const ALL_STATES: ReadonlySet<ViewingStateKey> = new Set(VIEWING_STATE_KEYS);
 type View = "month" | "agenda";
 
@@ -56,6 +56,7 @@ export function AgentCalendarPage({
   const [hidden, setHidden] = useState<ViewingStateKey[]>([]);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<LeadViewing | null>(null);
+  const tones = useIntentTones();
 
   const ready = status === "available";
   const now = new Date();
@@ -90,8 +91,8 @@ export function AgentCalendarPage({
   };
   const stateOf = (event: CalendarViewingEvent): ViewingStateKey => viewingStateKey(event.viewing, now) ?? "scheduled";
   const intentOf = (event: CalendarViewingEvent) => viewingIntent(event.viewing.status, event.viewing.scheduledAt, now);
-  // data-intent lets dark mode lift the near-black "prog" dot (agent-calendar.css); badges keep their own light fill.
-  const dotProps = (intent: StatusIntent) => ({ style: { background: STATUS_INTENT_TONES[intent].dot }, "data-intent": intent });
+  // data-intent lets dark mode swap the light dot for the dark pill dot (agent role, ui/agent-web-ui.css); badges keep their own fill.
+  const dotProps = (intent: StatusIntent) => ({ style: { background: tones[intent].dot }, "data-intent": intent });
   const eventDotProps = (event: CalendarViewingEvent) => readOnly ? {} : dotProps(intentOf(event));
 
   const pickDay = (key: string) => {

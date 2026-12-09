@@ -169,24 +169,43 @@
      own fill: a light hover under white text was unreadable (Mos, 12 Nov 15:23). */
   background: #f1f5f9;
 }
-.aw-nav-item.is-active:hover {
-  background: #e2e8f0;
-}
-.aw-nav-item.is-active {
-  /* Design ก (Mos 17 Nov 2026): light mirrors dark: CI slate fill, ink text and a yellow bar on the left, instead of
-     the v1.2 ink pill. The icon is dark gold here and CI yellow in dark mode (set in AgentWorkspace.web.tsx). */
-  background: #f1f5f9;
-  color: var(--aw-ink);
-  box-shadow: inset 3px 0 0 var(--aw-brand);
+/* Design ฒ "floating card" (Mos 9 Dec 2026, replaces design ก of 17 Nov): on the light grey menu the current page, a
+   single item or a sub-page, is a white card with a hairline and a short bar in the role colour (--aw-nav-accent and
+   --aw-nav-mark come from roleTileColors in AgentWorkspace.web.tsx). The group that holds the page is only bold with
+   its icon in the role colour, so there is one highlight; with the menu folded the group icon is the card. */
+.aw-nav-item.is-active,
+.aw-nav-subitem.is-active,
+.aw-collapsed .aw-nav-item.is-current-group {
+  background: #ffffff;
+  color: var(--aw-nav-accent) !important;
+  box-shadow: 0 0 0 1px #e2e8f0;
   font-family: "NotoSansThai_600SemiBold", sans-serif;
 }
-.aw-active-dot {
-  margin-left: auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--aw-brand);
-  flex-shrink: 0;
+.aw-nav-item.is-active::before,
+.aw-nav-subitem.is-active::before,
+.aw-collapsed .aw-nav-item.is-current-group::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--aw-nav-mark);
+}
+.aw-nav-subitem.is-active::before {
+  height: 14px;
+  margin-top: -7px;
+}
+.aw-nav-item.is-active:hover,
+.aw-nav-subitem.is-active:hover,
+.aw-collapsed .aw-nav-item.is-current-group:hover {
+  background: #ffffff;
+}
+.aw-nav-item.is-current-group {
+  color: var(--aw-ink);
+  font-family: "NotoSansThai_600SemiBold", sans-serif;
 }
 .aw-nav-divider {
   height: 1px;
@@ -783,8 +802,7 @@
 }
 .aw-collapsed .aw-sidebar .aw-nav-label,
 .aw-collapsed .aw-workspace-label,
-.aw-collapsed .aw-nav-caption,
-.aw-collapsed .aw-active-dot {
+.aw-collapsed .aw-nav-caption {
   display: none;
 }
 .aw-collapsed .aw-logo-wide {
@@ -803,14 +821,22 @@
 .aw-shell[data-theme="dark"] .aw-nav-item:hover:not(:disabled):not(.is-active) {
   background: #ffffff0f;
 }
-.aw-shell[data-theme="dark"] .aw-nav-item.is-active:hover {
-  background: var(--aw-lift-hover);
+/* Design ฒ in dark mode: the menu is the page colour, the card is the raised surface with a lifted hairline and white
+   text; the bar and icons use the role ring (its light tone). */
+.aw-shell[data-theme="dark"] .aw-nav-item.is-active,
+.aw-shell[data-theme="dark"] .aw-nav-subitem.is-active,
+.aw-shell[data-theme="dark"].aw-collapsed .aw-nav-item.is-current-group {
+  background: var(--aw-surface);
+  color: #ffffff !important;
+  box-shadow: 0 0 0 1px var(--aw-lift);
 }
-.aw-shell[data-theme="dark"] .aw-nav-item.is-active {
-  /* v1.2 B-dark 2: lifted grey + yellow bar on the left. */
-  background: var(--aw-lift);
+.aw-shell[data-theme="dark"] .aw-nav-item.is-active:hover,
+.aw-shell[data-theme="dark"] .aw-nav-subitem.is-active:hover,
+.aw-shell[data-theme="dark"].aw-collapsed .aw-nav-item.is-current-group:hover {
+  background: var(--aw-surface);
+}
+.aw-shell[data-theme="dark"] .aw-nav-item.is-current-group {
   color: #ffffff;
-  box-shadow: inset 3px 0 0 var(--aw-brand);
 }
 @media (max-width: 1100px) {
   .aw-shell {
@@ -1018,6 +1044,11 @@
 }
 .aw-shell .aw-sidebar {
   grid-area: side;
+  /* Design ฒ (Mos 9 Dec 2026): light grey menu so the current page's white card stands out. */
+  background: #f8fafc;
+}
+.aw-shell[data-theme="dark"] .aw-sidebar {
+  background: var(--aw-bg);
 }
 .aw-shell .aw-main {
   grid-area: main;
@@ -1032,7 +1063,7 @@
   width: 100%;
 }
 .aw-switcher {
-  /* Design จ2 (18 Nov 2026): the role box is CI slate in light mode (same as the selected menu item) and lifted grey
+  /* Design จ2 (18 Nov 2026): the role box is CI slate in light mode and lifted grey
      in dark mode; the role shows only in its tile (roleTileColors, set inline in AgentWorkspace.web.tsx). */
   display: flex;
   align-items: center;
@@ -1146,6 +1177,7 @@
   border-left: 1px solid var(--aw-border);
 }
 .aw-nav-subitem {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 36px;
@@ -1160,13 +1192,6 @@
 .aw-nav-subitem:hover:not(:disabled):not(.is-active) {
   background: #f1f5f9;
   color: var(--aw-ink) !important;
-}
-.aw-nav-subitem.is-active {
-  /* The selected sub-page: a lighter slate than its parent (#F1F5F9), ink text and a yellow bar, as in dark mode. */
-  background: #f8fafc;
-  color: var(--aw-ink) !important;
-  box-shadow: inset 2px 0 0 var(--aw-brand);
-  font-family: "NotoSansThai_600SemiBold", sans-serif;
 }
 .aw-collapsed .aw-nav-sub,
 .aw-collapsed .aw-nav-chev {
@@ -1183,10 +1208,6 @@
 }
 .aw-shell[data-theme="dark"] .aw-nav-subitem:hover:not(:disabled):not(.is-active) {
   background: #ffffff0f;
-}
-.aw-shell[data-theme="dark"] .aw-nav-subitem.is-active {
-  background: #ffffff0f;
-  color: #ffffff !important;
 }
 
 @media (max-width: 1100px) {
@@ -1863,6 +1884,8 @@
   font-family: "NotoSansThai_600SemiBold", sans-serif;
 }
 .aw-settings-radio {
+  /* The tick inside uses currentColor: ink on the yellow radio; the agent's emerald radio sets white (agent-web-ui.css). */
+  color: #211e1e;
   display: flex;
   align-items: center;
   justify-content: center;

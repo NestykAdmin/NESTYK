@@ -9,7 +9,8 @@ import { pageButtons, pageRange } from "../../lib/agent-room-filters";
 import { LeadLocationPicker } from "../LeadLocationPicker";
 import { LeadNewBadge, LeadStatusBadge, leadAvatarInitials, leadDisplayStatus, leadStatusTone } from "../AgentLeadDetailBody";
 import { AgentSelect } from "./AgentSelect";
-import { WebDialog, WebTable, type WebTableColumn } from "./ui";
+import { StatusBadge, StatusFilterChip, WebDialog, WebTable, leadStatusIntent, useStatusPalette, type WebTableColumn } from "./ui";
+import { leadIsFresh } from "../../lib/lead-fresh";
 import type { AgentLeadsPageProps } from "./AgentLeadsPage.types";
 import "./agent-rooms.css";
 import "./agent-leads.css";
@@ -46,6 +47,8 @@ function AgentLeadsTable({
   const { t, locale } = useLocale();
   const { theme } = useMobileTheme();
   const c = t.agent.leads;
+  // C4 (Mos, 8 Dec 2026): the agent shell sets the "c4" status palette; admin deals keep the app badges.
+  const c4 = useStatusPalette() === "c4";
   const web = c.web;
   const deals = t.adminWeb.dealList;
   const pager = t.agent.listings.web;
@@ -263,8 +266,17 @@ function AgentLeadsTable({
       return (
         <span className="awl-status">
           <span className="awl-badges">
-            <LeadStatusBadge status={shown} />
-            <LeadNewBadge lead={lead} />
+            {c4 ? (
+              <>
+                <StatusBadge label={c.statuses[shown as LeadDisplayStatus] || shown} intent={leadStatusIntent(shown)} />
+                {leadIsFresh(lead) ? <StatusBadge label={c.badgeNew} intent="attn" /> : null}
+              </>
+            ) : (
+              <>
+                <LeadStatusBadge status={shown} />
+                <LeadNewBadge lead={lead} />
+              </>
+            )}
           </span>
           {!adminDeals && shown === "viewing" && lead.nextViewingAt ? (
             <small>
@@ -374,7 +386,22 @@ function AgentLeadsTable({
         {STATUS_CHIPS.map((value) => {
           const selected = status === value;
           const count = counts ? (value ? counts[value] : Object.values(counts).reduce((sum, n) => sum + n, 0)) : null;
-          return (
+          const onPress = () => {
+            setStatus(selected ? null : value);
+            setPage(1);
+          };
+          // C4 (agent): the web chip in the C4 palette; admin deals keep the shared app chip.
+          return c4 ? (
+            <StatusFilterChip
+              key={value ?? "all"}
+              label={value ? c.statuses[value] : c.statusAll}
+              count={count}
+              selected={selected}
+              intent={value ? leadStatusIntent(value) : "neutral"}
+              showDot={!!value}
+              onPress={onPress}
+            />
+          ) : (
             <MobileFilterChip
               key={value ?? "all"}
               label={value ? c.statuses[value] : c.statusAll}
@@ -382,10 +409,7 @@ function AgentLeadsTable({
               selected={selected}
               tone={value ? leadStatusTone(value) : "slate"}
               showDot={!!value}
-              onPress={() => {
-                setStatus(selected ? null : value);
-                setPage(1);
-              }}
+              onPress={onPress}
             />
           );
         })}

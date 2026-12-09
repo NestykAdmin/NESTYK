@@ -103,7 +103,8 @@ test('colors.json (package + doc copy) carries lift, liftHover and textOnDark wi
 
 test('web shell: lifted hover uses --aw-lift-hover, sidebar icons are the body step #E2E8F0 in dark mode', () => {
   const css = read(path.join(web, 'agent-workspace.css'));
-  assert.match(css, /\[data-theme="dark"\] \.aw-nav-item\.is-active:hover \{[^}]*background: var\(--aw-lift-hover\);/);
+  // design ฒ (Mos 9 Dec 2026): the selected card keeps its fill on hover
+  assert.match(css, /\[data-theme="dark"\] \.aw-nav-item\.is-active:hover,\s*\.aw-shell\[data-theme="dark"\] \.aw-nav-subitem\.is-active:hover,\s*\.aw-shell\[data-theme="dark"\]\.aw-collapsed \.aw-nav-item\.is-current-group:hover \{[^}]*background: var\(--aw-surface\);/);
   assert.match(css, /\[data-theme="dark"\] \.aw-switcher:hover \{[^}]*background: var\(--aw-lift-hover\);/);
   assert.doesNotMatch(css, /#575151/);
   const shell = read(path.join(web, 'AgentWorkspace.web.tsx'));
@@ -111,16 +112,16 @@ test('web shell: lifted hover uses --aw-lift-hover, sidebar icons are the body s
   assert.ok(contrast('#E2E8F0', '#2F2B2B') >= 4.5);
 });
 
-test('overview: KPI chip is a yellow tint with a yellow icon; tone chips in dark mode use the pill fills and text', () => {
+test('overview: tone chips (KPI chips included, C4 8 Dec 2026) in dark mode use the pill fills and text', () => {
   const css = read(path.join(web, 'agent-overview.css'));
-  assert.match(css, /\[data-theme="dark"\] \.aov-kpi-icon \{\s*background: #f8b61533;/);
-  // the yellow icon still reads as an icon (>= 3:1) on the tinted chip over a card
-  assert.ok(contrast('#F8B615', 'rgba(248,182,21,0.2)', CARD) >= 3);
+  // the ink KPI chip (viewings) keeps its yellow icon on the lifted grey: >= 3:1
+  assert.match(css, /\[data-theme="dark"\] \.aov-tone-ink \{\s*color: #f8b615;\s*background: #4a4545;/);
+  assert.ok(contrast('#F8B615', '#4A4545') >= 3);
   const D = pill.STATUS_PILL_DARK_TONES;
   const rule = (sel) => css.match(new RegExp(`${sel} \\{([^}]*)\\}`))[1];
   const tones = [
     ['\\.aov-tone-success', D.green],
-    ['\\.aov-tone-warning', D.rose],
+    ['\\.aov-tone-warning', D.yellow],
     ['\\.aov-overdue \\.aov-row-count', D.red],
     ['\\.aov-tone-info', D.blue],
     ['\\.aov-work-total', D.rose],
@@ -259,8 +260,8 @@ test('one yellow button per page: tenant work rows use the outline button, the d
   assert.doesNotMatch(rows, /awu-btn-primary/);
   assert.match(rows, /className="awu-btn awt-cta"/);
   const overview = read(path.join(web, 'AgentOverview.web.tsx'));
-  // the header keeps the page's one yellow "add room" button
-  assert.equal((overview.match(/aw-button aw-button-primary/g) || []).length, 1);
+  // C4 (8 Dec 2026): the greeting has no create buttons any more; the top bar creates
+  assert.equal((overview.match(/aw-button aw-button-primary/g) || []).length, 0);
   assert.doesNotMatch(overview, /awu-btn awu-btn-primary/);
 });
 

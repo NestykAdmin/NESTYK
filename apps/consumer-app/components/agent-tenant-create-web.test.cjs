@@ -75,14 +75,35 @@ test('booked dialog: both web and app use the same next-document rule', () => {
   assert.match(screen, /if \(next === "broker_appointment" \|\| next === "reservation"\) \{\s*setSection\("contracts"\);\s*setContractStart\(next\);/);
 });
 
-test('shell: the create-tenant page folds the main menu to icons; the user can still open it', () => {
+test('shell (Mos 9 Dec 2026): the menu never folds by itself; only the user\'s button changes it', () => {
   const shell = read('agent-web/AgentWorkspace.web.tsx');
-  // Settings page (18 Nov 2026): opening settings from this page gives the menu back.
-  assert.match(shell, /const formCompact = props\.creating === "tenant" && !props\.settingsSection;/);
-  assert.match(shell, /const isCollapsed = formCompact \? !formMenuOpen : collapsed;/);
-  assert.match(shell, /onClick=\{\(\) => \(formCompact \? setFormMenuOpen\(!formMenuOpen\) : setCollapsed\(!collapsed\)\)\}/);
+  // no page folds the menu on its own any more (the create-tenant page used to)
+  assert.doesNotMatch(shell, /formCompact|formMenuOpen/);
+  assert.match(shell, /const \[collapsed, setCollapsed\] = React\.useState\(false\);\s*(?:\/\/[^\n]*\n\s*)*const isCollapsed = collapsed;/);
+  assert.match(shell, /onClick=\{\(\) => setCollapsed\(!collapsed\)\}/);
+  // not stored in the browser yet (a stored setting must be listed on /privacy first)
+  assert.doesNotMatch(shell, /sidebarCollapsed|SIDEBAR_KEY/);
+  // the create-tenant page still gets the wide content area
   const nav = read('agent-web/navigation.ts');
   assert.match(nav, /if \(creating === "tenant"\) return "wide";/);
+});
+
+test('review R3 (Mos 9 Dec 2026): with the menu open below 1280px the steps rail moves on top, as below 1100px', () => {
+  const css = read('agent-web/agent-tenant-create.css');
+  const block = (q) => {
+    const m = css.match(new RegExp(`@media \\(${q}\\) \\{([\\s\\S]*?)\\n\\}`));
+    assert.ok(m, `media block ${q}`);
+    return m[1];
+  };
+  const narrow = block('max-width: 1100px');
+  // no gap at fractional widths (zoom): the open-menu block covers everything below 1280px
+  const open = block('max-width: 1279px');
+  // only while the sidebar is open; a folded menu keeps the side rail
+  const selectors = open.match(/^\s*[^{}\n]+(?=\s*\{)/gm).map((x) => x.trim());
+  assert.ok(selectors.length >= 5);
+  for (const sel of selectors) for (const part of sel.split(',')) assert.match(part.trim(), /^\.aw-shell:not\(\.aw-collapsed\) \.awtc-/);
+  // the same rules as the narrow layout, value for value
+  assert.equal(open.replace(/\.aw-shell:not\(\.aw-collapsed\) /g, ''), narrow);
 });
 
 const WEB_KEYS = ['stepsLabel', 'stepOf', 'change', 'leadSub', 'roomSub', 'confirmSub', 'pickLeadHint', 'pickRoomHint', 'docTitle', 'docHint', 'customerTitle', 'customerHint', 'editCustomer', 'hideCustomer'];

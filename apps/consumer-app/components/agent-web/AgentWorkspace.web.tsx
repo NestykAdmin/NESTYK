@@ -12,7 +12,7 @@ import { WebContentContainer } from "@nestyk/ui/web-content";
 import { isAgentComingSoonTab } from "@nestyk/ui/native";
 import { COOKIE_SETTINGS_HREF, cookieConsentAllows } from "@nestyk/ui/cookie-consent";
 import type { UserRole } from "@nestyk/types";
-import type { AgentWorkspaceProps, WorkspaceNavItem } from "./AgentWorkspace.types";
+import type { AgentWebCreateKind, AgentWorkspaceProps, WorkspaceNavItem } from "./AgentWorkspace.types";
 import type { SettingsSection } from "../../lib/app-routes";
 import {
   AGENT_WEB_PRIMARY,
@@ -21,7 +21,7 @@ import {
   agentWebParent,
 } from "./navigation";
 import "./agent-workspace.css";
-import { WebDialog, WebMenu } from "./ui";
+import { StatusPaletteProvider, WebDialog, WebMenu } from "./ui";
 import { AgentWorkspaceFooter } from "./AgentWorkspaceFooter";
 import { browserWheelEnv, forwardGutterWheel } from "./page-gutter-wheel";
 import { passwordIsStrong } from "../../lib/auth/password-rules";
@@ -102,18 +102,15 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : React.useLayo
 export function AgentWorkspace(props: AgentWorkspaceProps) {
   const { t, locale, setLocale } = useLocale();
   const { theme, isDark, setThemeMode } = useMobileTheme();
+  // Mos 9 Dec 2026: no page folds the menu on its own (the create-tenant page used to, W4 17 Nov); only the user's
+  // button changes it. Not kept across reloads yet: a stored setting must be listed on /privacy first.
   const [collapsed, setCollapsed] = React.useState(false);
-  // W4 layout ก (Mos 17 Nov 2026): the create-tenant page folds the menu to icons so the steps rail and the form
-  // have room; the user can still open it there, and leaving the page brings back their own setting.
-  const formCompact = props.creating === "tenant" && !props.settingsSection;
-  const [formMenuOpen, setFormMenuOpen] = React.useState(false);
-  useEffect(() => {
-    if (!formCompact) setFormMenuOpen(false);
-  }, [formCompact]);
-  const isCollapsed = formCompact ? !formMenuOpen : collapsed;
+  const isCollapsed = collapsed;
   const [themePref, setThemePref] = React.useState<WebThemePref>(readThemePref);
-  /** Sidebar groups the user opened/closed; unset = open while it holds the current page. */
-  const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
+  /** Sidebar group the user opened (open: null = all folded); unset = the current page's group is open. One group open
+   * at a time (Mos 9 Dec 2026). The choice lasts until the page changes (`seenPage`). */
+  const [groupChoice, setGroupChoice] = React.useState<{ open: string | null } | null>(null);
+  const [seenPage, setSeenPage] = React.useState<string | null | undefined>(undefined);
   const [notificationTab, setNotificationTab] = React.useState<
     "activity" | "messages"
   >("activity");
@@ -370,14 +367,40 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const customCurrent = props.navSections
     ?.flatMap((section) => section.items.flatMap((item) => [...(item.children ?? []), item]))
     .find((item) => item.active);
+  // The sidebar group that holds the current page, settings aside.
+  const agentTabGroup = agentWebParent(props.activeTab);
+  const navGroup = props.navSections
+    ? (props.navSections.flatMap((section) => section.items).find((item) => item.children?.length && item.active)?.id ?? null)
+    : agentTabGroup === "listingRoom"
+      ? "listing"
+      : agentTabGroup === "listingLead"
+        ? "leads"
+        : agentTabGroup === "clients"
+        ? "tenants"
+        : null;
+  // Group open by default: the page's group; none while the agent has settings open (no page is marked then).
+  const pageGroup = props.navSections || !settingsOpen ? navGroup : null;
+  // Review R1 (Mos 9 Dec 2026): any page change drops the choice (settings aside), so every page shows its group open.
+  // Reset during render, not in an effect, so the menu does not flash.
+  const pageKey = props.navSections ? (customCurrent?.id ?? null) : `${props.activeTab}|${props.creating ?? ""}`;
+  let choice = groupChoice;
+  if (seenPage !== pageKey) {
+    setSeenPage(pageKey);
+    if (groupChoice !== null) setGroupChoice(null);
+    choice = null;
+  }
+  const groupOpen = (id: string) => (choice ? choice.open === id : pageGroup === id);
+  // Opening a group folds the one that was open; clicking the open group folds it.
+  const toggleOpenGroup = (id: string, open: boolean) => setGroupChoice({ open: open ? null : id });
   const currentMenu = [...AGENT_WEB_PRIMARY, ...AGENT_WEB_MORE].find(
     (item) => item.tab === props.activeTab,
   );
-  // Selected item (design ก, Mos 17 Nov 2026): slate fill + yellow bar in light, lifted grey + yellow bar in dark.
-  // Its icon is dark gold on the light fill (CI yellow is too faint there) and CI yellow in dark mode;
-  // other icons are slate 700 / the dark body step #E2E8F0 (v1.2 B+C) so they no longer look faded.
+  // Design ฒ "floating card" (Mos 9 Dec 2026): the current page is a white card with a short bar in the role colour, and
+  // a group that holds it is only bold with its icon in the role colour (no second highlight). Role deep in light, the
+  // role ring (its light tone) in dark. Other icons stay slate 700 / the dark body step #E2E8F0 (v1.2 B+C).
+  const navTile = roleTileColors(shellRole, isDark);
   const itemColor = (active: boolean) =>
-    active ? (isDark ? "#F8B615" : "#795719") : isDark ? "#E2E8F0" : "#334155";
+    active ? (isDark ? navTile.ring : navTile.bg) : isDark ? "#E2E8F0" : "#334155";
   const customItem = (item: WorkspaceNavItem): React.ReactNode => {
     if (item.children?.length) return customGroup(item, item.children);
     return customLeaf(item);
@@ -402,7 +425,6 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       <span className="aw-nav-label">{item.label}</span>
       {item.badge ? <span className="aw-soon aw-nav-label">{item.badge}</span> : null}
       {item.count ? <span className="aw-nav-count">{item.count > 99 ? "99+" : item.count}</span> : null}
-      {item.active && !settingsOpen ? <span className="aw-active-dot" /> : null}
     </button>
   );
   const navItem = (item: (typeof AGENT_WEB_PRIMARY)[number]) =>
@@ -435,19 +457,18 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
         color={itemColor(parent === item.tab)}
       />
       <span className="aw-nav-label">{menuLabel(item)}</span>
-      {parent === item.tab ? <span className="aw-active-dot" /> : null}
     </button>
   );
 
   // A custom group (navSections item with children): same look and folding as the agent's Listing group.
   const customGroup = (item: WorkspaceNavItem, children: WorkspaceNavItem[]) => {
-    const open = expanded[item.id] ?? Boolean(item.active);
+    const open = groupOpen(item.id);
     const active = Boolean(item.active) && !settingsOpen;
     return (
       <React.Fragment key={item.id}>
         <button
           type="button"
-          className={`aw-nav-item ${active ? "is-active" : ""}`}
+          className={`aw-nav-item ${active ? "is-current-group" : ""}`}
           aria-expanded={isCollapsed ? undefined : open}
           disabled={props.navigationDisabled || item.disabled}
           title={item.title ?? item.label}
@@ -455,7 +476,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           onClick={() => {
             if (props.navigationDisabled || item.disabled) return;
             if (item.navigateOnExpand && !isCollapsed) {
-              setExpanded((current) => ({ ...current, [item.id]: true }));
+              setGroupChoice({ open: item.id });
             }
             if (isCollapsed || item.navigateOnExpand) {
               accountRef.current?.removeAttribute("open");
@@ -463,7 +484,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               item.onPress();
               return;
             }
-            setExpanded({ ...expanded, [item.id]: !open });
+            toggleOpenGroup(item.id, open);
           }}
         >
           <MobileIcon name={item.icon} size={20} color={itemColor(active)} />
@@ -481,14 +502,15 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     );
   };
 
-  const listingOpen = expanded.listing ?? parent === "listingRoom";
-  const tenantsOpen = expanded.tenants ?? parent === "clients";
-  const toggleGroup = (id: "listing" | "tenants", open: boolean, first: () => void) => {
+  const listingOpen = groupOpen("listing");
+  const tenantsOpen = groupOpen("tenants");
+  const leadsOpen = groupOpen("leads");
+  const toggleGroup = (id: "listing" | "leads" | "tenants", open: boolean, first: () => void) => {
     if (isCollapsed) {
       first();
       return;
     }
-    setExpanded({ ...expanded, [id]: !open });
+    toggleOpenGroup(id, open);
   };
   const subItem = (id: string, label: string, active: boolean, onPress: () => void) => (
     <button
@@ -507,17 +529,17 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     </button>
   );
   const groupItem = (
-    id: "listing" | "tenants",
+    id: "listing" | "leads" | "tenants",
     icon: AppIconName,
     label: string,
-    tab: "listingRoom" | "clients",
+    tab: "listingRoom" | "listingLead" | "clients",
     open: boolean,
     subs: React.ReactNode,
   ) => (
     <React.Fragment key={id}>
       <button
         type="button"
-        className={`aw-nav-item ${parent === tab ? "is-active" : ""}`}
+        className={`aw-nav-item ${parent === tab ? "is-current-group" : ""}`}
         aria-expanded={isCollapsed ? undefined : open}
         disabled={props.navigationDisabled}
         title={label}
@@ -1027,7 +1049,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               <MobileIcon name="globe" size={18} color={theme.textSecondary} />
               <span>{label}</span>
               <span className="aw-settings-radio" aria-hidden="true">
-                {current ? <MobileIcon name="check" size={12} color="#211E1E" weight="bold" /> : null}
+                {current ? <MobileIcon name="check" size={12} color="currentColor" weight="bold" /> : null}
               </span>
             </button>
           );
@@ -1052,7 +1074,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                 {option.key === "system" ? <MonitorIcon /> : option.key === "dark" ? <MoonIcon /> : <SunIcon />}
                 <span>{option.label}</span>
                 <span className="aw-settings-radio" aria-hidden="true">
-                  {current ? <MobileIcon name="check" size={12} color="#211E1E" weight="bold" /> : null}
+                  {current ? <MobileIcon name="check" size={12} color="currentColor" weight="bold" /> : null}
                 </span>
               </span>
             </button>
@@ -1124,9 +1146,35 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     </WebContentContainer>
   ) : null;
 
+  // One create control (C4, Mos 8 Dec 2026, option ก): on a list page the top bar's main button is that page's create
+  // and ▾ opens the other two; elsewhere it stays the "+ Create" menu. The pages no longer carry their own button.
+  const pageCreate: AgentWebCreateKind | null =
+    !create || settingsOpen || props.detailOpen
+      ? null
+      : props.activeTab === "listingRoom"
+        ? "room"
+        : props.activeTab === "listingLead"
+          ? "lead"
+          : props.activeTab === "clients" && !props.creating
+            ? "tenant"
+            : null;
+  const createLabel: Record<AgentWebCreateKind, string> = {
+    room: t.agent.listings.addRoom,
+    lead: t.agent.leads.create,
+    tenant: t.agent.tenants.create,
+  };
+  const createItems = create
+    ? [
+        { key: "room" as const, icon: "buildings" as const, label: createLabel.room, disabled: props.navigationDisabled, onSelect: () => create("room") },
+        { key: "lead" as const, icon: "clipboard" as const, label: createLabel.lead, disabled: props.navigationDisabled, onSelect: () => create("lead") },
+        { key: "tenant" as const, icon: "user-plus" as const, label: createLabel.tenant, disabled: props.navigationDisabled, onSelect: () => create("tenant") },
+      ]
+    : [];
+
   return (
       <div
         className={`aw-shell${isCollapsed ? " aw-collapsed" : ""}`}
+        data-role={shellRole}
         data-theme={theme.mode}
         lang={locale}
         style={
@@ -1134,8 +1182,12 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
             "--aw-bg": isDark ? theme.background : "#F1F5F9",
             "--aw-surface": theme.surface,
             "--aw-ink": theme.screenTitle,
-            "--aw-muted": theme.textSecondary,
+            // C4 (8 Dec 2026): agent muted text #5E6E82 reads 4.5:1+ on the grey page; #64748B was 4.34:1.
+            "--aw-muted": !isDark && shellRole === "agent" ? "#5E6E82" : theme.textSecondary,
             "--aw-border": theme.border,
+            // Design ฒ: selected menu text (light) and its bar, in the role colour.
+            "--aw-nav-accent": navTile.bg,
+            "--aw-nav-mark": navTile.ring,
           } as React.CSSProperties
         }
       >
@@ -1190,7 +1242,27 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               <h1 className="aw-title">{pageTitle}</h1>
             </nav>
             <div className="aw-topbar-actions aw-pillbar">
-              {create ? (
+              {create && pageCreate ? (
+                <div className="aw-create-split" data-testid="shell.create">
+                  <button
+                    type="button"
+                    className="aw-button aw-button-primary aw-create-main"
+                    onClick={() => create(pageCreate)}
+                    disabled={props.navigationDisabled}
+                    aria-label={createLabel[pageCreate]}
+                  >
+                    <MobileIcon name="plus" size={17} color="currentColor" />
+                    <span className="aw-create-label">{createLabel[pageCreate]}</span>
+                  </button>
+                  <WebMenu
+                    label={copy.create}
+                    testID="shell.create.more"
+                    triggerClassName="aw-create-more"
+                    trigger={<MobileIcon name="chevron-down" size={14} color="currentColor" />}
+                    items={createItems.filter((item) => item.key !== pageCreate)}
+                  />
+                </div>
+              ) : create ? (
                 <WebMenu
                   label={copy.create}
                   testID="shell.create"
@@ -1202,11 +1274,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                       <MobileIcon name="chevron-down" size={13} color={isDark ? "#CBD5E1" : "#475569"} />
                     </>
                   }
-                  items={[
-                    { key: "room", icon: "buildings", label: t.agent.dashboard.addListing, disabled: props.navigationDisabled, onSelect: () => create("room") },
-                    { key: "lead", icon: "clipboard", label: t.agent.dashboard.newLead, disabled: props.navigationDisabled, onSelect: () => create("lead") },
-                    { key: "tenant", icon: "user-plus", label: t.agent.tenants.create, disabled: props.navigationDisabled, onSelect: () => create("tenant") },
-                  ]}
+                  items={createItems}
                 />
               ) : null}
               {create ? <span className="aw-pill-sep" aria-hidden="true" /> : null}
@@ -1391,7 +1459,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
               type="button"
               className="aw-collapse"
               data-testid="shell.sidebarToggle"
-              onClick={() => (formCompact ? setFormMenuOpen(!formMenuOpen) : setCollapsed(!collapsed))}
+              onClick={() => setCollapsed(!collapsed)}
               aria-label={isCollapsed ? copy.expand : copy.collapse}
               aria-expanded={!isCollapsed}
               title={isCollapsed ? copy.expand : copy.collapse}
@@ -1435,7 +1503,21 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
                     subItem("rooms", t.mobile.drawerMenu.listingRoom, props.activeTab === "listingRoom", () => navigate("listingRoom")),
                     subItem("add", t.agent.dashboard.addListing, props.activeTab === "createListing", () => (create ? create("room") : navigate("createListing"))),
                   ])}
-                  {navItem(AGENT_WEB_PRIMARY[2])}
+                  {/* Design ฒ (Mos 9 Dec 2026): Leads is a group like Listing and Tenants; editing a lead marks the list. */}
+                  {groupItem("leads", "clipboard", menuLabel(AGENT_WEB_PRIMARY[2]), "listingLead", leadsOpen, [
+                    subItem(
+                      "leadList",
+                      t.agent.leads.web.tableLabel,
+                      parent === "listingLead" && (props.activeTab !== "createLead" || Boolean(props.editingLead)),
+                      () => navigate("listingLead"),
+                    ),
+                    subItem(
+                      "leadCreate",
+                      t.agent.leads.create,
+                      props.activeTab === "createLead" && !props.editingLead,
+                      () => (create ? create("lead") : navigate("createLead")),
+                    ),
+                  ])}
                   {groupItem("tenants", "handshake", t.mobile.drawerMenu.clients, "clients", tenantsOpen, [
                     subItem("list", t.agent.tenants.list.tabAll, parent === "clients" && !creatingTenant, () => navigate("clients")),
                     ...(create ? [subItem("create", t.agent.tenants.create, creatingTenant, () => create("tenant"))] : []),
@@ -1462,7 +1544,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
             data-page-width={settingsOpen ? "wide" : agentWebPageWidth(props.activeTab, props.creating)}
             tabIndex={-1}
           >
-            {settingsPage ?? props.children}
+            <StatusPaletteProvider value={shellRole === "agent" ? "c4" : "app"}>
+              {settingsPage ?? props.children}
+            </StatusPaletteProvider>
           </main>
         <WebDialog
           open={signOutAllOpen}

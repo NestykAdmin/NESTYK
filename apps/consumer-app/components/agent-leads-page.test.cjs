@@ -22,6 +22,8 @@ test('the table loads through the app API with the same filters and opens the sa
   assert.match(web, /listAgentLeads\(search, page, \{[\s\S]*province: location\.province,[\s\S]*status: status \?\? undefined,/);
   assert.match(web, /onRowPress=\{\(lead\) => onOpenLead\(lead\)\}/);
   assert.match(web, /<LeadStatusBadge status=\{shown\} \/>\s*<LeadNewBadge lead=\{lead\} \/>/);
+  // C4 (8 Dec 2026): the agent gets the web badges; the shared app badges above stay for admin deals.
+  assert.match(web, /<StatusBadge label=\{c\.statuses\[shown as LeadDisplayStatus\] \|\| shown\} intent=\{leadStatusIntent\(shown\)\} \/>/);
   for (const s of ['updated_desc', 'created_desc', 'created_asc', 'name_asc', 'budget_asc', 'budget_desc', 'status_asc', 'status_desc']) {
     assert.match(web, new RegExp(`value: "${s}"`), s);
   }

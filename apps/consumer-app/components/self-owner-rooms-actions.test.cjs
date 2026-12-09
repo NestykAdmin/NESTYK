@@ -20,6 +20,7 @@ globalThis.window = globalThis.window ?? globalThis;
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
 const fakeReact = {
   ...React,
+  useContext: (ctx) => ctx._currentValue,
   useMemo: (fn) => fn(),
   useCallback: (fn) => fn,
   useEffect() {},

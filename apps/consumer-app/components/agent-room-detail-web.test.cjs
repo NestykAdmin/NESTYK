@@ -43,6 +43,8 @@ function load(filename) {
     if (name === '@nestyk/ui/web-content') return { WebContentContainer: 'Container' };
     if (name === '@nestyk/feature-listing') return { MobileAgentRoomBody: 'RoomBody', roomDetailUid: (room) => (room.createdAt ? `NK-26${String(room.id).padStart(5, '0')}` : null) };
     if (name === './AgentRoomEditor') return { AgentRoomEditor: 'Editor' };
+    // C4 (Mos 9 Dec 2026): the shell's palette ("c4" for the agent), read through the Modal portal
+    if (name === './agent-web/ui/StatusPalette') return { useStatusPalette: () => current.palette ?? 'app' };
     if (name === './AgentRoomDesktopBody') return { AgentRoomDesktopBody: 'DesktopBody' };
     if (name === './RoomShareLinkSheet') return { RoomShareLinkSheet: 'ShareSheet' };
     if (name === './RoomListingDialog') return { RoomListingDialog: 'ListingDialog' };
@@ -283,4 +285,23 @@ test('the API refusing a rented agent room hides the switch and says why', async
   assert.equal(find(tree, 'ListingDialog').props.error, so().occupiedNoToggle);
   assert.equal(find(tree, 'ListingDialog').props.confirmLabel, null);
   assert.equal(tree.find(node => node.props?.['data-testid'] === 'ard-toggle'), undefined);
+});
+
+test('C4 (Mos 9 Dec 2026): the window carries the agent role only when the shell palette is c4', async () => {
+  for (const [palette, role] of [['c4', 'agent'], ['app', undefined]]) {
+    const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 5, onClose() {} });
+    h.palette = palette;
+    const section = h.render().find(node => node.type === 'section');
+    assert.equal(section.props['data-role'], role, palette);
+    assert.match(section.props.className, /\baw-shell\b/);
+  }
+});
+
+test('review R1 (Mos 9 Dec 2026): the customer preview drops the agent role, so it looks like the page the customer gets', async () => {
+  const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 5, preview: { visibility: {}, contactId: null }, onClose() {} });
+  h.palette = 'c4';
+  h.render(); // the effect turns the preview on
+  const section = h.render().find(node => node.type === 'section');
+  assert.match(section.props.className, /\baw-shell\b/);
+  assert.equal(section.props['data-role'], undefined);
 });
