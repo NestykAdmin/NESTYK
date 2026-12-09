@@ -2124,6 +2124,16 @@ export class AgentContractsService {
         : row.invoice_kind === "late_fee"
           ? lateFeeReceiptNo(row.document_no)
           : await this.db.transaction((manager) => nextReceiptNo(manager)));
+    // E (QA SIT 8 Dec 2026): a deposit or late fee receipt says whether the deal has a power of attorney, so the
+    // form offers the agent as the receiver only then (the same check createReceiptForInvoice runs on save).
+    let powerOfAttorney: boolean | undefined;
+    if (row.invoice_kind === "deposit" || row.invoice_kind === "late_fee") {
+      const lease = await this.db.getRepository(LeaseContractEntity).findOne({ where: { id: row.lease_contract_id ?? 0 } });
+      powerOfAttorney = lease
+        ? await this.db.transaction(async (manager) =>
+          this.hasPowerOfAttorney(manager, await this.dealAgreementIds(manager, agentId, lease)))
+        : false;
+    }
     return {
       ...row.data,
       documentNo,
@@ -2133,6 +2143,7 @@ export class AgentContractsService {
       paymentDetails: prev?.paymentDetails || "",
       receiverName: prev?.receiverName || "",
       notes: prev?.notes || "",
+      ...(powerOfAttorney === undefined ? {} : { powerOfAttorney }),
     };
   }
 

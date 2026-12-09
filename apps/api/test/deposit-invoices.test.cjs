@@ -681,6 +681,11 @@ test('D11: the agent receives the deposit only with a power of attorney on the l
   named.docs.push(poa(11));
   await named.service.createReceiptForInvoice(7, named.invoices[0].id, { paymentMethod: '', receivedBy: 'agent' });
   assert.equal(named.invoices[0].receipt_data.receiverName, 'Agent On Lease (ผู้รับมอบอำนาจ)');
+  // E (QA SIT 8 Dec 2026): the receipt defaults say whether the agent may receive, so the form does not offer it in vain.
+  for (const [docs, expected] of [[[], false], [[poa(6)], false], [[poa(11, { review_status: 'rejected' })], false], [[poa(11)], true], [[poa(5)], true]]) {
+    const h = await ready(docs);
+    assert.equal((await h.service.receiptDefaults(7, h.invoices[0].id)).powerOfAttorney, expected, JSON.stringify(docs));
+  }
   // No withholding tax on a deposit; an unknown receiver is refused.
   for (const body of [{ withholdingTax: '100' }, { receivedBy: 'tenant' }]) {
     const h = await ready([]);
@@ -695,6 +700,7 @@ test('D11: the agent receives the deposit only with a power of attorney on the l
   await g.service.createReceiptForInvoice(7, 7003, { paymentMethod: 'cash', receiverName: 'Typed Name', receivedBy: 'agent' });
   assert.equal(g.invoices.find((row) => row.id === 7003).receipt_data.receiverName, 'Typed Name');
   assert.equal(g.invoices.find((row) => row.id === 7003).receipt_data.receivedBy, undefined);
+  assert.equal('powerOfAttorney' in (await g.service.receiptDefaults(7, 7003)), false, 'a general invoice has no receiver choice');
   assert.deepEqual(g.docQueries, [], 'no power of attorney check for a general invoice');
 });
 

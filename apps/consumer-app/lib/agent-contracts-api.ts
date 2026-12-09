@@ -401,7 +401,7 @@ export async function createStandaloneInvoice(
 }
 export async function getReceiptDefaults(
   invoiceId: number,
-): Promise<import("@nestyk/types").FinancialDocumentInput> {
+): Promise<import("@nestyk/types").FinancialDocumentInput & { powerOfAttorney?: boolean }> {
   await ensureAgentSession();
   return apiGet(`/agent/contracts/invoices/${invoiceId}/receipt-defaults`);
 }
