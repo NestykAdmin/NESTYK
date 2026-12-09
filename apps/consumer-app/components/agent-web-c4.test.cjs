@@ -718,3 +718,51 @@ test('lead form: the show / hide button (under 1280) is a C4 secondary button; f
   assert.equal(prop(btn, 'display'), null);
   assert.equal(prop(rule(css, `${AGENT} .awlf-toggle:focus-visible, ${AGENT} .awlf-item:focus-visible`), 'outline-color'), 'var(--aw-link)');
 });
+
+// ---- Side boxes by job (Mos, 9 Dec 2026, rule ข): boxes that take you somewhere (steps, page menu, day picker) on the
+// left; boxes that sum up what you are looking at (price, lead card, checklist, next step, the day's viewings) on the right.
+
+test('rule ข: pages that already follow it keep their sides (steps / menu left; checklist, next step, price right)', () => {
+  assert.equal(prop(rule(read(path.join(web, 'agent-tenant-create.css')), '.awtc-layout'), 'grid-template-columns'), '264px minmax(0, 1fr)');
+  assert.equal(prop(rule(css, `${AGENT} .awtc-step3`), 'grid-template-columns'), 'minmax(0, 720px) 280px');
+  assert.equal(prop(rule(read(path.join(web, 'agent-lead-form.css')), '.awlf-layout'), 'grid-template-areas'), '"form panel"');
+  assert.equal(prop(rule(read(path.join(web, 'agent-tenants.css')), '.awt-detail'), 'grid-template-columns'), '260px minmax(0, 1fr)');
+  // room page: the price box is the base layout's second column; no agent rule moves it
+  const roomCss = read(path.join(__dirname, '../../../packages/feature-listing/src/components/agent-room-desktop.css'));
+  assert.equal(prop(rule(roomCss, '.ard-detail-grid'), 'grid-template-columns'), 'minmax(0, 1fr) 340px');
+  assert.doesNotMatch(css, /\.ard-detail-grid|\.ard-sidebar/);
+});
+
+test('rule ข: the lead card (summary) moves to the right; matched rooms (the work) take the left', () => {
+  assert.equal(prop(rule(css, `${AGENT} .awl-detail`), 'grid-template-columns'), 'minmax(0, 1fr) minmax(320px, 400px)');
+  const card = rule(css, `${AGENT} .awl-detail > .awl-detail-main`);
+  assert.equal(prop(card, 'grid-column'), '2');
+  assert.equal(prop(card, 'grid-row'), '1');
+  const rooms = rule(css, `${AGENT} .awl-detail > .awl-detail-rooms`);
+  assert.equal(prop(rooms, 'grid-column'), '1');
+  assert.equal(prop(rooms, 'grid-row'), '1');
+  assert.match(css, /@media \(max-width: 1100px\) \{\s*\.aw-shell\[data-role="agent"\] \.awl-detail \{\s*grid-template-columns: minmax\(0, 1fr\) minmax\(280px, 340px\);/);
+  // the column names come from LeadDetailColumn side="main" | "rooms"
+  const body = read(path.join(__dirname, 'AgentLeadDetailBody.tsx'));
+  assert.match(body, /<LeadDetailColumn web=\{webColumns\} side="main">/);
+  assert.match(body, /<LeadDetailColumn web=\{webColumns\} side="rooms">/);
+});
+
+test('rule ข: the calendar gets three columns when the month keeps ~700px: from 1600px, or from 1440px with the menu folded', () => {
+  // review R1: at 1440 with the menu open the month dropped to ~540px and the chips lost the room names
+  const A = '\\.aw-shell\\[data-role="agent"\\]';
+  for (const [media, shell] of [['@media (min-width: 1600px) {', A], ['@media (min-width: 1440px) {', `${A}\\.aw-collapsed`]]) {
+    const at = css.indexOf(media);
+    assert.ok(at > css.indexOf('/* ===== Design C4'), media);
+    const block = css.slice(at, css.indexOf('\n}\n', at));
+    assert.match(block, new RegExp(`${shell} \\.awc-layout \\{\\s*grid-template-columns: 260px minmax\\(0, 1fr\\) 280px;\\s*grid-template-areas: "picker main day" "status main day";\\s*grid-template-rows: auto 1fr;`), media);
+    assert.match(block, new RegExp(`${shell} \\.awc-side \\{\\s*display: contents;`), media);
+    for (const [hook, area] of [['\\[data-testid="calendar\\.picker"\\]', 'picker'], ['\\[data-testid="calendar\\.status"\\]', 'status'], ['\\[data-testid="calendar\\.dayList"\\]', 'day'], ['\\.awc-main', 'main']]) {
+      assert.match(block, new RegExp(`${shell} ${hook} \\{\\s*grid-area: ${area};`), `${media} ${area}`);
+    }
+  }
+  // no later agent rule re-lays the calendar
+  assert.equal(css.lastIndexOf('.awc-layout {'), css.indexOf('.awc-layout {', css.indexOf('@media (min-width: 1440px) {')));
+  const cal = read(path.join(web, 'AgentCalendarPage.web.tsx'));
+  for (const id of ['calendar.picker', 'calendar.status', 'calendar.dayList']) assert.match(cal, new RegExp(`data-testid="${id.replace('.', '\\.')}"`));
+});

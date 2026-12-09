@@ -860,3 +860,69 @@
 .aw-shell[data-role="agent"] .awlf-toggle:focus-visible, .aw-shell[data-role="agent"] .awlf-item:focus-visible {
   outline-color: var(--aw-link);
 }
+
+/* ===== C4 (Mos, 9 Dec 2026, rule ข): side boxes by job =====
+   Boxes that take you somewhere (steps, the page menu, the day picker) sit on the left; boxes that sum up what you are
+   looking at (price, the lead card, the checklist, next step, the day's viewings) sit on the right. Agent only. */
+.aw-shell[data-role="agent"] .awl-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+}
+.aw-shell[data-role="agent"] .awl-detail > .awl-detail-main {
+  grid-column: 2;
+  grid-row: 1;
+}
+.aw-shell[data-role="agent"] .awl-detail > .awl-detail-rooms {
+  grid-column: 1;
+  grid-row: 1;
+}
+@media (max-width: 1100px) {
+  .aw-shell[data-role="agent"] .awl-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+}
+/* Calendar: three columns only when the month keeps about 700px (review R1): from 1600px, or from 1440px with the
+   main menu folded. Narrower, the day's viewings stay under the filters on the left. */
+@media (min-width: 1600px) {
+  .aw-shell[data-role="agent"] .awc-layout {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    grid-template-areas: "picker main day" "status main day";
+    grid-template-rows: auto 1fr;
+  }
+  .aw-shell[data-role="agent"] .awc-side {
+    display: contents;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.picker"] {
+    grid-area: picker;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.status"] {
+    grid-area: status;
+  }
+  .aw-shell[data-role="agent"] [data-testid="calendar.dayList"] {
+    grid-area: day;
+  }
+  .aw-shell[data-role="agent"] .awc-main {
+    grid-area: main;
+  }
+}
+@media (min-width: 1440px) {
+  .aw-shell[data-role="agent"].aw-collapsed .awc-layout {
+    grid-template-columns: 260px minmax(0, 1fr) 280px;
+    grid-template-areas: "picker main day" "status main day";
+    grid-template-rows: auto 1fr;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed .awc-side {
+    display: contents;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.picker"] {
+    grid-area: picker;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.status"] {
+    grid-area: status;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed [data-testid="calendar.dayList"] {
+    grid-area: day;
+  }
+  .aw-shell[data-role="agent"].aw-collapsed .awc-main {
+    grid-area: main;
+  }
+}
