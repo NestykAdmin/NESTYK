@@ -64,7 +64,8 @@ export function TenantDirectoryTable({ tenants, items, loading, query, onQueryCh
     if (kind === "renewal") {
       const renewal = items.find((item) => item.kind === "renewal" && item.tenant.id === tenant.id);
       const days = renewal?.kind === "renewal" ? renewal.daysLeft : 0;
-      return { label: days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)), tone: WORK_TONE.renewal, intent: days < 0 ? "crit" : "neutral" };
+      // Past the end (days < 0) reads "late", as in the to-do list; it never shows negative days (bug, Mos 9 Dec 2026).
+      return { label: days < 0 ? l.pillRenewalLate : days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)), tone: WORK_TONE.renewal, intent: days < 0 ? "crit" : "neutral" };
     }
     if (kind === "active") return { label: l.pillActive, tone: STATUS_PILL_TONES.green, intent: "done" };
     if (kind === "ended") return { label: l.pillEnded, tone: STATUS_PILL_TONES.slate, intent: "neutral" };
