@@ -275,6 +275,9 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     if (code === "WITNESS_SIGNATURE_REQUIRED") return docs.witnessRequired;
     if (code === "CO_BROKE_REQUIRED") return tc.offer.coBrokeRequired;
     if (code === "SLIP_CHANGED") return tc.slipReturn.changed;
+    if (code === "NATIONALITY_REQUIRED") return tc.validation.nationalityMissing;
+    if (code === "LANDLORD_ADDRESS_REQUIRED") return tc.validation.landlordAddressMissing;
+    if (code === "COMMISSION_BANK_ACCOUNT_REQUIRED") return tc.validation.commissionBankAccountMissing;
     return localizedError(error, cn.connectError, locale);
   };
   const labels = tc.common.status;
@@ -469,7 +472,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
     }
     const errors = lease
       ? leaseAgreementFieldErrors(leaseForm, tc.validation)
-      : reservationLetterFieldErrors(letter, tc.validation);
+      : reservationLetterFieldErrors(letter, tc.validation, { requireCommissionBankAccount });
     const currentErrors = Object.fromEntries(
       Object.entries(errors).filter(
         ([key]) =>
@@ -591,6 +594,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
   const [leadId, setLeadId] = useState<number | null>(null);
   // QA item 8: a self owner room's broker appointment must name its commission (the API checks it too).
   const selfOwnerDeal = tenant?.selfOwnerRoomId != null;
+  const requireCommissionBankAccount = !selfOwnerDeal && editingDraft?.selfOwnerRoomId == null;
   // D2: an offer the landlord confirmed for the chosen tenant's room fixes the letter's and the lease's numbers
   // (the API sets them whatever is typed), so those fields are locked here. The room is known from the contract
   // candidates; inside a tenant or an open draft it is not, and then the lead's confirmed offer is the booked room's
@@ -1527,6 +1531,22 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         ...((latest.data
           .reservationLetter as Partial<ReservationLetterInput>) ?? {}),
       });
+      // A4/Q15 (QA SIT 8 Dec 2026): a draft letter shows the room's owner, locked, as the server saves it.
+      if (latest.formKind === "reservation" && latest.leadId) {
+        const owner = await getReservationDefaults(latest.leadId).catch(() => null);
+        if (owner?.tenantNationality != null) {
+          setLetter((current) => ({ ...current, tenantNationality: owner.tenantNationality }));
+        }
+        if (owner?.landlordName?.trim()) {
+          setLetter((current) => ({
+            ...current,
+            landlordName: owner.landlordName,
+            landlordFirstName: owner.landlordFirstName,
+            landlordLastName: owner.landlordLastName,
+          }));
+          setRoomLandlord(true);
+        }
+      }
       setBrokerForm(
         completeBrokerNames(
           (latest.data.brokerAppointment as Partial<BrokerAppointmentInput>) ??
@@ -1623,7 +1643,7 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
         setError(cn.selectTenant);
         return;
       }
-      const fieldErrors = reservationLetterFieldErrors(reservationLetter, tc.validation);
+      const fieldErrors = reservationLetterFieldErrors(reservationLetter, tc.validation, { requireCommissionBankAccount });
       if (Object.keys(fieldErrors).length) {
         changeCreationStep(
           Math.min(...Object.keys(fieldErrors).map(reservationFieldStep)),
@@ -2280,13 +2300,14 @@ function ContractsWorkspace({ tenant, initialContract, onChanged, startCreate = 
               <ReservationLetterFields
                 lockedKeys={offerLocked ? OFFER_RESERVATION_LOCKED_KEYS : undefined}
                 roomLandlord={roomLandlord}
+                requireCommissionBankAccount={requireCommissionBankAccount}
                 step={creationStep}
                 onStepChange={changeCreationStep}
                 value={letter}
                 onChange={(next) => {
                   setLetter(next);
                   if (Object.keys(letterErrors).length)
-                    setLetterErrors(reservationLetterFieldErrors(next, tc.validation));
+                    setLetterErrors(reservationLetterFieldErrors(next, tc.validation, { requireCommissionBankAccount }));
                 }}
                 disabled={busy}
                 errors={letterErrors}

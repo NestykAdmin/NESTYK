@@ -43,9 +43,12 @@ function load(filename) {
     if (name === '@nestyk/ui/web-content') return { WebContentContainer: 'Container' };
     if (name === '@nestyk/feature-listing') return { MobileAgentRoomBody: 'RoomBody', roomDetailUid: (room) => (room.createdAt ? `NK-26${String(room.id).padStart(5, '0')}` : null) };
     if (name === './AgentRoomEditor') return { AgentRoomEditor: 'Editor' };
+    // C4 (Mos 9 Dec 2026): the shell's palette ("c4" for the agent), read through the Modal portal
+    if (name === './agent-web/ui/StatusPalette') return { useStatusPalette: () => current.palette ?? 'app' };
     if (name === './AgentRoomDesktopBody') return { AgentRoomDesktopBody: 'DesktopBody' };
     if (name === './RoomShareLinkSheet') return { RoomShareLinkSheet: 'ShareSheet' };
-    if (name === '../lib/agent-listings-api') return { fetchAgentRoom: id => current.fetch(id), createRoomShareLink: api.create, listRoomShareLinks: api.list, revokeRoomShareLink: api.revoke };
+    if (name === './RoomListingDialog') return { RoomListingDialog: 'ListingDialog' };
+    if (name === '../lib/agent-listings-api') return { fetchAgentRoom: id => current.fetch(id), setAgentRoomVisibility: (id, visibility) => current.setVisibility(id, visibility), createRoomShareLink: api.create, listRoomShareLinks: api.list, revokeRoomShareLink: api.revoke };
     if (!name.startsWith('.')) return require(name);
     const base = path.resolve(path.dirname(filename), name);
     return load([base, `${base}.ts`, `${base}.tsx`].find(file => fs.existsSync(file) && fs.statSync(file).isFile()));
@@ -59,7 +62,7 @@ function nodes(value) {
   return [value, ...nodes(value.props.children)];
 }
 function harness(filename, exported, props) {
-  const h = { slots: [], effects: [], pending: [], props, cursor: 0, fetch: async id => ({ id }) };
+  const h = { slots: [], effects: [], pending: [], props, cursor: 0, fetch: async id => ({ id }), setVisibility: async (id, visibility) => ({ id, visibility }) };
   h.render = () => {
     current = h; h.cursor = 0;
     const element = load(filename)[exported](h.props);
@@ -219,4 +222,86 @@ test('desktop link revocation requires confirmation and preserves inactive links
   button(h.render(), copy().shareDisableLink).props.onClick();
   await button(h.render(), copy().shareDisableLink).props.onClick();
   assert.deepEqual(revoked, [[17, 1]]);
+});
+
+const so = () => load(`${root}/packages/i18n/src/locales/en.ts`).en.selfOwnerRooms;
+
+test('editing a published agent room unpublishes after two confirms, then opens the editor', async () => {
+  const calls = [];
+  let saved = 0;
+  const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 17, onClose() {}, onSaved: () => saved++ });
+  h.fetch = async id => ({ id, listingTitle: 'Test room', visibility: 'published', roomStatusCode: 'rented' });
+  h.setVisibility = async (id, visibility) => { calls.push([id, visibility]); return { id, visibility }; };
+  h.render();
+  await Promise.resolve();
+  // Deal-derived "rented" does not hide the switch: only the API's ROOM_RENTED does.
+  assert.ok(h.render().find(node => node.props?.['data-testid'] === 'ard-toggle'));
+  find(h.render(), 'RoomBody').props.onEdit();
+  let dialog = find(h.render(), 'ListingDialog');
+  assert.equal(find(h.render(), 'Editor'), undefined);
+  assert.equal(dialog.props.confirmLabel, so().unpublishAndEdit);
+  dialog.props.onConfirm();
+  dialog = find(h.render(), 'ListingDialog');
+  assert.equal(dialog.props.title, so().unpublishConfirmTitle);
+  assert.deepEqual(calls, []);
+  await dialog.props.onConfirm();
+  assert.deepEqual(calls, [[17, 'private']]);
+  assert.equal(saved, 1);
+  const tree = h.render();
+  assert.equal(find(tree, 'ListingDialog'), undefined);
+  assert.equal(find(tree, 'Editor').props.room.visibility, 'private');
+});
+
+test('publishing an agent room confirms first; cancel sends nothing', async () => {
+  const calls = [];
+  const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 17, onClose() {} });
+  h.fetch = async id => ({ id, listingTitle: 'Test room', visibility: 'private', roomStatusCode: 'available' });
+  h.setVisibility = async (id, visibility) => { calls.push([id, visibility]); return { id, visibility }; };
+  h.render();
+  await Promise.resolve();
+  const toggle = () => h.render().find(node => node.props?.['data-testid'] === 'ard-toggle');
+  assert.equal(toggle().props['aria-label'], so().publish);
+  toggle().props.onClick();
+  find(h.render(), 'ListingDialog').props.onClose();
+  assert.equal(find(h.render(), 'ListingDialog'), undefined);
+  toggle().props.onClick();
+  const dialog = find(h.render(), 'ListingDialog');
+  assert.equal(dialog.props.title, so().publishConfirmTitle);
+  assert.match(dialog.props.paragraphs[0], /Test room/);
+  await dialog.props.onConfirm();
+  assert.deepEqual(calls, [[17, 'published']]);
+  assert.equal(toggle().props['aria-label'], so().unpublish);
+});
+
+test('the API refusing a rented agent room hides the switch and says why', async () => {
+  const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 17, onClose() {} });
+  h.fetch = async id => ({ id, listingTitle: 'Test room', visibility: 'published', roomStatusCode: 'available' });
+  h.setVisibility = async () => { throw Object.assign(new Error('rented'), { code: 'ROOM_RENTED' }); };
+  h.render();
+  await Promise.resolve();
+  h.render().find(node => node.props?.['data-testid'] === 'ard-toggle').props.onClick();
+  await find(h.render(), 'ListingDialog').props.onConfirm();
+  const tree = h.render();
+  assert.equal(find(tree, 'ListingDialog').props.error, so().occupiedNoToggle);
+  assert.equal(find(tree, 'ListingDialog').props.confirmLabel, null);
+  assert.equal(tree.find(node => node.props?.['data-testid'] === 'ard-toggle'), undefined);
+});
+
+test('C4 (Mos 9 Dec 2026): the window carries the agent role only when the shell palette is c4', async () => {
+  for (const [palette, role] of [['c4', 'agent'], ['app', undefined]]) {
+    const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 5, onClose() {} });
+    h.palette = palette;
+    const section = h.render().find(node => node.type === 'section');
+    assert.equal(section.props['data-role'], role, palette);
+    assert.match(section.props.className, /\baw-shell\b/);
+  }
+});
+
+test('review R1 (Mos 9 Dec 2026): the customer preview drops the agent role, so it looks like the page the customer gets', async () => {
+  const h = harness(modalPath, 'AgentRoomDetailModal', { roomId: 5, preview: { visibility: {}, contactId: null }, onClose() {} });
+  h.palette = 'c4';
+  h.render(); // the effect turns the preview on
+  const section = h.render().find(node => node.type === 'section');
+  assert.match(section.props.className, /\baw-shell\b/);
+  assert.equal(section.props['data-role'], undefined);
 });

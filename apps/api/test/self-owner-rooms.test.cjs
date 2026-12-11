@@ -217,18 +217,24 @@ test('QA addendum 3: a changed address keeps the old building row while another 
   assert.deepEqual(db.rows(E.PropertyEntity).map((p) => p.id), [1, 2], 'still used by another room: kept');
 });
 
-test('update keeps the listing state; a listed room cannot drop below 5 photos', async () => {
+// S56 (9 Dec 2026): a listed room is read-only; unlist, edit, list again. Saving never changes the listing state.
+test('update keeps the listing state; a listed room cannot be edited until it is unlisted', async () => {
   const { db, service } = setup();
   const five = [1, 2, 3, 4, 5].map((n) => ({ mediaUrl: OWN_PHOTO(A, n) }));
-  const { id } = await service.create(A, body(A, { medias: five }));
+  const { id } = await service.create(A, body(A, { medias: five, visibility: 'published' }));
+  assert.equal(db.rows(E.SelfOwnerRoomEntity)[0].visibility, 'private', 'a new room starts unlisted');
+  await service.update(A, id, body(A, { medias: five.slice().reverse(), visibility: 'published' }));
+  assert.equal(db.rows(E.SelfOwnerRoomEntity)[0].visibility, 'private', 'publishing is its own action');
   await service.setVisibility(A, id, 'published');
-  await service.update(A, id, body(A, { medias: five.slice().reverse(), visibility: 'private' }));
-  assert.equal(db.rows(E.SelfOwnerRoomEntity)[0].visibility, 'published', 'publishing is its own action');
-  await assert.rejects(service.update(A, id, body(A, { medias: five.slice(0, 4) })), BadRequestException);
+  const before = JSON.stringify(db.rows(E.SelfOwnerRoomEntity)[0]);
+  await assert.rejects(service.update(A, id, body(A, { listingTitle: 'Changed while listed' })), (e) => e instanceof ConflictException && e.getResponse().code === 'ROOM_PUBLISHED_LOCKED');
+  assert.equal(JSON.stringify(db.rows(E.SelfOwnerRoomEntity)[0]), before, 'nothing written');
   assert.equal(db.rows(E.SelfOwnerRoomMediaEntity).length, 5);
   await service.setVisibility(A, id, 'private');
   await service.update(A, id, body(A, { medias: five.slice(0, 1) }));
   assert.equal(db.rows(E.SelfOwnerRoomMediaEntity).length, 1);
+  assert.equal(db.rows(E.SelfOwnerRoomEntity)[0].visibility, 'private');
+  await assert.rejects(service.setVisibility(A, id, 'published'), (e) => e.getResponse().code === 'PUBLISH_NEEDS_PHOTOS');
 });
 
 test('publish needs 5 photos; a rented room cannot change; another owner gets 404', async () => {
@@ -282,7 +288,7 @@ test('every save stamps the room as changed, even when only prices or photos cha
 });
 
 // Follow-up (23 Nov 2026): refusals the owner can act on carry a code, so the app can say why in the owner's language.
-test('refusals say why with a code: too few photos to list, a rented room, trimming photos of a listed room', async () => {
+test('refusals say why with a code: too few photos to list, a rented room, editing a listed room', async () => {
   const { db, service } = setup();
   const code = (e) => e.getResponse().code;
   const few = await service.create(A, body(A));
@@ -290,7 +296,7 @@ test('refusals say why with a code: too few photos to list, a rented room, trimm
   const five = [1, 2, 3, 4, 5].map((n) => ({ mediaUrl: OWN_PHOTO(A, n) }));
   const listed = await service.create(A, body(A, { medias: five }));
   await service.setVisibility(A, listed.id, 'published');
-  await assert.rejects(service.update(A, listed.id, body(A, { medias: five.slice(0, 2) })), (e) => e instanceof BadRequestException && code(e) === 'LISTED_ROOM_NEEDS_PHOTOS');
+  await assert.rejects(service.update(A, listed.id, body(A, { medias: five.slice(0, 2) })), (e) => e instanceof ConflictException && code(e) === 'ROOM_PUBLISHED_LOCKED');
   db.rows(E.SelfOwnerRoomEntity).find((r) => r.id === listed.id).room_status_id = 2;
   await assert.rejects(service.setVisibility(A, listed.id, 'private'), (e) => e instanceof ConflictException && code(e) === 'ROOM_RENTED');
 });

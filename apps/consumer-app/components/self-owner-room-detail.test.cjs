@@ -11,7 +11,6 @@ const root = path.resolve(__dirname, '../../..');
 const theme = { mode: 'light', background: '#F8FAFC', surface: '#fff', screenTitle: '#211E1E', textSecondary: '#64748B', border: '#E5E7EB', spinner: '#000', textHeading: '#111' };
 let hooks = [];
 let hookIndex = 0;
-let alerts = [];
 const fakeReact = {
   ...React,
   useMemo: (fn) => fn(),
@@ -36,21 +35,22 @@ function load(filename) {
     if (name.endsWith('.css')) return {};
     if (name === 'react') return fakeReact;
     if (name === 'react-native') return {
-      Animated: { View: 'AnimatedView', Value: class { constructor(v) { this.v = v; } setValue() {} interpolate() { return this; } }, timing: () => ({ start() {}, stop() {} }), loop: () => ({ start() {}, stop() {} }), sequence: () => ({ start() {}, stop() {} }), delay: () => ({ start() {}, stop() {} }) }, Easing: { inOut: (f) => f, out: (f) => f, ease: (x) => x, cubic: (x) => x }, AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(false) }, Modal: ({ visible, children }) => (visible ? children : null), useWindowDimensions: () => ({ width: 1440, height: 900 }), View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
-      StyleSheet: { create: (v) => v, hairlineWidth: 1 }, Platform: { OS: 'ios' }, Alert: { alert: (...args) => alerts.push(args) },
+      Animated: { View: 'AnimatedView', Value: class { constructor(v) { this.v = v; } setValue() {} interpolate() { return this; } }, timing: () => ({ start() {}, stop() {} }), loop: () => ({ start() {}, stop() {} }), sequence: () => ({ start() {}, stop() {} }), delay: () => ({ start() {}, stop() {} }) }, Easing: { inOut: (f) => f, out: (f) => f, ease: (x) => x, cubic: (x) => x }, AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(false) }, Modal: ({ visible, children }) => (visible ? children : null), useWindowDimensions: () => ({ width: 1440, height: 900 }), View: 'View', ScrollView: 'ScrollView', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
+      StyleSheet: { create: (v) => v, hairlineWidth: 1 }, Platform: { OS: 'ios' }, Alert: { alert() {} },
     };
     if (name === 'react-native-safe-area-context') return { SafeAreaProvider: ({ children }) => children, SafeAreaView: ({ children }) => children, initialWindowMetrics: null };
     if (name === 'expo-image-picker') return {};
     if (name === '@nestyk/i18n') return { useLocale: () => ({ locale: 'th', t: load(`${root}/packages/i18n/src/locales/th.ts`).th }) };
     if (name === '@nestyk/ui/native') return {
-      useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileButton: 'MobileButton', MobileSectionHeader: 'MobileSectionHeader',
+      useMobileTheme: () => ({ theme }), MobileIcon: () => null, MobileButton: 'MobileButton', MobileBottomSheet: ({ children }) => children, MobileSectionHeader: 'MobileSectionHeader',
       tokens: load(`${root}/packages/ui/src/theme/tokens.ts`).tokens, getCardElevation: () => ({}),
     };
     if (name === '@nestyk/ui/web-content') return { WebContentContainer: ({ children }) => children };
     if (name === '@nestyk/feature-listing') return { MobileRoomDetailBody: 'Detail', AgentRoomDesktopBody: 'DesktopDetail', MobileCreateListingWizardBody: 'Wizard', defaultOwnerListingConfig: {}, interpolate: (s, v) => Object.entries(v).reduce((a, [k, x]) => a.replace(`{${k}}`, String(x)), s) };
     if (!name.startsWith('.')) return require(name);
     const base = path.resolve(path.dirname(filename), name);
-    return load([base, `${base}.ts`, `${base}.tsx`].find((file) => fs.existsSync(file) && fs.statSync(file).isFile()));
+    const web = filename.endsWith('.web.tsx') ? [`${base}.web.tsx`] : [];
+    return load([base, ...web, `${base}.ts`, `${base}.tsx`].find((file) => fs.existsSync(file) && fs.statSync(file).isFile()));
   };
   new Function('require', 'module', 'exports', ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true, target: ts.ScriptTarget.ES2022 },
@@ -73,11 +73,12 @@ const texts = (tree) => tree.filter((n) => typeof n === 'string' || typeof n ===
 const label = (node) => texts(nodes(node.props.children)).join('');
 const byTestId = (tree, id) => tree.find((n) => n?.props?.['data-testid'] === id || n?.props?.testID === id);
 const byClass = (tree, name) => tree.filter((n) => n?.props?.className?.split(' ').includes(name));
+const mobileButton = (tree, text) => tree.find((n) => n?.type === 'MobileButton' && label(n) === text);
 const room = (id) => roomsLib().selfOwnerRoomStore.get().find((r) => r.id === id);
 const web = (props) => { hookIndex = 0; return nodes(load(path.join(__dirname, 'self-owner/SelfOwnerRoomDetailModal.web.tsx')).SelfOwnerRoomDetailModal({ onClose() {}, ...props })); };
 const phone = (props) => { hookIndex = 0; return nodes(load(path.join(__dirname, 'self-owner/SelfOwnerRoomDetailModal.tsx')).SelfOwnerRoomDetailModal({ onClose() {}, ...props })); };
 
-beforeEach(() => { hooks = []; alerts = []; roomsLib().selfOwnerRoomStore.reset(now); listingLib().selfOwnerListingDrafts.clear(); });
+beforeEach(() => { hooks = []; roomsLib().selfOwnerRoomStore.reset(now); listingLib().selfOwnerListingDrafts.clear(); });
 
 test('web: closed when no room; open shows the agent desktop detail page without sharing', () => {
   assert.equal(web({ roomId: null }).length, 0);
@@ -92,13 +93,13 @@ test('web: closed when no room; open shows the agent desktop detail page without
 
 test('web: edit opens the form in the modal; back steps through the wizard, then returns to the detail', () => {
   let closed = 0;
-  const props = { roomId: 'r5', onClose: () => { closed += 1; } };
+  const props = { roomId: 'r14', onClose: () => { closed += 1; } };
   let tree = web(props);
   byTestId(tree, 'sord-edit').props.onClick();
   tree = web(props);
   const wizard = tree.find((n) => n?.type === 'Wizard');
   assert.ok(wizard, 'the listing form shows');
-  assert.equal(wizard.props.initialData.listingTitle, room('r5').title);
+  assert.equal(wizard.props.initialData.listingTitle, room('r14').title);
   assert.equal(tree.find((n) => n?.type === 'DesktopDetail'), undefined);
   // The wizard handles back first (a section open): the modal stays in the form.
   wizard.props.backHandlerRef.current = () => true;
@@ -116,7 +117,7 @@ test('web: edit opens the form in the modal; back steps through the wizard, then
 });
 
 test('web: saving in the modal goes back to the detail with the new data', async () => {
-  const props = { roomId: 'r5' };
+  const props = { roomId: 'r14' };
   let tree = web(props);
   byTestId(tree, 'sord-edit').props.onClick();
   tree = web(props);
@@ -128,7 +129,7 @@ test('web: saving in the modal goes back to the detail with the new data', async
   assert.equal(detail.props.room.prices[0].price, 44000);
 });
 
-test('web: publish / unpublish in the header asks first; rented rooms have no switch', () => {
+test('web: publish / unpublish in the header asks first; rented rooms have no switch', async () => {
   const so = th().selfOwnerRooms;
   const props = { roomId: 'r5' };
   let tree = web(props);
@@ -138,7 +139,7 @@ test('web: publish / unpublish in the header asks first; rented rooms have no sw
   tree = web(props);
   assert.equal(byClass(tree, 'awu-dialog-panel').length, 1);
   assert.equal(room('r5').state, 'listed');
-  byTestId(tree, 'sord-toggle-confirm').props.onClick();
+  await byTestId(tree, 'sord-toggle-confirm').props.onClick();
   assert.equal(room('r5').state, 'unlisted');
   tree = web(props);
   assert.equal(label(byTestId(tree, 'sord-toggle')), so.publish);
@@ -150,7 +151,7 @@ test('web: a room that is gone shows a message, not a blank modal', () => {
   assert.ok(texts(tree).includes(th().selfOwnerRooms.noMatch));
 });
 
-test('phone: header with back and edit, the detail without sharing, publish asks with an alert', () => {
+test('phone: publish and unpublish both ask; opening the editor waits for confirmation', async () => {
   const so = th().selfOwnerRooms;
   let closed = 0;
   const props = { roomId: 'r14', onClose: () => { closed += 1; } };
@@ -158,17 +159,27 @@ test('phone: header with back and edit, the detail without sharing, publish asks
   const header = tree.find((n) => n?.type === 'MobileSectionHeader');
   assert.equal(header.props.title, th().agent.listings.details);
   assert.equal(header.props.actionLabel, th().agent.listings.edit);
-  const detail = tree.find((n) => n?.type === 'Detail');
-  assert.equal(detail.props.onShare, undefined);
+  assert.equal(tree.find((n) => n?.type === 'Detail').props.onShare, undefined);
   const toggle = byTestId(tree, 'sord-toggle');
   assert.equal(label(toggle), so.publish);
   toggle.props.onPress();
-  const [title, , buttons] = alerts[0];
-  assert.equal(title, so.publish);
-  buttons.find((b) => b.style !== 'cancel').onPress();
-  assert.equal(room('r14').state, 'listed');
-  header.props.onActionPress();
   tree = phone(props);
+  assert.ok(texts(tree).includes(so.publishConfirmTitle));
+  assert.equal(room('r14').state, 'unlisted');
+  await mobileButton(tree, so.publish).props.onPress();
+  assert.equal(room('r14').state, 'listed');
+
+  phone(props).find((n) => n?.type === 'MobileSectionHeader').props.onActionPress();
+  tree = phone(props);
+  assert.ok(texts(tree).includes(so.publishedLocked));
+  assert.equal(tree.find((n) => n?.type === 'Wizard'), undefined);
+  mobileButton(tree, so.unpublishAndEdit).props.onPress();
+  tree = phone(props);
+  assert.ok(texts(tree).includes(so.unpublishConfirmTitle));
+  assert.equal(room('r14').state, 'listed');
+  await mobileButton(tree, so.unpublish).props.onPress();
+  tree = phone(props);
+  assert.equal(room('r14').state, 'unlisted');
   assert.ok(tree.find((n) => n?.type === 'Wizard'));
   tree.find((n) => n?.type === 'MobileSectionHeader').props.onBackPress();
   tree = phone(props);
@@ -212,14 +223,14 @@ test('web: Escape in the publish confirm keeps the room modal open', () => {
 
 test('the room modal hands the owner contact to the edit form (web and phone)', () => {
   const owner = { name: 'Jom', phone: '0811111111' };
-  let tree = web({ roomId: 'r5', ownerContact: owner });
+  let tree = web({ roomId: 'r14', ownerContact: owner });
   byTestId(tree, 'sord-edit').props.onClick();
-  tree = web({ roomId: 'r5', ownerContact: owner });
+  tree = web({ roomId: 'r14', ownerContact: owner });
   assert.deepEqual(tree.find((n) => n?.type === 'Wizard').props.ownerContact, owner);
   hooks = [];
-  tree = phone({ roomId: 'r5', ownerContact: owner });
+  tree = phone({ roomId: 'r14', ownerContact: owner });
   tree.find((n) => n?.type === 'MobileSectionHeader').props.onActionPress();
-  tree = phone({ roomId: 'r5', ownerContact: owner });
+  tree = phone({ roomId: 'r14', ownerContact: owner });
   assert.deepEqual(tree.find((n) => n?.type === 'Wizard').props.ownerContact, owner);
 });
 
@@ -319,15 +330,14 @@ test('connected web: publish needs 5 photos; the API decides, and a refusal stay
   assert.equal(room('7').state, 'unlisted');
 }));
 
-test('connected phone: too few photos or a refusal is said with an alert', () => withEffects(async () => {
+test('connected phone: too few photos are explained in the confirmation', () => withEffects(async () => {
   const so = th().selfOwnerRooms;
   await connect({ photos: 2 });
   phone({ roomId: '7' });
   await settle();
   byTestId(phone({ roomId: '7' }), 'sord-toggle').props.onPress();
-  alerts[0][2].find((b) => b.style !== 'cancel').onPress();
-  await settle();
-  assert.equal(alerts[1][1], so.publishNeedsPhotos);
+  await mobileButton(phone({ roomId: '7' }), so.publish).props.onPress();
+  assert.ok(texts(phone({ roomId: '7' })).includes(so.publishNeedsPhotos));
 }));
 
 // Review fix (20 Nov 2026): publish waits for the room's photos to be known (loading or failed: no switch).
@@ -365,15 +375,14 @@ test('connected web: a refusal with a reason code says that reason', () => withE
   }
 }));
 
-test('connected phone: a rented room refusal is said with an alert in the owner words', () => withEffects(async () => {
+test('connected phone: a rented room refusal is explained in the confirmation', () => withEffects(async () => {
   const so = th().selfOwnerRooms;
   await connect({ photos: 5, visibility: async () => { throw Object.assign(new Error('x'), { code: 'ROOM_RENTED' }); } });
   phone({ roomId: '7' });
   await settle();
   byTestId(phone({ roomId: '7' }), 'sord-toggle').props.onPress();
-  alerts[0][2].find((b) => b.style !== 'cancel').onPress();
-  await settle();
-  assert.equal(alerts[1][1], so.occupiedNoToggle);
+  await mobileButton(phone({ roomId: '7' }), so.publish).props.onPress();
+  assert.ok(texts(phone({ roomId: '7' })).includes(so.occupiedNoToggle));
 }));
 
 // Follow-up (23 Nov 2026): every time the room opens it is read again from the API (it may have been edited on
@@ -458,3 +467,31 @@ test('web: the room modal fades and rises in once; reduced motion turns it off',
   assert.match(css, /\.aw-shell\.ard-dialog\.sord-enter \{[^}]*animation: sord-enter /);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.sord-enter[^}]*animation: none/);
 });
+
+test('published rooms stay out of the editor until the owner confirms unpublishing', async () => {
+  const props = { roomId: 'r5' };
+  const so = th().selfOwnerRooms;
+  byTestId(web(props), 'sord-edit').props.onClick();
+  let tree = web(props);
+  assert.equal(tree.find((n) => n?.type === 'Wizard'), undefined);
+  assert.ok(texts(tree).includes(so.publishedLocked));
+  byTestId(tree, 'sord-toggle-confirm').props.onClick();
+  tree = web(props);
+  assert.ok(texts(tree).includes(so.unpublishConfirmTitle));
+  assert.equal(room('r5').state, 'listed');
+  await byTestId(tree, 'sord-toggle-confirm').props.onClick();
+  assert.equal(room('r5').state, 'unlisted');
+  assert.ok(web(props).find((n) => n?.type === 'Wizard'));
+});
+
+test('the fresh room detail blocks edit when the list was loaded before publishing', () => withEffects(async () => {
+  await connect({ detail: async () => ({ ...apiForm(5), state: 'listed', visibility: 'published' }) });
+  const props = { roomId: '7' };
+  web(props);
+  await settle();
+  assert.equal(room('7').state, 'listed');
+  byTestId(web(props), 'sord-edit').props.onClick();
+  const tree = web(props);
+  assert.equal(tree.find((n) => n?.type === 'Wizard'), undefined);
+  assert.ok(texts(tree).includes(th().selfOwnerRooms.publishedLocked));
+}));

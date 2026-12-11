@@ -48,3 +48,8 @@ export async function updateAgentTenant(
   await ensureAgentSession();
   return apiPatch(`/agent/tenants/${id}`, body);
 }
+/** S41/Q12: cancel a booked deal that has no booking letter or lease yet; the reason is kept on the lead. */
+export async function cancelAgentBooking(id: number, reason: string): Promise<AgentTenant> {
+  await ensureAgentSession();
+  return apiPost(`/agent/tenants/${id}/cancel-booking`, { reason });
+}

@@ -75,8 +75,11 @@ test('lease agreement validates required dates and syncs sign names', () => {
     ...emptyLeaseAgreement(),
     issueDate: '2026-10-01',
     landlordName: 'Owner',
+    landlordNationality: 'ไทย',
     landlordId: '1101700203450',
+    landlordAddress: '1 Owner Road',
     tenantName: 'Tenant',
+    tenantNationality: 'ไทย',
     project: 'Project',
     termFrom: '2026-10-01',
     termTo: '2027-09-30',
@@ -107,8 +110,9 @@ test('lease agreement validates required dates and syncs sign names', () => {
 test('lease draft preserves clause 9 options and other move-in costs', () => {
   const { emptyLeaseAgreement, validateLeaseAgreement, leaseInitialPaymentTotal } = require('../src/agent/contracts/lease-agreement.ts');
   const base = {
-    ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordId: '1101700203450',
-    tenantName: 'Tenant', project: 'Project', termFrom: '2026-10-01', termTo: '2027-09-30',
+    ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450',
+    landlordAddress: '1 Owner Road',
+    tenantName: 'Tenant', tenantNationality: 'ไทย', project: 'Project', termFrom: '2026-10-01', termTo: '2027-09-30',
     monthlyRent: '25000', advanceAmount: '10,000.25', depositAmount: '20000.50',
   };
   const draft = {
@@ -135,6 +139,7 @@ test('reservation and renewal signature names come from their parties', () => {
   const letter = validateReservationLetter({
     ...emptyReservationLetter(), ...aliases, agentSignName: 'Alias three', agentName: 'Broker',
     tenantName: 'Tenant', landlordName: 'Owner', tenantId: '1101700203450', landlordId: '1101700203450',
+    tenantNationality: 'ไทย', landlordNationality: 'ไทย',
     issueDate: '2026-10-01', project: 'Project', reservationPayment: '20000',
   });
   assert.equal(letter.tenantSignName, 'Tenant');
@@ -595,6 +600,84 @@ test('lease defaults preserve finalized booking move-in and negotiated money ins
   assert.equal(data.advanceMonths, '0'); assert.equal(data.advanceAmount, '0');
 });
 
+function addressDefaultsFixture({ selfOwner = false, rows = [], landlordId = '1101700203450' } = {}) {
+  const { SelfOwnerRoomEntity } = require('../src/entities/self-owner-room.entity.ts');
+  const actor = selfOwner ? { kind: 'nestyk', userId: 7 } : 7;
+  const room = selfOwner ? { self_owner_room_id: 3 } : { rent_room_id: 3 };
+  const lead = { id: 1, ...room, ...(!selfOwner && { rent_room: { id: 3, owner_id: 12 } }) };
+  const queries = [];
+  const query = () => {
+    const filters = [];
+    queries.push(filters);
+    const qb = {};
+    for (const key of ['select', 'leftJoinAndSelect', 'where', 'andWhere', 'orderBy']) {
+      qb[key] = (...args) => { filters.push([key, ...args]); return qb; };
+    }
+    qb.getMany = async () => filters.some(([, sql]) => String(sql).includes("= 'broker_appointment'")) ? rows : [];
+    return qb;
+  };
+  const service = new AgentContractsService({ getRepository: (entity) => ({
+    findOne: async () => entity === LeadEntity ? lead : entity === SelfOwnerRoomEntity ? { id: 3, owner_user_id: 12 } : null,
+    createQueryBuilder: query,
+  }) });
+  service.reservationDefaults = async () => ({ issueDate: '2026-10-14', project: 'Project', address: '15 Project Road', landlordName: 'Owner One', landlordId });
+  service.leadOffer = async () => null;
+  return { actor, queries, service };
+}
+
+function appointmentAddress(landlordAddress, options = {}) {
+  return { id: 9, owner_user_id: 12, party_snapshot: { propertyAddress: options.propertyAddress },
+    data: { brokerAppointment: { landlordName: options.landlordName ?? 'Owner One', landlordId: options.landlordId ?? '1-1017-00203-45-0', landlordAddress } },
+    ...('ownerUserId' in options ? { owner_user_id: options.ownerUserId } : {}),
+  };
+}
+
+test('A3: agent and admin appointment defaults leave the landlord address blank and retain the project address', async () => {
+  for (const selfOwner of [false, true]) {
+    const { actor, service } = addressDefaultsFixture({ selfOwner });
+    const form = await service.brokerAppointmentDefaults(actor, 1);
+    assert.equal(form.landlordAddress, '');
+    assert.equal(form.propertyLine, 'Project · 15 Project Road');
+  }
+});
+
+test('A3: lease defaults use the latest matching owner address, skipping old project and mismatched owner addresses', async () => {
+  for (const selfOwner of [false, true]) {
+    const rows = [
+      appointmentAddress('99 Other Owner Road', { landlordId: 'E12345678' }),
+      appointmentAddress('99 Different Account Road', { ownerUserId: 13 }),
+      appointmentAddress('15  Project Road'),
+      appointmentAddress('1 Old Project Road', { propertyAddress: '1 Old Project Road' }),
+      appointmentAddress(' '),
+      appointmentAddress('  23 Owner Road  '),
+    ];
+    const { actor, queries, service } = addressDefaultsFixture({ selfOwner, rows });
+    const form = await service.leaseDefaults(actor, 1);
+    assert.equal(form.landlordAddress, '23 Owner Road');
+    assert.equal(form.propertyAddress, '15 Project Road');
+    const lookup = queries.find(filters => filters.some(([, sql]) => String(sql).includes("= 'broker_appointment'")));
+    const roomColumn = selfOwner ? 'self_owner_room_id' : 'rent_room_id';
+    assert.ok(lookup.some(([method, sql, args]) => method === 'andWhere' && sql === `c.${roomColumn} = :roomId` && args.roomId === 3));
+    assert.ok(lookup.some(([method, sql]) => method === 'andWhere' && sql === "c.status <> 'cancelled'"));
+    assert.ok(lookup.some(([method, sql, order]) => method === 'orderBy' && sql === 'c.id' && order === 'DESC'));
+    const scope = lookup.find(([method]) => method === 'where');
+    if (selfOwner) assert.match(scope[1], /c.self_owner_room_id IS NOT NULL/);
+    else assert.equal(scope[2].agentId, 7);
+  }
+});
+
+test('A3: lease defaults stay blank without a verified owner match; a matching account supports legacy IDs', async () => {
+  for (const [rows, address] of [
+    [[], ''],
+    [[appointmentAddress('99 Other Owner Road', { landlordName: 'Other Owner' })], ''],
+    [[appointmentAddress('99 Unverified Address', { ownerUserId: null })], ''],
+    [[appointmentAddress('23 Owner Road')], '23 Owner Road'],
+  ]) {
+    const { actor, service } = addressDefaultsFixture({ landlordId: '', rows });
+    assert.equal((await service.leaseDefaults(actor, 1)).landlordAddress, address);
+  }
+});
+
 test('cancelling the last unsigned rental draft releases booking; a sibling keeps the booking', async () => {
   for (const remaining of [0, 1]) {
     const f = fixture({ draft: draftRow(), overlap: remaining });
@@ -771,7 +854,8 @@ function withOffer(f, offer, latest = offer) {
 }
 test('D2: a lease draft takes rent, term, deposit, due day, grace day and late fee from the confirmed offer, whatever was typed', async () => {
   const { emptyLeaseAgreement } = require('../src/agent/contracts/lease-agreement.ts');
-  const typed = { ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordId: '1101700203450', tenantName: 'Tenant', project: 'Project',
+  const typed = { ...emptyLeaseAgreement(), issueDate: '2026-10-01', landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450', tenantName: 'Tenant', tenantNationality: 'ไทย', project: 'Project',
+    landlordAddress: '1 Owner Road',
     termMonths: '12', termFrom: '2026-10-01', termTo: '2027-09-30', monthlyRent: '99999', depositAmount: '1', depositMonths: '',
     advanceMonths: '0', advanceAmount: '0', rentDueDay: '9', graceDay: '', latePenalty: '' };
   const f = fixture(); withOffer(f, confirmedOfferRow);
@@ -830,9 +914,9 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
   try {
     const letter = { ...emptyReservationLetter(), issueDate: '2026-10-14', tenantName: 'Tenant One', tenantFirstName: 'Tenant', tenantLastName: 'One',
       tenantPhone: '0812345678', tenantEmail: 'tenant@example.invalid', tenantId: 'A1234567', tenantNationality: 'British',
-      landlordName: 'Owner', landlordId: '1101700203450', landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
+      landlordName: 'Owner', landlordNationality: 'ไทย', landlordId: '1101700203450', landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
       termMonths: '6', termFrom: '2026-10-15', termTo: '2027-04-14', monthlyRent: '99999', advanceMonths: '0', advanceAmount: '0',
-      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer' };
+      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer', bankAccount: 'Landlord account', commissionBankAccount: 'Agent account' };
     const make = (offer) => {
       const f = fixture(); withOffer(f, offer);
       const base = f.service.db.getRepository;
@@ -843,6 +927,11 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
       return f;
     };
     const body = { leadId: 1, agreementTypeCode: 'reservation', startDate: '2026-10-14', moveInDate: '2026-10-15', reservationFee: 5000, data: { reservationLetter: letter } };
+    const noAccount = make(null);
+    await assert.rejects(() => noAccount.service.create(7, {
+      ...body, data: { reservationLetter: { ...letter, commissionBankAccount: '' } },
+    }), e => e.getStatus() === 400 && e.getResponse().code === 'COMMISSION_BANK_ACCOUNT_REQUIRED');
+    assert.equal(noAccount.saved.length, 0);
     // The offer starts in the future: a move-in before the letter's date (today) would move to today (test date bomb,
     // review 4 Nov 2026: the fixed 2026-11-01 passed into the past).
     const year = new Date().getFullYear() + 2;
@@ -856,11 +945,47 @@ test('D2: a reservation draft takes the confirmed offer\'s numbers, and its book
     assert.equal(c.data.financialDocuments.invoice.items[0].unitPrice, 15000);
     assert.equal(c.move_in_date, start);
     assert.equal(saved.project, 'Condo', 'the other fields stay as typed');
+    assert.equal(saved.commissionBankAccount, 'Agent account');
+    assert.equal(c.data.financialDocuments.invoice.paymentDetails, 'Landlord account');
     // No confirmed offer: the typed letter and fee stay.
     const old = await make(null).service.create(7, body);
     // (The letter is dated today, and a move-in before the letter's date moves to it, as before.)
     const issued = old.data.reservationLetter.issueDate;
     assert.deepEqual([old.data.reservationLetter.monthlyRent, old.reservation_fee, old.move_in_date], ['99999', '5000.00', issued > '2026-10-15' ? issued : '2026-10-15']);
+  } finally {
+    login.ensurePartyLogin = real;
+  }
+});
+test('A4/Q15 (QA SIT 8 Dec 2026): the letter\'s landlord is the room\'s owner whatever was typed; a room without an owner keeps the typed one', async () => {
+  const { emptyReservationLetter } = require('../src/agent/contracts/reservation-letter.ts');
+  const login = require('../src/agent/contracts/party-login.ts'); const real = login.ensurePartyLogin;
+  const logins = [];
+  login.ensurePartyLogin = async (_db, input) => { logins.push(input); return input.role === 'tenant' ? 60 : 61; };
+  try {
+    const typed = { ...emptyReservationLetter(), issueDate: '2026-10-14', tenantName: 'Tenant One', tenantFirstName: 'Tenant', tenantLastName: 'One',
+      tenantPhone: '0812345678', tenantEmail: 'tenant@example.invalid', tenantId: 'A1234567', tenantNationality: 'British',
+      landlordName: 'Someone Else', landlordFirstName: 'Someone', landlordLastName: 'Else', landlordId: '1101700203450', landlordNationality: 'ไทย',
+      landlordPhone: '0811111111', landlordEmail: 'owner@example.invalid', project: 'Condo',
+      termMonths: '6', termFrom: '2026-10-15', termTo: '2027-04-14', monthlyRent: '5000', advanceMonths: '0', advanceAmount: '0',
+      depositMonths: '0', depositAmount: '0', reservationPayment: '5000', paymentMethod: 'transfer', commissionBankAccount: 'Agent account' };
+    const make = (owner) => {
+      const f = fixture(); withOffer(f, null);
+      const base = f.service.db.getRepository;
+      f.service.db.getRepository = (entity) => (entity === LeaseContractEntity
+        ? { ...base(entity), createQueryBuilder: () => { const qb = {}; for (const k of ['leftJoin', 'select', 'addSelect', 'distinct', 'where', 'andWhere']) qb[k] = () => qb; qb.getRawMany = async () => [{ roomId: '3', tenantId: '2' }]; return qb; } }
+        : base(entity));
+      f.service.reservationDefaults = async () => ({ ...typed, landlordName: owner[0], landlordFirstName: owner[1], landlordLastName: owner[2] });
+      return f;
+    };
+    const body = { leadId: 1, agreementTypeCode: 'reservation', startDate: '2026-10-14', moveInDate: '2026-10-15', reservationFee: 5000, data: { reservationLetter: typed } };
+    const locked = (await make(['Room Owner', 'Room', 'Owner']).service.create(7, body)).data.reservationLetter;
+    assert.deepEqual([locked.landlordName, locked.landlordFirstName, locked.landlordLastName, locked.landlordSignName], ['Room Owner', 'Room', 'Owner', 'Room Owner']);
+    assert.equal(locked.landlordPhone, '0811111111', 'the contact details stay as typed');
+    assert.deepEqual([logins[1].role, logins[1].firstName, logins[1].lastName], ['landlord', 'Room', 'Owner'], 'the login is the owner\'s');
+    const contact = (await make(['Contact Only', 'Contact', 'Only']).service.create(7, body)).data.reservationLetter;
+    assert.equal(contact.landlordName, 'Contact Only', 'an owner contact without an account is the landlord too');
+    const none = (await make(['', '', '']).service.create(7, body)).data.reservationLetter;
+    assert.deepEqual([none.landlordFirstName, none.landlordLastName], ['Someone', 'Else'], 'no owner on file: as typed');
   } finally {
     login.ensurePartyLogin = real;
   }

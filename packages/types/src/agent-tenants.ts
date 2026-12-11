@@ -12,6 +12,8 @@ export interface AgentTenant {
   hasAccount: boolean;
   /** The tenant's room has an active broker appointment, so a reservation letter can start (D1, AC-3.2). */
   brokerAppointmentReady: boolean;
+  /** Q13 (QA SIT 8 Dec 2026): the room is no longer held for this tenant (deal cancelled, or the stay ended). */
+  bookingReleased?: boolean;
   note: string | null;
   identityNumber: string | null;
   nationality: string | null;

@@ -589,7 +589,7 @@ export function rentRowsFromBills(bills: TenantBill[], year: number, month: numb
       const slipDay = b.slipSubmittedAt ? bangkokDay(b.slipSubmittedAt) : undefined;
       if (b.status === 'paid') return { ...base, state: 'paid' as const, paidAt: slipDay ?? (b.paidAt ? bangkokDay(b.paidAt) : undefined) };
       if (b.awaitingReview) return { ...base, state: 'awaiting_review' as const, paidAt: slipDay };
-      if (b.status === 'overdue' || b.dueDate < today) return { ...base, state: 'overdue' as const, overdueDays: Math.max(0, daysBetween(b.dueDate, today)) };
+      if (b.amount > 0 && (b.status === 'overdue' || b.dueDate < today)) return { ...base, state: 'overdue' as const, overdueDays: Math.max(0, daysBetween(b.dueDate, today)) };
       return { ...base, state: 'due' as const };
     });
 }

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AgentRoomDetail, CreateRoomWizardSubmitData, MobileCreateListingWizardBody, defaultAgentListingConfig } from '@nestyk/feature-listing';
 import { useLocale } from '@nestyk/i18n';
+import { roomListingErrorCode } from '../lib/room-listing-actions';
 import { pickRoomPhotos, uploadRoomPhoto, enhanceRoomPhoto } from '../lib/room-photos';
 import { fetchAgentContacts, fetchAgentPropertyTypes, fetchAgentContractTypes, fetchAgentRoomTypes, fetchAgentFacilities, updateAgentRoom, generateListingPromo } from '../lib/agent-listings-api';
 import { searchPlaces, getPlaceDetails, searchNearbyPlaces } from '../lib/places-api';
@@ -12,6 +13,7 @@ export function AgentRoomEditor({
   backHandlerRef,
   onHeaderTitleChange,
   onCancelEdit,
+  onPublishedLocked,
 }: {
   room: AgentRoomDetail;
   onSaved: (result?: { promoCopyStale?: boolean }) => void;
@@ -19,6 +21,7 @@ export function AgentRoomEditor({
   backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
   onHeaderTitleChange?: (title: string) => void;
   onCancelEdit?: () => void;
+  onPublishedLocked: () => void;
 }) {
   const { t, locale } = useLocale();
   const initialData = useMemo<CreateRoomWizardSubmitData>(() => ({
@@ -88,7 +91,13 @@ export function AgentRoomEditor({
       getPlaceDetails={(id) => getPlaceDetails(id, locale)}
       generateListingPromo={generateListingPromo}
       onSubmitListing={async (data) => {
-        await updateAgentRoom(room.id, data);
+        try {
+          await updateAgentRoom(room.id, data);
+        } catch (error) {
+          if (roomListingErrorCode(error) !== 'ROOM_PUBLISHED_LOCKED') throw error;
+          onPublishedLocked();
+          return;
+        }
         onSaved({ promoCopyStale: data.promoCopyStale });
       }}
     />

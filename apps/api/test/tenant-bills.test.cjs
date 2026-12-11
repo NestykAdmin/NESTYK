@@ -468,6 +468,23 @@ test('only the first bill of a new lease shows the rent less the reservation', (
   assert.equal(service.serialize(nov, '2026-11-01').reservationCredit, null);
 });
 
+test('S61: rent fully covered by the reservation is never late', () => {
+  const service = new TenantBillingService({});
+  const c = newLease({ monthly_rent: '15000.00' });
+  const credits = new Map([[c.id, 15000]]);
+  const today = '2026-12-02';
+  const row = bill({ period: '2026-11', amount: '0.00', grace_until: '2026-11-07',
+    status: 'paid', paid_at: '2026-12-02T03:00:00.000Z', lease_contract: c });
+  const paid = service.serialize(row, today, credits);
+  assert.deepEqual(paid.reservationCredit, { rent: 15000, credit: 15000 });
+  assert.deepEqual([paid.amount, paid.status, paid.lateDays], [0, 'paid', 0]);
+
+  const pending = service.serialize({ ...row, status: 'pending', paid_at: null }, today);
+  assert.deepEqual([pending.status, pending.lateDays], ['pending', 0]);
+  const partial = service.serialize({ ...row, amount: '1000.00' }, today, new Map([[c.id, 14000]]));
+  assert.deepEqual([partial.amount, partial.status, partial.lateDays], [1000, 'paid', 25]);
+});
+
 test('billing reads the deal reservation receipt for the first bill and inserts idempotently (TC-S.07)', async () => {
   const c = newLease({ room_tenancy_id: null });
   const invoice = { items: [{ description: 'ค่าจอง', quantity: 1, unitPrice: 20000 }], discount: 0, vatRate: 0 };

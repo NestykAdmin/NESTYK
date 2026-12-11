@@ -117,6 +117,24 @@ test('deliver rejects a party that has no account and does not write', async () 
   assert.equal(missingOwner.updates.length, 0);
 });
 
+test('agent contract view only reports deliveries that can reach a linked party inbox', async () => {
+  const sentAt = new Date('2026-10-01T08:00:00Z');
+  const withDelivery = { owner_delivered_at: sentAt, tenant_delivered_at: sentAt };
+  const cases = [
+    [withDelivery, sentAt.toISOString(), sentAt.toISOString()],
+    // Even if the room has an owner account, an older delivery can be missing a linked recipient on the contract.
+    [{ ...withDelivery, owner_user_id: null }, null, sentAt.toISOString()],
+    [{ ...withDelivery, tenant: { name: 'Sonny', user_id: null } }, sentAt.toISOString(), null],
+    [{ ...withDelivery, self_owner_room_id: 90, self_owner_room: { owner_user_id: 99 } }, null, sentAt.toISOString()],
+  ];
+  for (const [patch, ownerDeliveredAt, tenantDeliveredAt] of cases) {
+    const { service } = serviceFor(contract(patch));
+    const view = await service.view(7, 11);
+    assert.equal(view.ownerDeliveredAt, ownerDeliveredAt);
+    assert.equal(view.tenantDeliveredAt, tenantDeliveredAt);
+  }
+});
+
 test('a delivered party can open the stored contract', async () => {
   const f = serviceFor(contract({
     tenant_delivered_at: new Date(),

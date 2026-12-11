@@ -75,3 +75,32 @@ test("commission confirmation PDF keeps a single stamped page", async () => {
   assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
   assert.ok(bytes.length > 1000);
 });
+
+// A8 (Mos, QA SIT 8 Dec 2026): the landlord's and the tenant's nationality are required; the agent's stays optional.
+test("commission confirmation needs the landlord's and the tenant's nationality, not the agent's", () => {
+  for (const [key, message] of [["landlordNationality", "กรุณาระบุสัญชาติของผู้ให้เช่า"], ["tenantNationality", "กรุณาระบุสัญชาติของผู้เช่า"]])
+    for (const value of ["", "   ", undefined])
+      assert.throws(
+        () => validateCommissionConfirmation({ ...sample, [key]: value }),
+        (e) => e.getStatus() === 400 && e.getResponse().code === "NATIONALITY_REQUIRED" && e.getResponse().field === key && e.message === message,
+        `${key} ${JSON.stringify(value)}`,
+      );
+  assert.equal(validateCommissionConfirmation({ ...sample, agentNationality: "" }).agentNationality, "");
+});
+
+test("an older commission confirmation without nationality still makes its PDF", async () => {
+  const bytes = await createCommissionConfirmationPdf({ ...validateCommissionConfirmation(sample), landlordNationality: "", tenantNationality: "" });
+  assert.equal(bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+});
+
+test("A1: a maximum-length account fits in the PDF without losing its final digits", async () => {
+  const { PDFDocument, PDFRawStream, decodePDFRawStream } = require("pdf-lib");
+  const data = validateCommissionConfirmation({ ...sample, bankAccount: "W".repeat(150) + "0123456789" });
+  const pdf = await PDFDocument.load(await createCommissionConfirmationPdf(data));
+  const contents = pdf.getPages()[0].node.Contents().asArray().map(ref => pdf.context.lookup(ref));
+  const overlay = contents.at(-1);
+  assert.ok(overlay instanceof PDFRawStream);
+  const operators = Buffer.from(decodePDFRawStream(overlay).decode()).toString("latin1");
+  const bankAccountGlyphs = operators.match(/1 0 0 1 \d+(?:\.\d+)? (?:277|268|259) Tm\n<[0-9A-F]+> Tj/g);
+  assert.equal(bankAccountGlyphs?.length, data.bankAccount.length, "all glyphs are drawn before the next section");
+});

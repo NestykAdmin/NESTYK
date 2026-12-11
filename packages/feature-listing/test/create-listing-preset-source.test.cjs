@@ -111,3 +111,34 @@ test('agent can pick a contact in the first source step and the hub reads the sa
   assert.match(code, /sourceDraft === 'owner' && listContacts[\s\S]+?roomContacts.map[\s\S]+?onPress=\{openPickContactSheet\}/);
   assert.match(code, /const names = roomContacts.map\(\(c\) => c.name\).join/);
 });
+
+test('photo section is only complete from five photos, while private drafts can still be saved', () => {
+  const ts = require('typescript');
+  const photos = code.slice(code.indexOf('  const photoCount ='), code.indexOf('  const [photoCellSize'));
+  const hub = code.slice(code.indexOf('  const NON_FIELD_KEYS ='), code.indexOf('  /** After required:'));
+  const cr = {
+    steps: {},
+    photosOptionalStatus: '{count} photos',
+    editOverview: { complete: 'Complete', notAdded: 'Not added', sectionHints: {} },
+  };
+  const run = new Function('photos', 'cr', `
+    const initialData = undefined;
+    const listingSourceCode = 'owner';
+    const CREATE_STEPS = [1, 6];
+    const CREATE_REQUIRED_STEPS = [1];
+    const hubSaveHighlight = [];
+    const sectionSummary = () => '';
+    const collectStepErrors = () => ({});
+    const requiredMessage = key => key === 'photos' ? 'At least five photos are needed' : '';
+    const sectionHasData = step => step !== 6 || photos.length > 0;
+    const interpolate = (value, { count }) => value.replace('{count}', String(count));
+    ${ts.transpile(photos + '\n' + hub)}
+    return { section: editSections.find(section => section.step === 6), saveReady };
+  `);
+  for (const [count, status] of [[0, 'empty'], [1, 'incomplete'], [4, 'incomplete'], [5, 'complete'], [6, 'complete']]) {
+    const { section, saveReady } = run(Array(count), cr);
+    assert.equal(section.status, status, `status for ${count} photos`);
+    if (status === 'incomplete') assert.equal(section.statusLabel, 'At least five photos are needed');
+    assert.equal(saveReady, true, 'photo count cannot block saving a private draft');
+  }
+});

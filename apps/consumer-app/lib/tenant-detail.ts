@@ -120,17 +120,20 @@ export function tenantDocuments(tenant: AgentTenant): AgentContract[] {
 // Statuses where nothing is left to sign or confirm; anything else counts as a document still in progress.
 const SETTLED_STATUSES = new Set<AgentContract["status"]>(["active", "cancelled", "expired", "terminated"]);
 
-export type TenantStage = "active" | "ended" | "signing";
+export type TenantStage = "active" | "ended" | "signing" | "cancelled";
 
 /**
- * Where the tenant's stay is: an active lease, a lease that has ended, or still being drawn up.
+ * Where the tenant's stay is: an active lease, a lease that has ended, still being drawn up, or a deal that was
+ * cancelled before any lease ran (S41/Q13: it no longer reads «กำลังทำสัญญา»).
  * An ended lease counts as "signing" again once any new document for this tenant is in progress.
  */
 export function tenantStage(tenant: AgentTenant, today = new Date()): TenantStage {
   const status = tenantLease(tenant, today)?.status;
   if (status === "active") return "active";
   const ended = status === "expired" || status === "terminated";
-  if (ended && !tenant.contracts.some((c) => !SETTLED_STATUSES.has(c.status))) return "ended";
+  const settled = !tenant.contracts.some((c) => !SETTLED_STATUSES.has(c.status));
+  if (ended && settled) return "ended";
+  if (tenant.bookingReleased && settled) return "cancelled";
   return "signing";
 }
 
@@ -151,6 +154,8 @@ export function tenantNextAction(tenant: AgentTenant, billing: AgentTenantBillin
     .filter((b) => b.status === "awaiting_review")
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
   if (slip) return { kind: "review_slip", bill: slip };
+  // Q13: a cancelled deal has nothing left to do (no new reservation for the released booking).
+  if (tenantStage(tenant, today) === "cancelled") return null;
   const open = tenant.contracts.filter((c) => c.status !== "cancelled");
   const signed = open.find((c) => c.status === "awaiting_agent_review");
   if (signed) return { kind: "confirm", contract: signed };

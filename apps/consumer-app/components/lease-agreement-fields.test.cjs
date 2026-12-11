@@ -96,8 +96,17 @@ test('witness behavior preserves an existing signatory and initializes only an e
 test('required fields and date validation remain unchanged and errors point to the right step', () => {
   const value = emptyLeaseAgreementForm();
   const errors = leaseAgreementFieldErrors(value, contractsTh.validation);
-  // QA 14 item 10 (8 Dec 2026): the landlord ID number joined the required list.
-  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'landlordId', 'tenantFirstName', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  // QA 14 item 10 (8 Dec 2026): the landlord ID number joined the required list; A8 (8 Dec 2026) both nationalities.
+  assert.deepEqual(Object.keys(errors).sort(), ['issueDate', 'landlordFirstName', 'landlordAddress', 'landlordId', 'landlordNationality', 'tenantFirstName', 'tenantNationality', 'project', 'termFrom', 'termTo', 'monthlyRent', 'depositAmount'].sort());
+  assert.equal(errors.landlordNationality, contractsTh.validation.nationalityMissing);
+  assert.equal(errors.tenantNationality, contractsTh.validation.nationalityMissing);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordNationality: 'ไทย', tenantNationality: 'British' }, contractsTh.validation).landlordNationality, undefined);
+  assert.equal(leaseAgreementFieldErrors({ ...value, tenantNationality: '   ' }, contractsTh.validation).tenantNationality, contractsTh.validation.nationalityMissing);
+  assert.equal(leaseAgreementFieldStep('landlordNationality'), 0);
+  assert.equal(leaseAgreementFieldStep('tenantNationality'), 0);
+  const fieldsSrc = require('node:fs').readFileSync(require('node:path').join(__dirname, 'LeaseAgreementFields.tsx'), 'utf8');
+  assert.match(fieldsSrc, /\{ key: "landlordNationality", required: true \}/, 'landlord nationality shows *');
+  assert.match(fieldsSrc, /\{ key: "tenantNationality", required: true \}/, 'tenant nationality shows *');
   assert.equal(errors.landlordId, contractsTh.validation.landlordIdMissing);
   assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'ไทย' }, contractsTh.validation).landlordId, contractsTh.validation.landlordIdThai);
   assert.equal(leaseAgreementFieldErrors({ ...value, landlordId: 'AA1234567', landlordNationality: 'Japanese' }, contractsTh.validation).landlordId, undefined);
@@ -115,6 +124,17 @@ test('required fields and date validation remain unchanged and errors point to t
   assert.equal(leaseAgreementFieldErrors({ ...value, issueDate: '2026-02-30' }, contractsTh.validation).issueDate, contractsTh.validation.dateFormat);
   const monthEnd = { ...value, termFrom: '2026-01-31', termMonths: '1', termTo: '2026-02-28' };
   assert.equal(leaseAgreementFieldErrors(monthEnd, contractsTh.validation).termTo, undefined);
+});
+
+test('A3: the parties step requires the landlord address even when the property address is filled', () => {
+  const value = { ...emptyLeaseAgreementForm(), propertyAddress: '15 Project Road', landlordAddress: '  ' };
+  const errors = leaseAgreementFieldErrors(value, contractsTh.validation);
+  assert.equal(errors.landlordAddress, contractsTh.validation.required);
+  assert.equal(leaseAgreementFieldStep('landlordAddress'), 0);
+  const address = nodes(form(value, 0, { errors })).find(node => node.type === Input && node.props.label === contractsTh.lease.fields.landlordAddress);
+  assert.equal(address.props.required, true);
+  assert.equal(address.props.error, contractsTh.validation.required);
+  assert.equal(leaseAgreementFieldErrors({ ...value, landlordAddress: '1 Owner Road' }, contractsTh.validation).landlordAddress, undefined);
 });
 
 test('review displays current values and edit links navigate to their original sections', () => {

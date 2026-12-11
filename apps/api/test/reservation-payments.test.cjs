@@ -434,13 +434,19 @@ test('D2 round 2: a slip returned after the offer\'s rent changed makes the invo
 test('D3 + D13: the letter shows its signing due day and its commission; the tenant gets no commission', async () => {
   const f = fixture({ patch: { created_at: new Date('2026-10-09T18:00:00Z') } }); // 10 Oct 01:00 in Bangkok (TC-3.07)
   Object.assign(f.row.data, { reservationLetter: { landlordName: 'Owner A', agentName: 'Agent B', tenantName: 'Tenant', monthlyRent: '5000',
-    termMonths: '12', termFrom: '2026-11-01', termTo: '2027-10-31' } });
+    termMonths: '12', termFrom: '2026-11-01', termTo: '2027-10-31',
+    commissionBankAccount: 'Agent account', bankAccount: 'Landlord account' } });
   const view = await f.service.view(7, 11);
   assert.equal(view.signDueDate, '2026-10-13', 'made 10 Oct (Bangkok), due by the end of 13 Oct');
   assert.deepEqual([view.commission.documentNo, view.commission.amount, view.commission.url], ['CCM-RS202600011', '5000', null]);
   const byParty = async (userId) => (await f.service.listForUser(userId))[0];
   assert.equal((await byParty(8)).commission, null, 'the tenant');
+  assert.equal((await byParty(8)).data.reservationLetter.commissionBankAccount, undefined);
+  assert.equal((await byParty(8)).data.reservationLetter.bankAccount, 'Landlord account');
   assert.equal((await byParty(9)).commission.amount, '5000', 'the landlord');
+  assert.equal((await byParty(9)).data.reservationLetter.commissionBankAccount, 'Agent account');
+  assert.equal(view.data.reservationLetter.commissionBankAccount, 'Agent account');
+
   await assert.rejects(() => f.service.financialDocumentForParty(9, 11, 'commission-confirmation'), (e) => e.getStatus() === 404, 'not generated yet');
   f.row.data.commissionConfirmationPath = '7/commission-confirmations/c.pdf';
   assert.equal((await f.service.financialDocumentForParty(9, 11, 'commission-confirmation')).url, 'https://signed.example/7/commission-confirmations/c.pdf');
@@ -483,4 +489,18 @@ test('D4: the handover day is the lease start until moved with a reason; each mo
   }
   const letter = fixture();
   await assert.rejects(() => letter.service.moveHandoverDue(7, 11, { date: '2026-11-20', reason: 'x' }), (e) => e.getStatus() === 400 && /สัญญาเช่า/.test(e.message));
+});
+
+test('Q14: a cancelled letter shows its unpaid booking invoice as cancelled; a paid one stays paid', async () => {
+  const unpaid = fixture();
+  unpaid.row.status = 'cancelled';
+  assert.equal((await unpaid.service.view(7, 11)).reservationPayment.status, 'cancelled');
+  const sent = fixture();
+  await sent.service.uploadReservationPaymentSlip(8, 11, file);
+  sent.row.status = 'cancelled';
+  assert.equal((await sent.service.view(7, 11)).reservationPayment.status, 'cancelled', 'a slip on a cancelled letter is not waiting for a check');
+  const paid = fixture();
+  await paid.service.generateFinancialDocument(7, 11, 'receipt', { paymentMethod: 'cash' });
+  paid.row.status = 'cancelled';
+  assert.equal((await paid.service.view(7, 11)).reservationPayment.status, 'paid', 'the refund is kept on the deal cancellation');
 });

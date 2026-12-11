@@ -86,12 +86,14 @@ export function TenantDirectoryBody({
       const renewal = items.find((item) => item.kind === "renewal" && item.tenant.id === tenant.id);
       const days = renewal?.kind === "renewal" ? renewal.daysLeft : 0;
       return {
-        label: days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)),
+        // Past the end reads "late" like the to-do list, never negative days (bug fix, freeze exception, Mos 9 Dec 2026).
+        label: days < 0 ? l.pillRenewalLate : days === 0 ? l.pillRenewalToday : l.pillRenewal.replace("{days}", String(days)),
         tone: WORK_TONE.renewal,
       };
     }
     if (kind === "active") return { label: l.pillActive, tone: STATUS_PILL_TONES.green };
     if (kind === "ended") return { label: l.pillEnded, tone: STATUS_PILL_TONES.slate };
+    if (kind === "cancelled") return { label: l.pillCancelled, tone: STATUS_PILL_TONES.slate };
     return { label: l.pillSigningContract, tone: STATUS_PILL_TONES.slate };
   };
 

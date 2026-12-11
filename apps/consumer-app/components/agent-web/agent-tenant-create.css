@@ -143,6 +143,12 @@
   flex-direction: column;
   gap: var(--aw-s2);
 }
+/* Rows of a list (agent web draws them as one card; other roles keep separate rows with the same gap). */
+.awtc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aw-s2);
+}
 .awtc-confirm {
   display: flex;
   max-width: 720px;
@@ -457,6 +463,27 @@ textarea.awtc-input {
     flex: 1;
   }
   .awtc-step-change {
+    display: none;
+  }
+}
+/* Review R3 (Mos 9 Dec 2026): the page no longer folds the menu, so with the menu open the form is as narrow below
+   1280px as it is below 1100px: use the same layout there (same values; overlapping the block above is harmless and
+   leaves no gap at fractional widths). A folded menu keeps the side rail. */
+@media (max-width: 1279px) {
+  .aw-shell:not(.aw-collapsed) .awtc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aw-shell:not(.aw-collapsed) .awtc-rail {
+    position: static;
+  }
+  .aw-shell:not(.aw-collapsed) .awtc-steps {
+    flex-direction: row;
+  }
+  .aw-shell:not(.aw-collapsed) .awtc-steps > li {
+    min-width: 0;
+    flex: 1;
+  }
+  .aw-shell:not(.aw-collapsed) .awtc-step-change {
     display: none;
   }
 }

@@ -94,12 +94,12 @@ export function matchesDirectoryFilter(tenant: AgentTenant, key: TenantDirectory
   return key === "all" || tenantStage(tenant) === key;
 }
 
-export type TenantListStatus = "slip" | "signing" | "renewal" | "active" | "ended" | "none";
+export type TenantListStatus = "slip" | "signing" | "renewal" | "active" | "ended" | "cancelled" | "none";
 
 /** One status per tenant for the directory row: its most urgent work, else where the lease stands. */
 export function tenantListStatus(tenant: AgentTenant, items: TenantWorkItem[]): TenantListStatus {
   const own = items.find((item) => item.tenant.id === tenant.id && item.kind !== "overdue");
-  if (own) return own.kind as Exclude<TenantListStatus, "active" | "ended" | "none">;
+  if (own) return own.kind as Exclude<TenantListStatus, "active" | "ended" | "cancelled" | "none">;
   const stage = tenantStage(tenant);
   return stage === "signing" ? "none" : stage;
 }

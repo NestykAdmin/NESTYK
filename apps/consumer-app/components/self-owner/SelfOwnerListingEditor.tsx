@@ -9,7 +9,8 @@ import {
 } from '@nestyk/feature-listing';
 import { localizedError, useLocale } from '@nestyk/i18n';
 import { interpolate } from '@nestyk/feature-listing';
-import { selfOwnerRoomErrorCode, selfOwnerRoomStore, type SelfOwnerRoom } from '../../lib/self-owner-rooms';
+import { roomListingErrorCode } from '../../lib/room-listing-actions';
+import { selfOwnerRoomStore, type SelfOwnerRoom } from '../../lib/self-owner-rooms';
 import {
   SELF_OWNER_DEMO_OPTIONS,
   nextSelfOwnerRoomId,
@@ -31,6 +32,7 @@ export interface SelfOwnerListingEditorProps {
   onDone: (room: SelfOwnerRoom) => void;
   /** Edit: called after the owner confirms leaving with unsaved changes. */
   onCancel?: () => void;
+  onPublishedLocked?: () => void;
   backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
   onHeaderTitleChange?: (title: string) => void;
   /** The owner's name and phone from their profile: the room's only contact (Jom 20 Nov 2026). */
@@ -55,7 +57,7 @@ async function pickLocalPhotos(limit: number): Promise<RoomPhoto[]> {
   }));
 }
 
-export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef, onHeaderTitleChange, ownerContact }: SelfOwnerListingEditorProps) {
+export function SelfOwnerListingEditor({ room, onDone, onCancel, onPublishedLocked, backHandlerRef, onHeaderTitleChange, ownerContact }: SelfOwnerListingEditorProps) {
   const { t, locale } = useLocale();
   const copy = t.selfOwnerRooms;
   const initialData = useMemo(
@@ -131,8 +133,12 @@ export function SelfOwnerListingEditor({ room, onDone, onCancel, backHandlerRef,
       try {
         id = await backend.save(room?.id, data);
       } catch (caught) {
-        // A refusal with a reason code fails with the owner's own words (the wizard shows the error's message).
-        const err = selfOwnerRoomErrorCode(caught) === 'LISTED_ROOM_NEEDS_PHOTOS' ? new Error(copy.listedNeedsPhotos) : caught;
+        const locked = roomListingErrorCode(caught) === 'ROOM_PUBLISHED_LOCKED';
+        if (locked && onPublishedLocked) {
+          onPublishedLocked();
+          return;
+        }
+        const err = locked ? new Error(copy.publishedLocked) : caught;
         // The wizard reports a failed save with Alert, which does nothing on react-native-web.
         if (Platform.OS === 'web' && typeof globalThis.alert === 'function') {
           globalThis.alert(`${cr.saveError}\n${localizedError(err, t.common.errorGeneric, locale)}`);

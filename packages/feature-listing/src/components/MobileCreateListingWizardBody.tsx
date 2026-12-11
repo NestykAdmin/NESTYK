@@ -559,6 +559,7 @@ export const MobileCreateListingWizardBody: React.FC<
 
   const [photos, setPhotos] = useState<RoomPhoto[]>([]);
   const photoCount = photos.length;
+  const photosMeetPublishMinimum = photoCount >= 5;
   const [photoCellSize, setPhotoCellSize] = useState(0);
   const [pickingPhotos, setPickingPhotos] = useState(false);
   const [enhancingUri, setEnhancingUri] = useState<string | null>(null);
@@ -1450,7 +1451,7 @@ export const MobileCreateListingWizardBody: React.FC<
       }
     }
 
-    if (current === 6 && initialData?.visibility === 'published' && photoCount < 5) {
+    if (current === 6 && initialData?.visibility === 'published' && !photosMeetPublishMinimum) {
       nextErrors.photos = cr.photosMinError;
     }
 
@@ -1868,7 +1869,7 @@ export const MobileCreateListingWizardBody: React.FC<
   };
 
   // Error keys that describe an invalid value rather than a missing field.
-  const NON_FIELD_KEYS = ['nearbyPlaces', 'availableFrom', 'documents', 'customFacilities', 'ownerPick'];
+  const NON_FIELD_KEYS = ['nearbyPlaces', 'availableFrom', 'documents', 'customFacilities', 'ownerPick', 'photos'];
 
   const hubSteps = initialData ? EDIT_STEPS : CREATE_STEPS;
   const requiredHubSteps = initialData ? EDIT_STEPS.filter((s) => ![3, 4, 6, 7].includes(s)) : CREATE_REQUIRED_STEPS;
@@ -1904,7 +1905,10 @@ export const MobileCreateListingWizardBody: React.FC<
           : def.step === 4 ? 'nearby'
           : 'details'
       ];
-      const missing = Object.keys(collectStepErrors(def.step));
+      // Private drafts can be saved with fewer photos, but their photo section is still incomplete.
+      const missing = def.step === 6 && !photosMeetPublishMinimum
+        ? ['photos']
+        : Object.keys(collectStepErrors(def.step));
       const isSaveHighlight = hubSaveHighlight.includes(def.step) && !def.optional;
       const forceHighlight = isSaveHighlight && missing.length > 0;
       if (forceHighlight || (missing.length > 0 && sectionHasData(def.step))) {
@@ -3293,7 +3297,7 @@ export const MobileCreateListingWizardBody: React.FC<
               <View style={styles.hubFootnoteRow}>
                 <Text style={styles.hubFootnoteIcon}>ⓘ</Text>
                 <Text style={styles.hubFootnote}>
-                  {photoCount < 5 ? cr.photosPublishMinHint : cr.sessionSaveNote}
+                  {photosMeetPublishMinimum ? cr.sessionSaveNote : cr.photosPublishMinHint}
                 </Text>
               </View>
               <RoomPhotoCompareModal

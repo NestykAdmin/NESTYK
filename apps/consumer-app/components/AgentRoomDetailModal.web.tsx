@@ -12,7 +12,10 @@ import {
 } from "@nestyk/feature-listing";
 import { MobileIcon, useMobileTheme } from "@nestyk/ui/native";
 import { localizedError, useLocale } from "@nestyk/i18n";
+import { RoomListingDialog } from "./RoomListingDialog";
+import { useAgentRoomListingActions } from "./useAgentRoomListingActions";
 import { AgentRoomEditor } from "./AgentRoomEditor";
+import { useStatusPalette } from "./agent-web/ui/StatusPalette";
 import {
   fetchAgentRoom,
   createRoomShareLink,
@@ -52,8 +55,24 @@ export function AgentRoomDetailModal({
   const editRoomBackRef = useRef<(() => boolean) | null>(null);
   const [editHeaderTitle, setEditHeaderTitle] = useState("");
 
+  const stopEditing = () => {
+    setEditing(false);
+    setEditHeaderTitle("");
+  };
+  const listing = useAgentRoomListingActions({
+    room: room?.id === roomId ? room : null,
+    onEdit: () => setEditing(true),
+    onCancelEdit: stopEditing,
+    onRoomChange: (id, patch) => setRoom((current) => current?.id === id ? { ...current, ...patch } : current),
+    onSaved,
+  });
+
   const handleBack = useCallback(() => {
-    if (saving) return;
+    if (saving || listing.busy) return;
+    if (listing.dialog) {
+      listing.dialog.onClose();
+      return;
+    }
     if (sharePreviewing && !preview) {
       setSharePreviewing(false);
       return;
@@ -65,7 +84,12 @@ export function AgentRoomDetailModal({
       return;
     }
     onClose();
-  }, [saving, editing, sharePreviewing, preview, onClose]);
+  }, [saving, listing.busy, listing.dialog, editing, sharePreviewing, preview, onClose]);
+
+  useEffect(() => {
+    setEditing(false);
+    setEditHeaderTitle("");
+  }, [roomId]);
 
   useEffect(() => {
     if (roomId !== null) {
@@ -104,6 +128,10 @@ export function AgentRoomDetailModal({
 
   // React Native Web owns the overlay stack so its share sheet can open above this page.
   const photoEscape = useRef(false);
+  // C4 (Mos 9 Dec 2026): the window is outside the shell's <main>, so it carries the agent role itself; the palette
+  // comes from the shell (agent = "c4") through the Modal portal. Other roles keep the v1.2 look. The customer preview
+  // drops it (review R1) so it looks like the public share page the customer gets.
+  const c4 = useStatusPalette() === "c4";
   return (
     <Modal
       visible={roomId !== null}
@@ -121,6 +149,7 @@ export function AgentRoomDetailModal({
       <div className="ard-modal-backdrop">
         <section
           className="aw-shell ard-dialog"
+          data-role={c4 && !sharePreviewing ? "agent" : undefined}
           data-theme={theme.mode}
           onKeyDownCapture={(event) => {
             if (
@@ -128,7 +157,7 @@ export function AgentRoomDetailModal({
               event.currentTarget.contains(event.target as Node)
             ) {
               photoEscape.current = Boolean(
-                event.currentTarget.querySelector(".ard-lightbox[open]"),
+                listing.dialog || event.currentTarget.querySelector(".ard-lightbox[open]"),
               );
             }
           }}
@@ -185,10 +214,22 @@ export function AgentRoomDetailModal({
                       )}
                     </div>
                     <div className="ard-header-actions">
+                      {!editing && !sharePreviewing && listing.canToggle && (
+                        <button
+                          type="button"
+                          className="aw-button aw-button-secondary"
+                          data-testid="ard-toggle"
+                          aria-label={listing.toggleLabel}
+                          onClick={listing.requestToggle}
+                        >
+                          <MobileIcon name="globe" size={17} color="currentColor" />
+                          <span>{listing.toggleLabel}</span>
+                        </button>
+                      )}
                       {room?.id === roomId && !editing && !sharePreviewing && (
                         <button
                           className="aw-button aw-button-secondary"
-                          onClick={() => setEditing(true)}
+                          onClick={listing.requestEdit}
                         >
                           <MobileIcon
                             name="pencil"
@@ -236,10 +277,8 @@ export function AgentRoomDetailModal({
                         backHandlerRef={editRoomBackRef}
                         onHeaderTitleChange={setEditHeaderTitle}
                         onBusy={setSaving}
-                        onCancelEdit={() => {
-                          setEditing(false);
-                          setEditHeaderTitle("");
-                        }}
+                        onCancelEdit={stopEditing}
+                        onPublishedLocked={listing.onPublishedLocked}
                         onSaved={(result) => {
                           setEditing(false);
                           setEditHeaderTitle("");
@@ -259,7 +298,7 @@ export function AgentRoomDetailModal({
                     mapsApiKey={Constants.expoConfig?.extra?.webGoogleMapsApiKey || process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}
                     key={`${room.id}-${detailRefresh}`}
                     room={room}
-                    onEdit={() => setEditing(true)}
+                    onEdit={listing.requestEdit}
                     previewing={sharePreviewing}
                     onPreviewChange={setSharePreviewing}
                     hidePreviewBanner
@@ -279,6 +318,7 @@ export function AgentRoomDetailModal({
               )}
             </>
           )}
+          {listing.dialog && <RoomListingDialog {...listing.dialog} testID="ard-toggle" />}
         </section>
       </div>
     </Modal>

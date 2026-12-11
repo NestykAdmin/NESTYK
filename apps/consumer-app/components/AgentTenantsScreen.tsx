@@ -657,6 +657,7 @@ export function AgentTenantsScreen({
               setSection(next);
             }}
             onAction={runAction}
+            onDealChanged={() => void refreshTenant(selected.id)}
             onNotRenewing={(contractId, notRenewing) => {
               setError("");
               void setNotRenewing(contractId, notRenewing)
@@ -740,6 +741,10 @@ export function AgentTenantsScreen({
                 await createAgentLateFee(bill.id, input);
                 setBillingReload((current) => current + 1);
               } catch (e) {
+                if ((e as { code?: unknown } | null)?.code === "LATE_FEE_ZERO_RENT") {
+                  setBillingReload((current) => current + 1);
+                  throw new Error(d.lateFeeZeroRent);
+                }
                 // QA 16 Nov 2026 (Q5): any failure, not only a wrong amount (the form checks the amount first).
                 throw new Error(localizedError(e, d.lateFeeCreateFailed, locale));
               }

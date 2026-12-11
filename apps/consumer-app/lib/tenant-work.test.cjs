@@ -92,6 +92,11 @@ test('directory status is the tenant own most urgent work, else lease state', ()
   assert.equal(tenantListStatus(active, []), 'active');
   const ended = tenant(3, { contracts: [contract({ id: 3, status: 'terminated' })] });
   assert.equal(tenantListStatus(ended, []), 'ended');
+  // S41/Q13: a deal cancelled before its lease reads as cancelled, not «กำลังทำสัญญา».
+  const dropped = tenant(4, { bookingReleased: true, contracts: [contract({ id: 4, formKind: 'reservation', status: 'cancelled' })] });
+  assert.equal(tenantListStatus(dropped, []), 'cancelled');
+  assert.equal(matchesDirectoryFilter(dropped, 'signing'), false);
+  assert.equal(matchesDirectoryFilter(dropped, 'all'), true);
 });
 
 test('a fully signed document waiting for the agent stays in signing work', () => {
@@ -158,4 +163,28 @@ test('renewal days use Bangkok date even when the device is set to UTC', () => {
   } finally {
     if (savedTZ === undefined) delete process.env.TZ; else process.env.TZ = savedTZ;
   }
+});
+
+const dealCancellation = load('deal-cancellation.ts');
+const { tenantDealCancelTarget } = load('tenant-deal-cancel.ts', { './deal-cancellation': dealCancellation, './tenant-detail': detail });
+
+test('S41/Q12: the tenant and lead pages cancel from the open lease, else the letter, else a booking with no letter', () => {
+  const reservation = contract({ id: 2, formKind: 'reservation', status: 'awaiting_signatures' });
+  const lease = contract({ id: 3, formKind: 'lease', status: 'awaiting_deposit' });
+  assert.deepEqual(tenantDealCancelTarget(tenant(1, { contracts: [reservation, lease] }), today), { kind: 'contract', contract: lease });
+  assert.deepEqual(tenantDealCancelTarget(tenant(1, { contracts: [reservation] }), today), { kind: 'contract', contract: reservation });
+  // Booked with no letter yet (a broker appointment does not count): a reason only.
+  const appointment = contract({ id: 4, formKind: 'broker_appointment', status: 'active' });
+  assert.deepEqual(tenantDealCancelTarget(tenant(1, { contracts: [] }), today), { kind: 'booking' });
+  assert.deepEqual(tenantDealCancelTarget(tenant(1, { contracts: [appointment] }), today), { kind: 'booking' });
+  // A cancelled deal shows its cancellation (and refund); a released one without it shows nothing.
+  const done = contract({ id: 5, formKind: 'reservation', status: 'cancelled', cancellation: { reason: 'x' } });
+  assert.deepEqual(tenantDealCancelTarget(tenant(1, { bookingReleased: true, contracts: [done] }), today), { kind: 'contract', contract: done });
+  assert.equal(tenantDealCancelTarget(tenant(1, { bookingReleased: true, contracts: [] }), today), null);
+  // An active lease is ended early instead; an ended lease has nothing to cancel.
+  assert.equal(tenantDealCancelTarget(tenant(1, { contracts: [contract({ id: 6 })] }), today), null);
+  assert.equal(tenantDealCancelTarget(tenant(1, { contracts: [contract({ id: 7, status: 'terminated' })] }), today), null);
+  // A renewal in progress is not cancelled from here.
+  const renewalDraft = contract({ id: 8, formKind: 'renewal', status: 'draft' });
+  assert.equal(tenantDealCancelTarget(tenant(1, { contracts: [contract({ id: 7, status: 'expired' }), renewalDraft] }), today), null);
 });

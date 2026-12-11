@@ -80,6 +80,7 @@ export function roomFromWizard(
     bedrooms: roomType?.bedroomCount ?? layoutNumber(data, 'bedroom') ?? previous?.bedrooms ?? 0,
     sizeSqm: size && size > 0 ? size : previous?.sizeSqm ?? 0,
     state,
+    ...(state === 'occupied' && previous?.visibility ? { visibility: previous.visibility } : {}),
     updatedAt: now.toISOString(),
     createdAt: previous?.createdAt ?? now.toISOString(),
   };
@@ -87,7 +88,7 @@ export function roomFromWizard(
 
 /** Room -> wizard data for editing: what the owner saved before, else a form filled from the room. */
 export function wizardDataFromRoom(room: SelfOwnerRoom, saved?: CreateRoomWizardSubmitData): CreateRoomWizardSubmitData {
-  const visibility = room.state === 'listed' ? 'published' : 'private';
+  const visibility = room.visibility ?? (room.state === 'listed' ? 'published' : 'private');
   if (saved) return { ...saved, visibility };
   const roomType = SELF_OWNER_DEMO_OPTIONS.roomTypes.find((type) => type.bedroomCount === room.bedrooms);
   return {

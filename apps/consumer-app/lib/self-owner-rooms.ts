@@ -8,6 +8,7 @@ import type {
   RoomTypeOption,
 } from '@nestyk/feature-listing';
 import type { FacilityOption } from '@nestyk/types';
+import type { RoomListingVisibility } from './room-listing-actions';
 
 /**
  * Self owner rooms (UI round, 19 Nov 2026, ClickUp z8rcteng6c). One room set shared by the Dashboard and the rooms
@@ -21,6 +22,7 @@ export type SelfOwnerRoom = {
   project: string;
   monthlyRent: number;
   state: SelfOwnerRoomState;
+  visibility?: RoomListingVisibility;
   /** 0 = studio */
   bedrooms: number;
   sizeSqm: number;
@@ -188,7 +190,7 @@ export interface SelfOwnerRoomsBackend {
   list(): Promise<SelfOwnerRoom[]>;
   setVisibility(id: string, visibility: 'private' | 'published'): Promise<SelfOwnerRoomState>;
   /** One room as the listing form's data (edit and the detail view). */
-  detail(id: string): Promise<CreateRoomWizardSubmitData>;
+  detail(id: string): Promise<CreateRoomWizardSubmitData & { state?: SelfOwnerRoomState }>;
   /** New room (no id) or replace one; resolves to the room's id. */
   save(id: string | undefined, data: CreateRoomWizardSubmitData): Promise<string>;
   options(): Promise<SelfOwnerRoomOptions>;
@@ -295,33 +297,22 @@ export function canToggleListing(room: SelfOwnerRoom): boolean {
   return room.state !== 'occupied';
 }
 
-/** Reasons the self owner API gives for a refusal the owner can act on (body `code`); the app words each itself. */
-export type SelfOwnerRoomErrorCode = 'PUBLISH_NEEDS_PHOTOS' | 'ROOM_RENTED' | 'LISTED_ROOM_NEEDS_PHOTOS';
-const ROOM_ERROR_CODES: readonly string[] = ['PUBLISH_NEEDS_PHOTOS', 'ROOM_RENTED', 'LISTED_ROOM_NEEDS_PHOTOS'];
-
-export function selfOwnerRoomErrorCode(error: unknown): SelfOwnerRoomErrorCode | null {
-  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
-  return typeof code === 'string' && ROOM_ERROR_CODES.includes(code) ? (code as SelfOwnerRoomErrorCode) : null;
-}
-
 export type ToggleListingResult = { ok: true } | { ok: false; error?: unknown };
 
 /**
- * Listed <-> unlisted for one room; a rented or unknown room is left as is. Connected, the API decides (it refuses a
- * room with fewer than 5 photos) and the room changes only when it agrees; on the demo it changes at once.
+ * Set the confirmed visibility explicitly, even if the list was refreshed while the dialog was open.
  */
-export function toggleListing(id: string, now: Date = new Date()): Promise<ToggleListingResult> {
+export function setListingVisibility(id: string, visibility: RoomListingVisibility, now: Date = new Date()): Promise<ToggleListingResult> {
   const room = selfOwnerRoomStore.get().find((item) => item.id === id);
   if (!room || !canToggleListing(room)) return Promise.resolve({ ok: false });
-  const visibility = room.state === 'listed' ? 'private' : 'published';
   const backend = selfOwnerRoomStore.backend();
   if (!backend) {
-    selfOwnerRoomStore.update(id, { state: visibility === 'published' ? 'listed' : 'unlisted', updatedAt: now.toISOString() });
+    selfOwnerRoomStore.update(id, { state: visibility === 'published' ? 'listed' : 'unlisted', visibility, updatedAt: now.toISOString() });
     return Promise.resolve({ ok: true });
   }
   return backend.setVisibility(id, visibility).then(
     (state): ToggleListingResult => {
-      selfOwnerRoomStore.update(id, { state, updatedAt: now.toISOString() });
+      if (selfOwnerRoomStore.backend() === backend) selfOwnerRoomStore.update(id, { state, visibility, updatedAt: now.toISOString() });
       return { ok: true };
     },
     (error): ToggleListingResult => ({ ok: false, error }),

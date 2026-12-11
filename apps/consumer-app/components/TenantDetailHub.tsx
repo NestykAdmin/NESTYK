@@ -22,6 +22,7 @@ import { HandoverCard } from "./HandoverCard";
 import { DepositSettlementCard } from "./DepositSettlementCard";
 import { earlyEndMoneyOf, earlyEndSlipState } from "../lib/early-end-slip";
 import { awaitingDecision } from "../lib/contract-renewal";
+import { TenantDealCancel } from "./TenantDealCancel";
 
 export const initials = (name: string) =>
   name
@@ -48,6 +49,7 @@ export function TenantDetailHub({
   onAttachEarlyEndProof,
   onConfirmEarlyEndSlip,
   onReturnEarlyEndSlip,
+  onDealChanged,
 }: {
   tenant: AgentTenant;
   /** S11: every document in the tenant's library (contracts, invoices, receipts, commission confirmations). */
@@ -65,6 +67,8 @@ export function TenantDetailHub({
   /** M5: the agent confirms or returns the tenant's slip (with the submittedAt of the slip shown). */
   onConfirmEarlyEndSlip?: (contractId: number, submittedAt: string | null) => void;
   onReturnEarlyEndSlip?: (contractId: number, reason: string, submittedAt: string | null) => void;
+  /** S41/Q12: shows the deal cancellation (with or without a booking letter); called after a change to reload. */
+  onDealChanged?: () => void;
 }) {
   const { t, locale } = useLocale();
   const c = t.agent.tenants;
@@ -172,8 +176,16 @@ export function TenantDetailHub({
               {tenant.name}
             </Text>
             <MobileStatusPill
-              label={active ? d.statusActive : stage === "ended" ? d.statusEnded : d.statusSigning}
-              tone={active ? "green" : stage === "ended" ? "slate" : "yellow"}
+              label={
+                active
+                  ? d.statusActive
+                  : stage === "ended"
+                    ? d.statusEnded
+                    : stage === "cancelled"
+                      ? d.statusCancelled
+                      : d.statusSigning
+              }
+              tone={active ? "green" : stage === "ended" || stage === "cancelled" ? "slate" : "yellow"}
               style={s.pill}
             />
           </View>
@@ -404,6 +416,7 @@ export function TenantDetailHub({
         />
       </DetailCard>
 
+      {onDealChanged && !demo ? <TenantDealCancel tenant={tenant} onChanged={onDealChanged} /> : null}
       {demo ? <DemoNotice text={d.demoNotice} /> : null}
       <MobileBottomSheet visible={ending} onClose={() => setEnding(false)} avoidKeyboard>
         <View style={s.sheet}>

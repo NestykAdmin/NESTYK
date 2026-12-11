@@ -22,6 +22,8 @@ test('the table loads through the app API with the same filters and opens the sa
   assert.match(web, /listAgentLeads\(search, page, \{[\s\S]*province: location\.province,[\s\S]*status: status \?\? undefined,/);
   assert.match(web, /onRowPress=\{\(lead\) => onOpenLead\(lead\)\}/);
   assert.match(web, /<LeadStatusBadge status=\{shown\} \/>\s*<LeadNewBadge lead=\{lead\} \/>/);
+  // C4 (8 Dec 2026): the agent gets the web badges; the shared app badges above stay for admin deals.
+  assert.match(web, /<StatusBadge label=\{c\.statuses\[shown as LeadDisplayStatus\] \|\| shown\} intent=\{leadStatusIntent\(shown\)\} \/>/);
   for (const s of ['updated_desc', 'created_desc', 'created_asc', 'name_asc', 'budget_asc', 'budget_desc', 'status_asc', 'status_desc']) {
     assert.match(web, new RegExp(`value: "${s}"`), s);
   }
@@ -52,6 +54,12 @@ test('the lead card, full-info link and viewings sit left; matched rooms right; 
     body,
     /<LeadDetailColumns web=\{webColumns\}>\s*<LeadDetailColumn web=\{webColumns\} side="main">[\s\S]*?<LeadViewingsSection[\s\S]*?<\/LeadDetailColumn>\s*<LeadDetailColumn web=\{webColumns\} side="rooms">[\s\S]*?<\/LeadDetailColumn>\s*<\/LeadDetailColumns>\s*<MobileBottomSheet\s+visible=\{sheetOpen\}/,
   );
+});
+
+test('lead detail stacks its columns when the content area is too narrow for both cards', () => {
+  const css = read('agent-web/agent-leads.css');
+  assert.match(css, /\.awl-detail\s*\{[^}]*container:\s*lead-detail\s*\/\s*inline-size;/);
+  assert.match(css, /@container lead-detail \(max-width: 760px\)\s*\{\s*\.awl-detail-col\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*\}\s*\.awl-detail-main\s*\{\s*position:\s*static;/);
 });
 
 test('suggested rooms start open on the desktop web and folded on the phone (unchanged there)', () => {

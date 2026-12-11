@@ -50,7 +50,7 @@ function formHarness(props, apiOverrides = {}, dataPatch = {}) {
     if (name === '@nestyk/ui/native') return { tokens: { typography: { native: {} }, colors: { roles: { agent: '#f8b615' } } }, useMobileTheme: () => ({ theme: {} }), roleOnDark: (c) => c, MobileIcon: () => null,
       MobileInput: (props) => { inputs.push(props); return React.createElement('input', { 'aria-label': props.label, value: props.value, onChange() {} }); },
       MobileBottomSheet: () => null,
-      MobileButton: ({ children, onPress }) => { buttons.push({ children, onPress }); return React.createElement('button', {}, children); },
+      MobileButton: ({ children, onPress, disabled }) => { buttons.push({ children, onPress, disabled }); return React.createElement('button', {}, children); },
     };
     if (name === '../lib/agent-contracts-api') return api;
     throw new Error(`Unexpected dependency: ${name}`);
@@ -179,6 +179,23 @@ test('D11: a missing power of attorney shows the app\'s own reason', async () =>
   const markup = h.render();
   assert.match(markup, new RegExp(rc.poaRequired));
   assert.doesNotMatch(markup, /Thai-only server text/);
+});
+
+test('E (QA SIT 8 Dec 2026): a deposit or late fee receipt without a power of attorney offers only the landlord', async () => {
+  for (const [poa, blocked] of [[false, true], [true, false], [undefined, false]]) {
+    const payloads = [];
+    const h = formHarness({ kind: 'receipt', fixedInvoiceId: 100, slipOnFile: true, landlordReceipt: 'deposit', onStandaloneCreated() {} }, {
+      createReceiptForInvoice: async (id, payload) => { payloads.push(payload); return { id }; },
+    }, { receiverName: '', ...(poa === undefined ? {} : { powerOfAttorney: poa }) });
+    h.render(); await h.runEffects();
+    const markup = h.render();
+    const agent = h.buttons.filter((button) => button.children === rc.agent).pop();
+    assert.equal(Boolean(agent.disabled), blocked, `poa ${poa}`);
+    assert.equal(new RegExp(rc.poaRequired).test(markup), blocked, `poa ${poa}: reason shown`);
+    await press(h, 'บันทึกการชำระ');
+    assert.equal(payloads[0].receivedBy, 'landlord', `poa ${poa}`);
+    assert.equal('powerOfAttorney' in payloads[0], false, 'not sent back to the server');
+  }
 });
 
 test('D11: a deposit receipt chooses the receiver but has no withholding tax', async () => {

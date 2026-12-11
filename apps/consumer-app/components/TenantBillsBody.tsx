@@ -242,12 +242,14 @@ export function TenantBillsBody({
               <MobileButton onPress={() => onReview(bill)}>{d.reviewSlip}</MobileButton>
             </DesktopActions>
           ) : null}
-          {bill.lateDays > 0 || bill.lateFee ? (
+          {(bill.amount > 0 && bill.lateDays > 0) || bill.lateFee ? (
             <View style={s.lateFee}>
-              <Text style={[ps.small, { color: theme.textSecondary }]}>
-                {d.lateFeeDays.replace("{days}", String(bill.lateDays))}
-                {bill.lateFeePerDay != null ? ` · ${d.lateFeeRate.replace("{amount}", fmt.amount(bill.lateFeePerDay))}` : ""}
-              </Text>
+              {bill.amount > 0 ? (
+                <Text style={[ps.small, { color: theme.textSecondary }]}>
+                  {d.lateFeeDays.replace("{days}", String(bill.lateDays))}
+                  {bill.lateFeePerDay != null ? ` · ${d.lateFeeRate.replace("{amount}", fmt.amount(bill.lateFeePerDay))}` : ""}
+                </Text>
+              ) : null}
               {bill.lateFee ? (
                 <>
                   <Text style={[ps.rowTitle, { color: theme.textHeading }]}>

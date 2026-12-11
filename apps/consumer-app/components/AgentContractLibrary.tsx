@@ -56,7 +56,7 @@ export function AgentContractLibrary({ contracts, invoices, commissions, view, o
       else amount = c.formKind === 'reservation' ? c.reservationFee : c.formKind === 'broker_appointment' ? null : c.monthlyRent;
       const used = isFulfilledReservation(c);
       status = entry.kind === 'contract' ? (used ? tc.common.statusFulfilled : tc.common.status[c.status]) : entry.kind === 'booking_receipt' ? tc.payment.status.paid
-        : entry.state === 'closed' ? (used ? tc.payment.fulfilled : tc.payment.closed) : c.reservationPayment!.status === 'paid' ? tc.payment.status.paid
+        : entry.state === 'closed' ? (used ? tc.payment.fulfilled : c.status === 'cancelled' && !c.receiptUrl ? tc.payment.status.cancelled : tc.payment.closed) : c.reservationPayment!.status === 'paid' ? tc.payment.status.paid
         : c.reservationPayment!.status === 'submitted' ? tc.payment.submittedShort : tc.payment.unpaidShort;
     } else if (entry.kind === 'invoice' || entry.kind === 'receipt') {
       number = entry.kind === 'receipt' ? entry.value.receiptDocumentNo! : entry.value.documentNo;

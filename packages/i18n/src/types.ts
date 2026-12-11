@@ -954,8 +954,17 @@ export interface TranslationSchema {
     savedDemo: string;
     publish: string;
     unpublish: string;
+    publishConfirmTitle: string;
     publishConfirm: string;
+    publishLocksEditing: string;
+    publishReviewDetails: string;
+    publishReview: string;
+    unpublishConfirmTitle: string;
     unpublishConfirm: string;
+    unpublishKeepsDeals: string;
+    unpublishCanRelist: string;
+    publishedLocked: string;
+    unpublishAndEdit: string;
     occupiedNoToggle: string;
     /** Create form (20 Nov 2026): the agent's "listing name" for an owner. */
     titleField: string;
@@ -973,7 +982,6 @@ export interface TranslationSchema {
     invalidFloor: string;
     invalidRent: string;
     publishNeedsPhotos: string;
-    listedNeedsPhotos: string;
     /** Room detail internal card for the owner (no team, no share page). */
     internalHint: string;
     internalVisibility: string;
@@ -1134,6 +1142,15 @@ export interface TranslationSchema {
         statusActive: string;
         statusSigning: string;
         statusEnded: string;
+        statusCancelled: string;
+        dealCancelTitle: string;
+        dealCancelNoLetterHint: string;
+        dealCancelReason: string;
+        dealCancelConfirm: string;
+        dealCancelKeep: string;
+        dealCancelDone: string;
+        dealCancelFailed: string;
+        dealCancelLoadFailed: string;
         tenantSince: string;
         demoNotice: string;
         nowTitle: string;
@@ -1229,6 +1246,7 @@ export interface TranslationSchema {
         lateFeeInvalidAmount: string;
         lateFeeInvalidDate: string;
         lateFeeCreateFailed: string;
+        lateFeeZeroRent: string;
         notRenewing: string;
         notRenewingUndo: string;
         earlyEnd: string;
@@ -1341,6 +1359,7 @@ export interface TranslationSchema {
         pillActive: string;
         pillSigningContract: string;
         pillEnded: string;
+        pillCancelled: string;
         metaRoom: string;
         metaRent: string;
         metaUntil: string;
@@ -1713,6 +1732,9 @@ export interface TranslationSchema {
       };
       bookedTitle: string;
       bookedOpenTenant: string;
+      bookedCancelDeal: string;
+      bookingClosedTitle: string;
+      bookingClosedReason: string;
       roomDistance: string;
       scoreCriteria: string;
       scoreCriteriaTitle: string;

@@ -13,6 +13,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CommissionConfirmationInput } from "@nestyk/types";
+import { wrapContractText } from "./contract-pdf-text";
 
 type Field = keyof CommissionConfirmationInput;
 
@@ -132,8 +133,7 @@ export async function createCommissionConfirmationPdf(
     page.pushOperators(endText());
   }
 
-  function fit(value: string, maxWidth: number) {
-    const clean = value.replace(/[\r\n\t]+/g, " ").trim();
+  function fit(clean: string, maxWidth: number) {
     if (!clean) return null;
     let size = 9;
     while (size > 6 && widthOf(clean, size) > maxWidth) size -= 0.25;
@@ -157,7 +157,21 @@ export async function createCommissionConfirmationPdf(
       : MONEY_FIELDS.has(key)
         ? formatMoney(data[key])
         : data[key];
-    const fitted = fit(raw, slot.w);
+    const clean = raw.replace(/[\r\n\t]+/g, " ").trim();
+    if (key === "bankAccount" && widthOf(clean, 6) > slot.w) {
+      // Keep the account number readable and complete above the cancellation section.
+      let size = 8;
+      const fits = (line: string) => widthOf(line, size) <= slot.w;
+      let lines = wrapContractText(clean, fits);
+      while (lines.length > 3) {
+        size -= 0.25;
+        lines = wrapContractText(clean, fits);
+      }
+      for (const [index, line] of lines.entries())
+        draw(line, slot.x, slot.y - index * 9, size);
+      continue;
+    }
+    const fitted = fit(clean, slot.w);
     if (fitted) draw(fitted.text, slot.x, slot.y, fitted.size);
   }
   return Buffer.from(await pdf.save());

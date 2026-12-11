@@ -388,7 +388,7 @@ test('positions are rounded to about 100 m, for the room and for the building it
   assert.equal(card.longitude, 100.605);
 });
 
-test('public routes need no sign-in and are cached for a short time', () => {
+test('public routes need no sign-in; lists keep their cache but room details are never stored (S60)', () => {
   for (const Controller of [PublicRoomsController, PublicAreasController]) {
     assert.equal(Reflect.getMetadata('__guards__', Controller), undefined, `${Controller.name} has no guard`);
   }
@@ -396,9 +396,13 @@ test('public routes need no sign-in and are cached for a short time', () => {
   assert.equal(Reflect.getMetadata('path', PublicAreasController), 'public/areas');
   assert.match(PUBLIC_CACHE_CONTROL, /^public, max-age=60, s-maxage=300/);
   const proto = PublicRoomsController.prototype;
-  for (const handler of [proto.featured, proto.detail, PublicAreasController.prototype.list]) {
+  for (const [handler, cacheControl] of [
+    [proto.featured, PUBLIC_CACHE_CONTROL],
+    [proto.detail, 'no-store'],
+    [PublicAreasController.prototype.list, PUBLIC_CACHE_CONTROL],
+  ]) {
     const headers = Reflect.getMetadata('__headers__', handler) ?? [];
-    assert.ok(headers.some((h) => h.name === 'Cache-Control' && h.value === PUBLIC_CACHE_CONTROL), handler.name);
+    assert.equal(headers.find((h) => h.name === 'Cache-Control')?.value, cacheControl, handler.name);
     assert.equal(Reflect.getMetadata('__guards__', handler), undefined, `${handler.name} has no guard`);
   }
 });

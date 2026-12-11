@@ -56,11 +56,16 @@ function bill(patch = {}) {
   };
 }
 
-function world(row, invoices = []) {
+function world(row, invoices = [], lockedBill = row) {
   const removed = [];
   const saved = [];
+  const uploaded = [];
   const documents = {
-    uploadStandaloneInvoice: async () => ({ path: `7/invoices/${saved.length}.pdf` }),
+    uploadStandaloneInvoice: async () => {
+      const path = `7/invoices/${saved.length}.pdf`;
+      uploaded.push(path);
+      return { path };
+    },
     uploadPaymentSlip: async () => ({ path: `7/payment-slips/${removed.length}.jpg` }),
     remove: async (path) => removed.push(path),
     signPaths: async (paths) => new Map(paths.map((path) => [path, `https://signed.example/${path}`])),
@@ -86,7 +91,7 @@ function world(row, invoices = []) {
       const where = options?.where ?? entity?.where ?? {};
       const name = options ? entity?.name : '';
       if (name === LeaseContractEntity.name) return where.id === row.lease_contract.id ? row.lease_contract : null;
-      if (name === TenantBillEntity.name) return where.id === row.id ? row : null;
+      if (name === TenantBillEntity.name) return where.id === lockedBill.id ? lockedBill : null;
       if (name === AgentInvoiceEntity.name || where.invoice_kind === 'late_fee') {
         return invoices.find((item) => item.invoice_kind === 'late_fee' && item.tenant_bill_id === (where.tenant_bill_id ?? row.id)
           && (where.tenant_id == null || item.tenant_id === where.tenant_id)
@@ -112,7 +117,7 @@ function world(row, invoices = []) {
       update: (...args) => repo.update(...args),
     }),
   };
-  return { service: new TenantBillingService(db, documents), removed, saved, invoices };
+  return { service: new TenantBillingService(db, documents), removed, saved, uploaded, invoices };
 }
 
 test('only the deal agent can issue a late fee, and only once the grace day has passed', async () => {
@@ -142,6 +147,29 @@ test('a bill confirmed after its grace day can take a late fee counted to that d
   const view = await seen.service.createLateFee(7, 5, { amount: 300 });
   assert.equal(view.lateDays, 3);
   assert.equal(view.amount, 20000);
+});
+
+test('S61: a net-zero bill blocks a new late fee before uploading, but its old invoice can still be opened', async () => {
+  const row = bill({ amount: '0.00', status: 'paid', paid_at: '2026-12-08T02:00:00.000Z' });
+  const pdf = '7/invoices/old.pdf';
+  const invoice = { id: 9, invoice_kind: 'late_fee', tenant_bill_id: row.id, created_by_user_id: 7, pdf_path: pdf };
+  const seen = world(row);
+  await assert.rejects(() => seen.service.createLateFee(7, row.id, { amount: 300 }),
+    (e) => e.getStatus() === 400 && e.getResponse().code === 'LATE_FEE_ZERO_RENT');
+  assert.deepEqual(seen.uploaded, []);
+  assert.deepEqual(seen.saved, []);
+  const previous = world(row, [invoice]);
+  assert.deepEqual(await previous.service.lateFeeUrlForAgent(7, row.id, 'invoice'), { url: `https://signed.example/${pdf}` });
+});
+
+test('S61: a bill with zero net rent at the transaction recheck leaves no invoice or PDF', async () => {
+  const row = bill({ status: 'paid', paid_at: '2026-12-08T02:00:00.000Z' });
+  const seen = world(row, [], { ...row, amount: '0.00' });
+  await assert.rejects(() => seen.service.createLateFee(7, row.id, { amount: 300 }),
+    (e) => e.getStatus() === 400 && e.getResponse().code === 'LATE_FEE_ZERO_RENT');
+  assert.equal(seen.uploaded.length, 1);
+  assert.deepEqual(seen.removed, seen.uploaded);
+  assert.deepEqual(seen.saved, []);
 });
 
 test('a tenant sends a late fee slip only for their own bill', async () => {

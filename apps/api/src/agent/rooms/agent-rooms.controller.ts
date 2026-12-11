@@ -93,6 +93,11 @@ export class AgentRoomsController {
     return this.listingPromo.generate(body);
   }
 
+  @Patch(':id/visibility')
+  setVisibility(@CurrentUser() user: AuthRequestUser, @Param('id', DatabaseIdPipe) id: number, @Body() body: { visibility?: unknown }) {
+    return this.roomsService.setVisibility(user, id, body?.visibility);
+  }
+
   @Patch(':id')
   update(@CurrentUser() user: AuthRequestUser, @Param('id', DatabaseIdPipe) id: number,
     @Body() body: CreateRoomBody, @Req() request: { protocol: string; get(name: string): string }) {

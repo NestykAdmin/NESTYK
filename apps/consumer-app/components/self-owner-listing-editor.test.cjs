@@ -106,12 +106,11 @@ test('no network imports', () => {
 });
 
 test('locales complete', () => {
-  const keys = ['createTitle', 'editTitle', 'edit', 'savedDemo', 'publish', 'unpublish', 'publishConfirm', 'unpublishConfirm', 'occupiedNoToggle'];
+  const keys = ['createTitle', 'editTitle', 'edit', 'savedDemo', 'publish', 'unpublish', 'publishConfirmTitle', 'publishConfirm', 'publishLocksEditing', 'publishReviewDetails', 'publishReview', 'unpublishConfirmTitle', 'unpublishConfirm', 'unpublishKeepsDeals', 'unpublishCanRelist', 'publishedLocked', 'unpublishAndEdit', 'occupiedNoToggle'];
   for (const l of ['th', 'en', 'ja', 'zh']) {
     const so = copyOf(l).selfOwnerRooms;
     for (const key of keys) assert.ok(typeof so[key] === 'string' && so[key].trim(), `${l}.${key}`);
     assert.match(so.publishConfirm, /\{title\}/);
-    assert.match(so.unpublishConfirm, /\{title\}/);
   }
   for (const key of keys) assert.doesNotMatch(copyOf('th').selfOwnerRooms[key].replace('{title}', ''), /[A-Za-z]/, `th.${key}`);
 });
@@ -328,16 +327,18 @@ test('a form opened before the store connects switches to the API once it connec
 });
 
 // Follow-up (23 Nov 2026): a save refused with a reason code fails with the owner's own words (the wizard shows them).
-test('connected: a listed room trimmed below 5 photos is refused in the owner words', async () => {
-  const backend = connectedBackend({ save: async () => { throw Object.assign(new Error('english'), { status: 400, code: 'LISTED_ROOM_NEEDS_PHOTOS' }); } });
+test('connected: a published room save opens the lock flow with the editor still mounted', async () => {
+  const backend = connectedBackend({ save: async () => { throw Object.assign(new Error('english'), { status: 409, code: 'ROOM_PUBLISHED_LOCKED' }); } });
   roomsLib().selfOwnerRoomStore.connect(backend, 'u1');
   await settle();
   const previous = globalThis.alert;
   globalThis.alert = () => {};
   try {
-    const props = wizardProps();
+    let locked = 0;
+    const props = wizardProps({ onPublishedLocked: () => { locked += 1; } });
     const data = listingLib().wizardDataFromRoom({ id: 'x', title: 'ห้อง', project: 'p', monthlyRent: 1, state: 'listed', bedrooms: 1, sizeSqm: 30, updatedAt: now.toISOString() });
-    await assert.rejects(props.onSubmitListing(data), (e) => e.message === copyOf('th').selfOwnerRooms.listedNeedsPhotos);
+    await props.onSubmitListing(data);
+    assert.equal(locked, 1);
   } finally {
     globalThis.alert = previous;
   }

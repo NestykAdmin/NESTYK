@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 import { useDesktopLayout, useMobileTheme } from "@nestyk/ui/native";
 import { ContractDocumentPreview } from "./ContractDocumentPreview";
@@ -29,6 +29,10 @@ export function DocumentPreviewModal({
   const { theme } = useMobileTheme();
   const desktop = useDesktopLayout() && Platform.OS === "web";
   const web = Platform.OS === "web";
+  // N5 (QA dev 9 Dec 2026): the lease opened from «View final document» got a document area 0 px high (S18 was a
+  // 190 px strip). On the web the document never shrinks below half the window, whatever the flex chain resolves to.
+  const { height: windowHeight } = useWindowDimensions();
+  const webDocumentFloor = web ? { minHeight: Math.max(240, Math.round(windowHeight * 0.5)) } : null;
 
   if (desktop) {
     return (
@@ -47,7 +51,7 @@ export function DocumentPreviewModal({
                 <Text style={titleStyle}>{closeLabel}</Text>
               </Pressable>
             </View>
-            <View style={styles.document}>
+            <View style={[styles.document, webDocumentFloor]} testID="document-preview.document">
               {url ? <ContractDocumentPreview key={url} url={url} /> : null}
             </View>
             {url && actions ? <View style={[styles.windowActions, { borderTopColor: theme.border }]}>{actions(true)}</View> : null}
@@ -67,7 +71,7 @@ export function DocumentPreviewModal({
             </Pressable>
             <Text style={[headingStyle, titleStyle]}>{title}</Text>
           </View>
-          <View style={styles.document}>
+          <View style={[styles.document, webDocumentFloor]} testID="document-preview.document">
             {url ? <ContractDocumentPreview key={url} url={url} /> : null}
           </View>
           {url && actions ? <View style={[actionsStyle, { padding: 12 }]}>{actions(false)}</View> : null}

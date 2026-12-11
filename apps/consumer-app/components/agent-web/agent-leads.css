@@ -102,6 +102,7 @@
 }
 /* W6 lead page: two columns of the app's own cards. */
 .awl-detail {
+  container: lead-detail / inline-size;
   display: grid;
   grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
   gap: var(--aw-s6, 24px);
@@ -121,5 +122,14 @@
   .awl-detail {
     grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
     gap: var(--aw-s4);
+  }
+}
+/* The sidebar and page gutters can leave too little space for the room cards even on desktop. */
+@container lead-detail (max-width: 760px) {
+  .awl-detail-col {
+    grid-column: 1 / -1;
+  }
+  .awl-detail-main {
+    position: static;
   }
 }

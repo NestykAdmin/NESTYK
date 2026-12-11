@@ -78,14 +78,14 @@ test('dashboard and rooms page agree after add', () => {
   assert.equal(snapshot.rooms.items.length, store.get().length);
 });
 
-test('toggle flips listed and unlisted only', () => {
-  const { toggleListing, canToggleListing } = rooms();
-  toggleListing('r5', now);
+test('only rooms without a tenant change to the confirmed visibility', () => {
+  const { setListingVisibility, canToggleListing } = rooms();
+  setListingVisibility('r5', 'private', now);
   assert.equal(byId('r5').state, 'unlisted');
   assert.equal(byId('r5').updatedAt, now.toISOString());
-  toggleListing('r5', now);
+  setListingVisibility('r5', 'published', now);
   assert.equal(byId('r5').state, 'listed');
-  toggleListing('r1', now);
+  setListingVisibility('r1', 'published', now);
   assert.equal(byId('r1').state, 'occupied');
   assert.equal(canToggleListing(byId('r1')), false);
   assert.equal(canToggleListing(byId('r6')), true);

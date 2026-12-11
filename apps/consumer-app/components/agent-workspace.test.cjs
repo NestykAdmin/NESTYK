@@ -68,13 +68,16 @@ test('sidebar groups (design จ2): Menu with Calendar, Documents and finance, o
   const tree = render(props({ onNavigate: tab => calls.push(tab), activeTab: 'createLead' }));
   const items = byClass(tree, 'aw-nav-item');
   items.filter(node => !node.props.disabled).forEach(node => node.props.onClick());
-  // Listing and Tenants toggle their sub-pages instead of navigating while the sidebar is open
-  assert.deepEqual(calls, ['dashboard', 'listingLead', 'calendar']);
+  // Listing, Leads and Tenants toggle their sub-pages instead of navigating while the sidebar is open (Leads is a group
+  // since design ฒ, Mos 9 Dec 2026)
+  assert.deepEqual(calls, ['dashboard', 'calendar']);
   const soon = items.filter(node => node.props.disabled).map(node => node.props.title);
   assert.deepEqual(soon, ['Contracts archive · Coming soon', 'Commission · Coming soon', 'Contacts · Services · Team · Coming soon']);
-  assert.equal(items.find(node => node.props['aria-current'] === 'page').props.title, 'Leads');
+  // the page is the "Create Lead" sub-page of the open Leads group
+  assert.equal(items.some(node => node.props['aria-current'] === 'page'), false);
+  assert.ok(items.find(node => node.props.title === 'Leads').props.className.split(' ').includes('is-current-group'));
   assert.deepEqual(byClass(tree, 'aw-nav').map(node => node.props['aria-label']), ['Menu', 'Documents and finance']);
-  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children + (node.props['aria-current'] ? '*' : '')), ['Leads', 'Create Lead*']);
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Create Lead');
 });
 
@@ -89,19 +92,121 @@ test('the group of the current page opens with its sub-pages and the create link
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Room Listings');
   subs.forEach(node => node.props.onClick());
   assert.deepEqual(calls, ['listingRoom', 'create:room']);
-  // Opening Tenants shows the list and "Create tenant"
+  // Opening Tenants shows the list and "Create tenant"; one group open at a time (Mos 9 Dec 2026), so Listing folds
   byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Tenants').props.onClick();
   tree = render(input);
-  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['Room Listings', 'Add listing', 'All tenants', 'Create tenant']);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['All tenants', 'Create tenant']);
+  assert.equal(byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props['aria-expanded'], false);
+  // and back: opening Listing folds Tenants; clicking the open group folds it, leaving none open
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props.onClick();
+  tree = render(input);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['Room Listings', 'Add listing']);
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing').props.onClick();
+  tree = render(input);
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  // review R2: a choice made on a Listing page does not carry to a page of another group; there that page's group opens
+  tree = render(props({ activeTab: 'clients', onCreate() {} }));
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map(node => node.props.children), ['All tenants', 'Create tenant']);
+  // with settings open no page group holds the page, so no group is open
+  tree = render(props({ activeTab: 'clients', settingsSection: 'profile', onCreate() {} }));
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
   state = [];
   const creatingTenant = props({ activeTab: 'clients', creating: 'tenant', onCreate() {} });
   tree = render(creatingTenant);
   assert.equal(tree.find(node => node?.type === 'h1').props.children, 'Create tenant');
-  // W4 layout ก (Mos 17 Nov 2026): the menu folds to icons on the create-tenant page; the toggle opens it again.
-  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+  // Mos 9 Dec 2026: the create-tenant page no longer folds the menu by itself; only the toggle does.
+  assert.equal(byClass(tree, 'aw-nav-subitem').find(node => node.props['aria-current'] === 'page').props.children, 'Create tenant');
   byClass(tree, 'aw-collapse')[0].props.onClick();
   tree = render(creatingTenant);
-  assert.equal(byClass(tree, 'aw-nav-subitem').find(node => node.props['aria-current'] === 'page').props.children, 'Create tenant');
+  assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
+});
+
+test('review R1 (Mos 9 Dec 2026): coming back to a page opens its group again; opening settings in between keeps the choice', () => {
+  state = [];
+  const subs = (tree) => byClass(tree, 'aw-nav-subitem').map(node => node.props.children);
+  const listingToggle = (tree) => byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Listing');
+  const listing = props({ activeTab: 'listingRoom', onCreate() {} });
+  let tree = render(listing);
+  listingToggle(tree).props.onClick();
+  assert.deepEqual(subs(render(listing)), []);
+  // another page (no group), then back to Room Listings: its group opens again
+  render(props({ activeTab: 'dashboard', onCreate() {} }));
+  tree = render(listing);
+  assert.deepEqual(subs(tree), ['Room Listings', 'Add listing']);
+  // the same goes for another page of the same group (review R1, round 2): Add listing, then back to Room Listings
+  listingToggle(tree).props.onClick();
+  assert.deepEqual(subs(render(listing)), []);
+  assert.deepEqual(subs(render(props({ activeTab: 'createListing', onCreate() {} }))), ['Room Listings', 'Add listing']);
+  tree = render(listing);
+  assert.deepEqual(subs(tree), ['Room Listings', 'Add listing']);
+  // a group opened on a page stays the user's choice while settings open and close
+  byClass(tree, 'aw-nav-item').find(node => node.props.title === 'Tenants').props.onClick();
+  render(props({ activeTab: 'listingRoom', settingsSection: 'profile', onCreate() {} }));
+  assert.deepEqual(subs(render(listing)), ['All tenants', 'Create tenant']);
+  // custom groups (self owner) follow the same rule
+  state = [];
+  const owner = (active) => props({
+    activeRole: 'self_owner',
+    navSections: [{ id: 'main', items: [
+      { id: 'dashboard', icon: 'grid', label: 'Overview', active: !active, onPress() {} },
+      { id: 'listings', icon: 'buildings', label: 'Rooms and listings', active, onPress() {}, children: [{ id: 'rooms', icon: 'buildings', label: 'View rooms', active, onPress() {} }] },
+    ] }],
+  });
+  byClass(render(owner(true)), 'aw-nav-item').find(node => node.props.title === 'Rooms and listings').props.onClick();
+  assert.deepEqual(subs(render(owner(true))), []);
+  render(owner(false));
+  assert.deepEqual(subs(render(owner(true))), ['View rooms']);
+});
+
+test('design ฒ (Mos 9 Dec 2026): Leads is a group with the list and Add lead; a group holding the page is not drawn as selected', () => {
+  locale = 'th';
+  state = [];
+  const th = load(`${root}/packages/i18n/src/locales/th.ts`).th;
+  const calls = [];
+  const subs = (tree) => byClass(tree, 'aw-nav-subitem').map(node => node.props.children + (node.props['aria-current'] ? '*' : ''));
+  const leadsGroup = (tree) => byClass(tree, 'aw-nav-item').find(node => node.props.title === th.mobile.tabs.listingLead);
+  // on the leads list the Leads group opens with its two sub-pages
+  let tree = render(props({ activeTab: 'listingLead', onNavigate: tab => calls.push(tab), onCreate: kind => calls.push(`create:${kind}`) }));
+  assert.deepEqual(subs(tree), [`${th.agent.leads.web.tableLabel}*`, th.agent.leads.create]);
+  assert.equal(leadsGroup(tree).props['aria-expanded'], true);
+  // the group row is the current group, not the selected item (one highlight only)
+  const cls = leadsGroup(tree).props.className.split(' ');
+  assert.ok(cls.includes('is-current-group'));
+  assert.ok(!cls.includes('is-active'));
+  byClass(tree, 'aw-nav-subitem').forEach(node => node.props.onClick());
+  assert.deepEqual(calls, ['listingLead', 'create:lead']);
+  // Add lead page marks Add lead; editing a lead marks the list
+  assert.deepEqual(subs(render(props({ activeTab: 'createLead', onCreate() {} }))), [th.agent.leads.web.tableLabel, `${th.agent.leads.create}*`]);
+  assert.deepEqual(subs(render(props({ activeTab: 'createLead', editingLead: true, onCreate() {} }))), [`${th.agent.leads.web.tableLabel}*`, th.agent.leads.create]);
+  // a single item that is the page is the selected card; no dot any more
+  tree = render(props({ activeTab: 'calendar' }));
+  const cal = byClass(tree, 'aw-nav-item').find(node => node.props['aria-current'] === 'page');
+  assert.ok(cal.props.className.split(' ').includes('is-active'));
+  assert.equal(byClass(tree, 'aw-active-dot').length, 0);
+  locale = 'en';
+});
+
+test('design ฒ: the shell passes the role colours to the menu (deep text in light; the role ring for the mark and in dark)', () => {
+  state = [];
+  const tokens = load(`${root}/packages/ui/src/theme/tokens.ts`);
+  for (const role of ['agent', 'tenant', 'admin']) {
+    const shell = render(props({ activeRole: role })).find(node => node?.props?.className?.split(' ').includes('aw-shell'));
+    const tile = tokens.roleTileColors(role, false);
+    assert.equal(shell.props.style['--aw-nav-accent'], tile.bg, role);
+    assert.equal(shell.props.style['--aw-nav-mark'], tile.ring, role);
+  }
+  // readable text and bar (review R2): role deep on the white card, role ring on the dark card #2F2B2B
+  const lum = (hex) => {
+    const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const role of ['agent', 'tenant', 'landlord', 'self_owner', 'admin']) {
+    assert.ok(contrast(tokens.roleTileColors(role, false).bg, '#FFFFFF') >= 4.5, `${role} light`);
+    assert.ok(contrast(tokens.roleTileColors(role, true).ring, '#2F2B2B') >= 4.5, `${role} dark`);
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'agent-web/AgentWorkspace.web.tsx'), 'utf8');
+  assert.match(src, /const itemColor = \(active: boolean\) =>\s*active \? navTile\.(?:ring|accent)|active \? \(isDark \? navTile\.ring : navTile\.bg\)/);
 });
 
 test('collapsed sidebar: a group icon goes straight to its first page', () => {
@@ -116,14 +221,14 @@ test('collapsed sidebar: a group icon goes straight to its first page', () => {
   assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
 });
 
-test('the + Create menu lists add room, create lead and create tenant for the agent only', () => {
+test('the + Create menu lists add room, create lead and create tenant for the agent only (C4: same names as the page buttons)', () => {
   state = [];
   const calls = [];
   const input = props({ onCreate: kind => calls.push(kind) });
   const trigger = render(input).find(node => node?.type === 'button' && node.props['aria-label'] === 'Create');
   assert.ok(trigger);
   trigger.props.onClick();
-  const menu = render(input).filter(node => node?.props?.className === 'awu-menu-item' && ['Add listing', 'New lead', 'Create tenant'].includes(node.props.children[1]?.props?.children));
+  const menu = render(input).filter(node => node?.props?.className === 'awu-menu-item' && ['Add room', 'Create Lead', 'Create tenant'].includes(node.props.children[1]?.props?.children));
   assert.equal(menu.length, 3);
   menu.forEach(node => node.props.onClick());
   assert.deepEqual(calls, ['room', 'lead', 'tenant']);
@@ -617,7 +722,8 @@ test('review R3: settings opened from a form page marks no sidebar item and uses
   state = [];
   const tree = render(props({ activeTab: 'createListing', settingsSection: 'profile' }));
   assert.equal(tree.some((node) => node?.props?.['aria-current'] === 'page' && !String(node.props['data-testid'] ?? '').startsWith('settings.nav.')), false);
-  assert.equal(byClass(tree, 'aw-active-dot').length, 0);
+  // nothing in the menu is drawn as the page or its group (review R2, design ฒ)
+  assert.equal([...byClass(tree, 'aw-nav-item'), ...byClass(tree, 'aw-nav-subitem')].some((node) => /\bis-(?:active|current-group)\b/.test(node.props.className)), false);
   assert.equal(tree.find((node) => node?.type === 'main').props['data-page-width'], 'wide');
 });
 
@@ -689,14 +795,11 @@ test('review R2: the password Turnstile is always visible and is not drawn while
   assert.doesNotMatch(security, /interaction-only/);
 });
 
-test('overview quick actions (Mos 18 Nov 2026): CI pair, yellow add room + ink new lead, one yellow button; ink turns light in dark mode', () => {
+test('overview greeting (C4, Mos 8 Dec 2026, option ก): no create buttons; the top bar "+ Create" menu creates', () => {
   const overview = fs.readFileSync(path.join(__dirname, 'agent-web/AgentOverview.web.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'agent-web/agent-overview.css'), 'utf8');
-  const quick = overview.slice(overview.indexOf('className="aov-quick-actions"'), overview.indexOf('</header>', overview.indexOf('className="aov-quick-actions"')));
-  assert.equal((quick.match(/aw-button aw-button-primary/g) || []).length, 1);
-  assert.match(quick, /className="aw-button aw-button-ink"/);
-  assert.match(css, /\.aov-scroll \.aw-button-ink \{\s*background: #211e1e;\s*color: #ffffff !important;/);
-  assert.match(css, /\.aov-scroll\[data-theme="dark"\] \.aw-button-ink \{\s*background: #f1f5f9;\s*color: #211e1e !important;/);
+  assert.doesNotMatch(overview, /aov-quick-actions|aw-button-primary|aw-button-ink/);
+  assert.doesNotMatch(css, /aov-quick-actions|aw-button-ink/);
 });
 
 // Self owner sub menu (Jom 20 Nov 2026): a custom item with children works like the agent Listing group.
@@ -728,7 +831,8 @@ test('a custom sidebar item with children opens as a group with its sub-pages', 
   assert.equal(subs[1].props['aria-current'], 'page');
   const group = byClass(tree, 'aw-nav-item').find((node) => node.props.title === 'Rooms and listings');
   assert.equal(group.props['aria-expanded'], true);
-  assert.ok(group.props.className.split(' ').includes('is-active'));
+  // design ฒ: the group holding the page is the current group; only the sub-page is drawn as selected
+  assert.ok(group.props.className.split(' ').includes('is-current-group'));
   assert.equal(tree.find((node) => node?.type === 'h1').props.children, 'Add room');
   subs.forEach((node) => node.props.onClick());
   assert.deepEqual(calls, ['listingRoom', 'createListing']);
@@ -737,10 +841,36 @@ test('a custom sidebar item with children opens as a group with its sub-pages', 
   tree = render(input);
   assert.equal(byClass(tree, 'aw-nav-subitem').length, 0);
   assert.deepEqual(calls, ['listingRoom', 'createListing']);
+  // One group open at a time (Mos 9 Dec 2026): opening another custom group folds this one.
+  state = [];
+  const two = props({
+    activeRole: 'self_owner',
+    activeTab: 'createListing',
+    navSections: [{
+      id: 'main',
+      items: [
+        { id: 'listings', icon: 'buildings', label: 'Rooms and listings', active: true, onPress() {}, children: [{ id: 'rooms', icon: 'buildings', label: 'View rooms', onPress() {} }] },
+        { id: 'money', icon: 'wallet', label: 'Money', onPress() {}, children: [{ id: 'bills', icon: 'wallet', label: 'Bills', onPress() {} }] },
+      ],
+    }],
+  });
+  tree = render(two);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map((node) => node.props.children), ['View rooms']);
+  byClass(tree, 'aw-nav-item').find((node) => node.props.title === 'Money').props.onClick();
+  tree = render(two);
+  assert.deepEqual(byClass(tree, 'aw-nav-subitem').map((node) => node.props.children), ['Bills']);
   // Folded sidebar: the group icon goes to its first sub-page.
   state = [];
   byClass(render(input), 'aw-collapse')[0].props.onClick();
   tree = render(input);
   byClass(tree, 'aw-nav-item').find((node) => node.props.title === 'Rooms and listings').props.onClick();
   assert.equal(calls.at(-1), 'group', 'the folded group runs its own onPress (the self owner menu points it at the rooms list)');
+});
+
+// Merge of feature/re-ui-agent into pr/dev (9 Dec 2026): Jom's self-owner "navigateOnExpand" group opened itself with the old
+// per-group `expanded` state, which the one-group-at-a-time menu replaced. It now opens through the same group choice.
+test('navigateOnExpand groups open through the one-group choice (no old expanded state)', () => {
+  const shell = fs.readFileSync(path.join(__dirname, 'agent-web/AgentWorkspace.web.tsx'), 'utf8');
+  assert.doesNotMatch(shell, /setExpanded\(/);
+  assert.match(shell, /if \(item\.navigateOnExpand && !isCollapsed\) \{\s*setGroupChoice\(\{ open: item\.id \}\);\s*\}/);
 });

@@ -41,6 +41,8 @@ function harness(rows, options = {}) {
     '../lib/agent-contracts-api':{
       listAgentContracts:()=>options.listFails?Promise.reject(options.listFails):list,listStandaloneInvoices:async()=>options.invoices ?? [],listCommissionConfirmations:async()=>options.commissions ?? [],
       getAgentContract:async id=>rows.find(row=>row.id===id),
+      // A4/Q15: a draft letter reads the room's owner (none here, so the letter keeps its own landlord).
+      getReservationDefaults:async()=>({landlordName:''}),
       listAgreementTypes:async()=>[{code:'lease_renewal',formKind:'renewal'}],
       listAgreementTemplates:async()=>[{id:2,dataSchema:{type:'object'}}],
       deliverAgentContract:async()=>assert.fail('copying the link must not deliver the contract to the app'),
@@ -290,6 +292,25 @@ test('D1: an existing reservation draft can still be edited and moved on when th
   assert.equal(texts.includes(agent.reservationNeedsBroker),false,'the draft is not stopped for the appointment');
   assert.ok(nodes(h.render()).some(n=>n.type==='button'&&label(n)===contractsTh.screen.previousStep),'the form moved on to the next step');
 }));
+
+test('A8: editing a reservation draft uses the current nationality from the tenant record', async () => {
+  const draft = row({ id: 7, formKind: 'reservation', status: 'draft', agreementTypeCode: 'reservation',
+    contractNo: 'RS007', endDate: null, data: { reservationLetter: { tenantNationality: '', landlordNationality: 'Thai' } } });
+  const h = harness([draft], { props: { startCreate: null, initialContract: draft }, api: {
+    getAgentContractDraftTemplate: async () => ({ id: 2, dataSchema: { type: 'object' } }),
+    getReservationDefaults: async () => ({ tenantNationality: 'British', landlordName: '' }),
+  } });
+  h.render(); h.resolve(); await h.tick(); h.render(); await h.tick();
+  const edit = nodes(h.render()).find(n => n.type === 'button' &&
+    nodes(n).some(child => child.type === 'span' && child.props.children === contractsTh.screen.editDraft));
+  assert.ok(edit);
+  edit.props.onPress();
+  await h.tick();
+  const form = nodes(h.render()).find(n => n.type === 'reservation-fields');
+  assert.ok(form);
+  assert.equal(form.props.value.tenantNationality, 'British');
+  assert.equal(form.props.value.landlordNationality, 'Thai');
+});
 
 test('header back steps out of the type picker and its menus before leaving the contracts section', async () => {
   const backRef={current:null};

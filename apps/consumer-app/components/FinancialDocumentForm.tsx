@@ -128,7 +128,8 @@ export function FinancialDocumentForm({
   const [receivedBy, setReceivedBy] = useState<ReceiptReceiver>("landlord");
   /** D11: false when the booking has no power of attorney, so the agent cannot be the receiver; null = not known. */
   const [powerOfAttorney, setPowerOfAttorney] = useState<boolean | null>(null);
-  const agentBlocked = landlordReceipt === "reservation" && powerOfAttorney === false;
+  /** E (QA SIT 8 Dec 2026): a deposit or late fee receipt is blocked the same way as a booking receipt. */
+  const agentBlocked = landlordReceipt != null && powerOfAttorney === false;
   const [withholding, setWithholding] = useState("");
   const saving = useRef(false);
   const isReceipt = kind === "receipt";
@@ -273,8 +274,10 @@ export function FinancialDocumentForm({
     setLoading(true);
     setError("");
     getReceiptDefaults(invoiceId)
-      .then((data) => {
+      .then(({ powerOfAttorney: poa, ...data }) => {
         if (!active) return;
+        setPowerOfAttorney(typeof poa === "boolean" ? poa : null);
+        if (poa === false) setReceivedBy("landlord");
         setForm(withCustomerNames(data));
         setDiscount(String(data.discount));
         setItems(

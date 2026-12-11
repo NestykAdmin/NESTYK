@@ -15,6 +15,7 @@ Use the app's own components first (`MobileSegmentedTabs`, `MobileListSearchRow`
 | Status capsule in a row/card (พร้อมให้เช่า, ใหม่, ค้างชำระ) | `<StatusBadge label intent />` | App's `MobileStatusPill` + intent colours. Text always; one coloured badge per row |
 | Status filter chips above a list (ทั้งหมด / ใหม่ / … + count) | `<StatusFilterChip label count selected onPress intent? />` | App's `MobileFilterChip`. No `intent` = the "All" chip |
 | Which colour a status gets | `roomStatusIntent`, `leadStatusIntent`, `billStatusIntent`, `tenantWorkIntent`, `viewingIntent` | Never pick colours by hand. New status → add it to the table in `statusIntent.ts` |
+| Status colours of the agent role (design C4) | `StatusPaletteProvider` / `useIntentTones()` (`StatusPalette.tsx`) | The agent shell sets `"c4"`; everything else (mobile app, admin, self_owner) keeps the default `"app"` palette. Read tones through `useIntentTones()`, not `STATUS_INTENT_TONES[...]` |
 | Tabs งานค้าง / ผู้เช่าทั้งหมด, เดือน / รายการ | app's `MobileSegmentedTabs` | Not here — same as the app |
 | Row under the top bar: breadcrumb · description · page buttons | `<WebPageHeader breadcrumb description actions />` | Breadcrumb shows only with 2+ crumbs (deep pages). Page title stays in the top bar |
 | White card on grey background | `<WebCard title actions padding />` | `padding="none"` for tables |
@@ -25,7 +26,9 @@ Use the app's own components first (`MobileSegmentedTabs`, `MobileListSearchRow`
 | Loading | `<WebSkeleton rows columns />` | Grey bars in the shape of the content, not a spinner |
 | Online / offline | `useOnline()` | `WebTable` already uses it for its error state |
 
-## The 5 intents
+## The intents
+
+Palette `app` (v1.2, same as the mobile app) below. Palette `c4` (agent web, 8 Dec 2026) uses the app pill tones: attn yellow, prog blue, done green, neutral slate, crit red, appt ink — see `C4_INTENT_TONES`.
 
 | intent | meaning | bg / text |
 |---|---|---|
@@ -34,6 +37,7 @@ Use the app's own components first (`MobileSegmentedTabs`, `MobileListSearchRow`
 | `done` | ready, complete | `#EAF5EE` / `#1F6B43` |
 | `neutral` | nothing to do, closed | `#F1F5F9` / `#475569` |
 | `crit` | overdue, error, must fix (red only for these) | `#FDECEC` / `#B42318` |
+| `appt` | a viewing (นัดดูห้อง / นัดแล้ว) | same as `prog` in `app` · ink in `c4` |
 
 ## Rules
 

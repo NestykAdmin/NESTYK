@@ -1,7 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
 import type { ReservationLetterInput } from "@nestyk/types";
 import type { TenantEntity } from "../../entities/tenant.entity";
-import { IDENTITY_NUMBER_MESSAGES, identityNumberProblem, landlordIdentityError } from "../../common/identity-number";
+import { IDENTITY_NUMBER_MESSAGES, identityNumberProblem, landlordIdentityError, nationalityError } from "../../common/identity-number";
+import { COMMISSION_LIMITS } from "./commission-confirmation";
 
 const TEXT = [
   ["documentNo", 40],
@@ -44,6 +45,7 @@ const TEXT = [
   ["payee", 80],
   ["paymentMethod", 16],
   ["bankAccount", 120],
+  ["commissionBankAccount", COMMISSION_LIMITS.bankAccount],
 ] as const;
 
 const PAYMENT_METHODS = new Set(["", "transfer", "cash", "credit"]);
@@ -144,6 +146,7 @@ export function emptyReservationLetter(): ReservationLetterInput {
     payee: "",
     paymentMethod: "",
     bankAccount: "",
+    commissionBankAccount: "",
     tenantSignName: "",
     landlordSignName: "",
     agentSignName: "",
@@ -152,6 +155,7 @@ export function emptyReservationLetter(): ReservationLetterInput {
 
 export function validateReservationLetter(
   input: unknown,
+  { requireCommissionBankAccount = false }: { requireCommissionBankAccount?: boolean } = {},
 ): ReservationLetterInput {
   if (!input || typeof input !== "object" || Array.isArray(input))
     throw new BadRequestException("กรุณาระบุข้อมูลหนังสือจอง");
@@ -165,7 +169,8 @@ export function validateReservationLetter(
         key === "landlordFirstName" ||
         key === "landlordLastName" ||
         key === "tenantFirstName" ||
-        key === "tenantLastName") &&
+        key === "tenantLastName" ||
+        key === "commissionBankAccount") &&
       (v == null || v === "")
     ) {
       out[key] = "";
@@ -201,6 +206,10 @@ export function validateReservationLetter(
     if (out[key] && !/^\d{4}-\d{2}-\d{2}$/.test(out[key]))
       throw new BadRequestException("รูปแบบวันที่ไม่ถูกต้อง (YYYY-MM-DD)");
   }
+  // A8 (Mos, QA SIT 8 Dec 2026): both nationalities are required. The tenant's comes from the tenant record (locked).
+  const nationalityProblem =
+    nationalityError(out.tenantNationality, "tenant", { fromTenantRecord: true }) ?? nationalityError(out.landlordNationality, "landlord");
+  if (nationalityProblem) throw new BadRequestException(nationalityProblem);
   // C3 (Aof, 22 Oct 2026): the tenant's account is matched by this number, so the letter needs it. It comes
   // from the tenant record (locked in the form), so the agent adds or fixes it there.
   if (!out.tenantId)
@@ -210,6 +219,12 @@ export function validateReservationLetter(
     throw new BadRequestException({ code: "TENANT_ID_INVALID", message: `${IDENTITY_NUMBER_MESSAGES[idProblem]} (แก้ในข้อมูลผู้เช่า)` });
   const landlordIdProblem = landlordIdentityError(out.landlordId, out.landlordNationality);
   if (landlordIdProblem) throw new BadRequestException(landlordIdProblem);
+  if (requireCommissionBankAccount && !out.commissionBankAccount)
+    throw new BadRequestException({
+      code: "COMMISSION_BANK_ACCOUNT_REQUIRED",
+      field: "commissionBankAccount",
+      message: "กรุณากรอกบัญชีรับค่าคอมของนายหน้า",
+    });
   if (typeof b.plannedContractDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.plannedContractDate))
     out.plannedContractDate = b.plannedContractDate;
   out.tenantSignName = out.tenantName;
